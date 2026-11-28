@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+**A security check, and JSON output**
+
+- `agent-sync audit` checks every skill and MCP server your agents load. It finds credentials written out in
+  full, scripts run straight from a download (`curl | sh`, PowerShell's `irm | iex`) and links that lead out of a
+  skill's folder. It also finds skill text that names `~/.ssh`, `~/.aws`, `id_rsa`, `/etc/shadow` or the
+  keychain. It applies the catalog's rules too: broad shell access in `allowed-tools`, commands run when a skill
+  loads, `npx ...@latest`, `--yes` and instructions fetched at runtime. A finding names the kind of credential,
+  never its value. The command exits 1 when it finds something.
+- `agent-sync status`, `inventory` and `pending` print JSON with `--json`, as `audit` and `skill` do.
+- The catalog review applies the same rules as `audit`. It no longer mistakes a JavaScript template string such
+  as `` `Hello, ${name}!` `` for a command run on load. It no longer flags `@latest new` and `init`, which start
+  a new project the way `create-*` does, or `npx --yes` before an exact version, which only accepts that download.
+
 ## 0.10.1 (2026-11-28)
 
 **A stricter skill catalog**

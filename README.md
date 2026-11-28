@@ -6,7 +6,7 @@ Keep your AI coding agents in step: one set of skills, MCP servers, subagents, i
 You pick the agents and one source agent. agent-sync copies what you set up there to the others, installs and
 updates your skill packages, plugins and CLIs, and asks before it removes anything. It runs on macOS and Linux.
 
-> Status: 0.10.0. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
+> Status: 0.10.1. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
 
 ## At a glance
 
@@ -44,11 +44,14 @@ agent-sync pending                # what's waiting for your approval, and recent
 agent-sync pending --approve KEY  # let the next run go ahead with one item (--keep KEY: never)
 agent-sync inventory              # what each agent loads, duplicates and outdated pins
 agent-sync status                 # the last run, versions, log and backup size
+agent-sync audit                  # check what the agents load for credentials, curl | sh and paths outside a skill
 agent-sync config                 # change the settings by answering questions
 agent-sync agents add gemini      # keep another agent in step (agents remove ... to stop)
 agent-sync skill suggest          # skills that fit the project you're in
 agent-sync run --dry-run          # what the next run would change, without changing it
 ```
+
+`status`, `inventory`, `pending` and `audit` print JSON with `--json`. `audit` exits 1 when it finds something.
 
 ## Skills
 
