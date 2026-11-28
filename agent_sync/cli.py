@@ -17,6 +17,8 @@
     agent-sync inventory [--json]       show loaded plugins, MCP servers, skills, and upkeep findings
     agent-sync pending [--json]         list pending choices and unacknowledged warnings
     agent-sync status [--json]          last run, log location, enabled CLI versions
+    agent-sync audit [--json]           check the skills and MCP servers the agents load for credentials, curl | sh
+                                        and paths outside the skill (exit 1 with findings)
     agent-sync review [--no-open]        compare settings and choose which versions to keep in a local page
     agent-sync review --list             print the comparison and recommendations in the terminal
 """
@@ -33,12 +35,14 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from contextlib import ExitStack
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
 from . import (
     __version__,
     agents,
+    audit,
     backups,
     checks,
     cleanup,
@@ -701,6 +705,62 @@ def print_status(data: dict) -> None:
         print(f"{agent['command']}: {agent['version']}")
 
 
+def audit_command(as_json: bool) -> int:
+    cfg = load()
+    home, enabled = cfg.home, cfg.agents
+    loaded: dict[str, tuple[str, list[str]]] = {}     # each skill's real folder: its name and the agents that load it
+    for tool, seen in duplicates.views(home, enabled=enabled).items():
+        for skill in seen:
+            loaded.setdefault(os.path.realpath(skill.path), (skill.name, []))[1].append(TOOLS[tool].name)
+    findings: list[audit.Finding] = []
+    problems: list[str] = []
+    for folder, (name, readers) in sorted(loaded.items(), key=lambda item: (item[1][0], item[0])):
+        findings += audit.scan_skill(Path(folder), f"skill {name} ({', '.join(readers)})", home, problems)
+    servers = 0
+    for path, _, _, _, entries in mcp.settings_files(home, enabled, problems):
+        where = review.shown(home, path)
+        for name, server in entries.items():
+            findings += audit.scan_server(server, f"MCP server {name} ({where})", where)
+        servers += len(entries)
+    for tool, found in inventory.plugins(home, enabled).items():
+        for plugin in found:
+            for (name, server), file in zip(plugin.servers, plugin.server_files, strict=True):
+                findings += audit.scan_server(server, f"MCP server {name} ({TOOLS[tool].name} plugin {plugin.id})",
+                                              review.shown(home, file))
+            servers += len(plugin.servers)
+    show({"findings": [asdict(finding) for finding in findings],
+          "scanned": {"skills": len(loaded), "mcp_servers": servers}, "problems": problems}, as_json, print_audit)
+    return 1 if findings else 0
+
+
+def print_audit(data: dict) -> None:
+    targets: dict[str, list[dict]] = {}
+    for finding in data["findings"]:
+        targets.setdefault(finding["target"], []).append(finding)
+    for target, findings in targets.items():
+        print(target)
+        for finding in findings:
+            where = finding["path"] + (f":{finding['line']}" if finding["line"] else "")
+            print(f"  {finding['rule']:<15} {where}  {finding['detail']}")
+        print()
+    counts = Counter(finding["rule"] for finding in data["findings"])
+    fired = [rule for rule in audit.RULES if counts[rule]]
+    for rule in fired:
+        print(f"{rule}: {audit.RULES[rule]}")
+
+    def count(number: int, thing: str) -> str:
+        return f"{number} {thing}{'' if number == 1 else 's'}"
+
+    checked = f"{count(data['scanned']['skills'], 'skill')} and {count(data['scanned']['mcp_servers'], 'MCP server')}"
+    if fired:
+        print(f"{count(counts.total(), 'finding')} in {checked}: "
+              + ", ".join(f"{counts[rule]} {rule}" for rule in fired))
+    else:
+        print(f"No findings in {checked}.")
+    for problem in data["problems"]:
+        print(problem, file=sys.stderr)
+
+
 def restore_command(name: str | None, only: list[str], dry: bool, yes: bool) -> int:
     cfg = load()
     root = cfg.state_dir / "backups"
@@ -922,7 +982,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--keep", metavar="KEY", nargs="+", default=[], action="extend")
     p.add_argument("--ack", action="store_true", help="acknowledge all recent warnings")
     status_parser = sub.add_parser("status", help="show the last run and versions")
-    for command in (inventory_parser, p, status_parser):
+    audit_parser = sub.add_parser("audit", help="check installed skills and MCP settings for credentials and risky "
+                                  "commands")
+    for command in (inventory_parser, p, status_parser, audit_parser):
         command.add_argument("--json", action="store_true", help="print JSON")
     review_parser = sub.add_parser("review", help="compare settings and choose which versions to keep")
     review_parser.add_argument("--list", action="store_true", help="print the comparison and recommendations")
@@ -970,6 +1032,8 @@ def main(argv: list[str] | None = None) -> int:
         return install(a.launcher)
     if a.cmd == "status":
         return status(a.json)
+    if a.cmd == "audit":
+        return audit_command(a.json)
     if a.cmd == "inventory":
         return show_inventory(a.json)
     return {"uninstall": uninstall, "launcher": put_launcher}[a.cmd]()
