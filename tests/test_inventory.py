@@ -117,6 +117,22 @@ def test_inventory_command_is_read_only(tmp_path, monkeypatch, capsys):
     assert "approval required to remove MCP server cf from Codex settings" in output
     assert "would update MCP server rea in Codex settings" in output
 
+    assert cli.main(["inventory", "--json"]) == 0
+    assert snapshot() == before
+    data = json.loads(capsys.readouterr().out)
+    codex, = (agent for agent in data["agents"] if agent["id"] == "codex")
+    assert codex["name"] == "Codex" and codex["skills_loaded"] == 1
+    assert codex["plugins"] == [{"label": "cloudflare@remote 2.0.0", "made_for": "codex", "loads": True},
+                                {"label": "off@remote 1.0.0", "made_for": "codex", "loads": False}]
+    servers = {server["name"]: server for server in codex["mcp_servers"]}
+    assert servers["rea"] == {"name": "rea", "origin": "settings", "pins": [
+        {"package": "rea-agents", "version": "6.8.0", "latest": "6.10.1", "update": True}]}
+    assert servers["cloudflare"]["origin"] == "plugin cloudflare@remote"
+    assert data["problems"] == [
+        "would update MCP server rea in Codex settings: rea-agents 6.8.0 -> 6.10.1",
+        "approval required to remove MCP server cf from Codex settings: plugin cloudflare@remote brings the same "
+        "server"]
+
 
 def test_gemini_extensions_switched_off_for_the_home_folder_do_not_load(tmp_path):
     for name in ("on", "off", "back", "elsewhere"):
