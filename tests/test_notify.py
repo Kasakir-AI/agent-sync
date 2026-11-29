@@ -23,6 +23,21 @@ def fake_notifications(monkeypatch):
     monkeypatch.setattr(notify.subprocess, "Popen", unexpected)
 
 
+def test_a_terminal_systemd_started_still_asks_and_only_the_scheduled_task_never_does(monkeypatch):
+    """A desktop's terminal can run under systemd, so INVOCATION_ID is set there (and on CI). Answering still
+    happens there; only `run --scheduled`, whose hidden console also looks like a terminal, never asks."""
+    monkeypatch.setattr(notify.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(notify.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("INVOCATION_ID", "0123456789abcdef")
+    monkeypatch.setattr(notify.schedule, "SCHEDULED", False)
+    asked = []
+    monkeypatch.setattr("builtins.input", lambda prompt: asked.append(prompt) or "y")
+    cfg = Config(notify=False)
+    assert notify.deliver(cfg, Log.__new__(Log), [], {"a": "old skill"}) == ({"a"}, False) and len(asked) == 1
+    monkeypatch.setattr(notify.schedule, "SCHEDULED", True)
+    assert notify.deliver(cfg, Log.__new__(Log), [], {"a": "old skill"}) == (set(), False) and len(asked) == 1
+
+
 def on_system(monkeypatch, name):
     """Make agent-sync's prompts act as they do on `name`: "darwin", "linux" or "win32"."""
     for flag, system in (("MACOS", "darwin"), ("LINUX", "linux"), ("WINDOWS", "win32")):
