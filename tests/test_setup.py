@@ -52,8 +52,10 @@ def test_windows_gets_the_vendors_powershell_installers_and_winget(windows):
 def test_windows_without_winget_says_where_git_and_node_come_from(windows, monkeypatch):
     monkeypatch.setattr(setup.shutil, "which", lambda cmd, path=None: None)
     steps = {s.item: s for s in setup.plan(Config(home=windows, agents=["claude"]))}
-    assert steps["git"].command is None and "git-scm.com/install/windows" in steps["git"].advice
-    assert steps["node"].command is None and "nodejs.org" in steps["node"].advice
+    assert steps["git"].command is None
+    assert steps["git"].advice == "install Git for Windows from https://git-scm.com/install/windows"
+    assert steps["node"].command is None
+    assert steps["node"].advice == "install Node from https://nodejs.org or your system's package manager"
 
 
 def test_windows_setup_starts_each_installer_by_its_full_name(windows, monkeypatch, capsys):
