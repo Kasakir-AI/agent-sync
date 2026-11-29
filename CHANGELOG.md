@@ -14,6 +14,14 @@
 - The catalog review applies the same rules as `audit`. It no longer mistakes a JavaScript template string such
   as `` `Hello, ${name}!` `` for a command run on load. It no longer flags `@latest new` and `init`, which start
   a new project the way `create-*` does, or `npx --yes` before an exact version, which only accepts that download.
+- Output from the commands agent-sync runs is read as UTF-8, and bytes that aren't UTF-8 are replaced. Before, a
+  character the system's default encoding couldn't decode stopped the step.
+
+**The start of Windows support**
+
+- agent-sync starts on Windows. `status`, `pending`, `inventory`, `audit`, `review --list` and `skill` work there.
+  `run` and `install` say they aren't supported on Windows yet. The plan is in
+  [docs/windows-port.md](docs/windows-port.md).
 
 ## 0.10.1 (2026-11-28)
 
