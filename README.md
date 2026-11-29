@@ -73,15 +73,19 @@ agent-sync skill suggest --install --all
 agent-sync skill list kubernetes
 ```
 
-- **[Kasakir-AI/agent-sync-skills](https://github.com/Kasakir-AI/agent-sync-skills)** holds the catalog's own
-  skills. Improvements and new skills are welcome as pull requests.
-- **Skills from other makers**, such as Angular, Vercel, Cloudflare and Anthropic, install from
-  their makers' own repositories, so you get the original, not a copy.
-- **Every skill was read before it was listed**, scripts included, and is pinned to the commit that was read. The
-  `skills` CLI records a hash of what it installed. Left out: skills that steer agents to paid services, install
-  other skills or MCP servers, pre-approve commands or run them when they load, run tools at an unpinned newest
-  version (`npx tool@latest`) or skip a tool's own prompt (`--yes`), fetch more instructions at runtime, or give
-  unsafe advice. The list and the reasons are in [`catalog/excluded.toml`](catalog/excluded.toml).
+- **Most skills come from their makers.** About 100 of them install from their makers' own repositories, such as
+  Angular, Vercel, Cloudflare, Anthropic, Clerk, Prisma, Supabase and WordPress, so you get the original, not a
+  copy. `agent-sync skill list` shows where each one comes from.
+- **[Kasakir-AI/agent-sync-skills](https://github.com/Kasakir-AI/agent-sync-skills)** fills the gaps, with skills
+  for technologies whose makers don't publish one. Improvements and new skills are welcome as pull requests.
+- **Each skill is pinned to the commit that was reviewed.** `agent-sync skill install` installs that exact commit,
+  and the `skills` CLI records it with a hash of the files. Upkeep doesn't move a pinned skill to a newer commit.
+  To get a skill's newer pin from a later agent-sync release, install it again.
+- **What the review leaves out.** The catalog build runs the same checks as `agent-sync audit` on every listed
+  skill and flags what it finds. A person then reads each flagged skill and decides. Skills that steer agents to
+  paid services, install other skills or MCP servers, pre-approve commands or run them when they load, or give
+  unsafe advice are left out. The list and the reasons are in [`catalog/excluded.toml`](catalog/excluded.toml).
+  The official command that starts a new project, such as `npx @angular/cli@latest new`, stays in.
 - Skills still tell your agent to run your project's own tools, such as `npx playwright test`, which use the
   version your project pins. Your agent asks before running a command, as it always does.
 
