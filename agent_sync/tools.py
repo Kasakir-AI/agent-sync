@@ -428,9 +428,13 @@ def how_installed(prefix: str | None = None) -> tuple[str, str]:
     real = system.path_text(os.path.realpath(prefix or sys.prefix))
     if "/Cellar/agent-sync/" in real + "/":
         return "homebrew", real.split("/Cellar/")[0]
+    # Only where agent_sync was imported from: a uv launcher puts itself on sys.path as a zip, and a lookup there
+    # keeps agent-sync.exe open, so update_self could not set it aside on Windows.
+    site = str(Path(__file__).resolve().parents[1])
     try:
-        direct = json.loads(metadata.distribution(DISTRIBUTION).read_text("direct_url.json") or "{}")
-    except (metadata.PackageNotFoundError, ValueError):
+        found = next(iter(metadata.distributions(name=DISTRIBUTION, path=[site])), None)
+        direct = json.loads(found and found.read_text("direct_url.json") or "{}")
+    except ValueError:
         direct = {}
     url = direct.get("url", "") if direct.get("vcs_info", {}).get("vcs") == "git" else ""
     if f"/pipx/venvs/{DISTRIBUTION}" in real:
