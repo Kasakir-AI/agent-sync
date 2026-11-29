@@ -7,6 +7,7 @@ from agent_sync.config import Config
 from agent_sync.review import scan
 
 
+@pytest.mark.posix_only
 def test_update_writes_through_a_link_and_backs_up_its_target(tmp_path):
     home = tmp_path / "home"
     repo = home / "dotfiles/claude.json"
@@ -23,6 +24,7 @@ def test_update_writes_through_a_link_and_backs_up_its_target(tmp_path):
     assert (saved / "dotfiles/claude.json").read_text() == '{"a": 1}\n'
 
 
+@pytest.mark.posix_only
 def test_update_creates_new_files_with_the_mode_asked_for(tmp_path):
     path = tmp_path / "settings.json"
     assert writes.update_text(path, lambda _: "{}\n", new_mode=0o600)

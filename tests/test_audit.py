@@ -57,6 +57,7 @@ def plant(home):
           f'"{ANTHROPIC_KEY}"]\n[mcp_servers.ref]\nurl = "https://mcp.example.com"\nbearer_token_env_var = "X"\n')
 
 
+@pytest.mark.posix_only
 def test_audit_reports_each_planted_finding_and_never_a_value(home, capsys):
     plant(home)
     assert cli.main(["audit", "--json"]) == 1

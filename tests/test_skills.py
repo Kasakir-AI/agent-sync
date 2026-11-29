@@ -128,6 +128,7 @@ def make_plugin(home, pid, skills_in, enabled=True, scope="user", manifest_skill
     return root
 
 
+@pytest.mark.posix_only
 def test_plugin_skills_are_never_copied_and_old_copies_go(tmp_path):
     shared = tmp_path / ".agents/skills"
     root = make_plugin(tmp_path, "writing@market", ["outline", "edit-prose"])
@@ -215,6 +216,7 @@ def test_a_package_listed_earlier_keeps_the_names_it_ships(tmp_path):
     assert taken == {"tdd", "teach", "unslop", "grilling"}
 
 
+@pytest.mark.posix_only
 def test_a_copy_the_user_edited_is_replaced_only_after_approval(tmp_path):
     claude, shared = tmp_path / ".claude/skills", tmp_path / ".agents/skills"
     make_skill(claude, "notes", "first")
@@ -242,6 +244,7 @@ def test_a_skill_in_a_folder_whose_name_extends_the_copys_still_counts(tmp_path)
         "Codex: ~/.agents/skills"]
 
 
+@pytest.mark.posix_only
 def test_shared_copy_survives_until_codex_has_an_active_identical_alternative(tmp_path):
     from tests.test_inventory import write
 
@@ -296,6 +299,7 @@ def test_plugin_skill_children_and_definition_links_cannot_escape_root(tmp_path)
     assert set(skills.plugin_skill_dirs(root)) == {"inside"}
 
 
+@pytest.mark.posix_only
 def test_a_legacy_skill_copy_with_unknown_previous_source_needs_approval(tmp_path):
     claude, shared = tmp_path / ".claude/skills", tmp_path / ".agents/skills"
     make_skill(claude, "notes", "new source")

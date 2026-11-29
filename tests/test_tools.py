@@ -2,6 +2,8 @@ import json
 import os
 import sys
 
+import pytest
+
 from agent_sync import pending, tools
 from agent_sync.config import Config
 
@@ -47,6 +49,7 @@ def run_update(tmp_path, monkeypatch, dry):
     return lines
 
 
+@pytest.mark.posix_only
 def test_homebrew_copy_is_recognised(tmp_path, monkeypatch):
     prefix = fake_cask(tmp_path, "cursor-agent", "cursor-cli")
     monkeypatch.setattr(tools, "PATH", str(prefix / "bin"))
@@ -54,6 +57,7 @@ def test_homebrew_copy_is_recognised(tmp_path, monkeypatch):
     assert tools.homebrew_prefix("cursor-agent", "claude-code") is None
 
 
+@pytest.mark.posix_only
 def test_homebrew_of_another_account_is_left_alone(tmp_path, monkeypatch):
     prefix = fake_cask(tmp_path, "cursor-agent", "cursor-cli")
     (tmp_path / ".cursor").mkdir()
@@ -67,6 +71,7 @@ def test_homebrew_of_another_account_is_left_alone(tmp_path, monkeypatch):
     assert "update" not in (tmp_path / "calls.log").read_text()     # its own updater never runs
 
 
+@pytest.mark.posix_only
 def test_dry_run_does_not_start_a_cli_that_never_ran(tmp_path, monkeypatch):
     fake_cask(tmp_path, "cursor-agent", "cursor-cli")
     lines = run_update(tmp_path, monkeypatch, dry=True)
@@ -75,6 +80,7 @@ def test_dry_run_does_not_start_a_cli_that_never_ran(tmp_path, monkeypatch):
     assert tools.version("cursor-agent", tmp_path) == "installed, never started in this account"
 
 
+@pytest.mark.posix_only
 def test_how_agent_sync_was_installed(tmp_path):
     cellar = tmp_path / "opt/homebrew/Cellar/agent-sync/0.3.0/libexec"
     cellar.mkdir(parents=True)
