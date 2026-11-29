@@ -2,9 +2,11 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import time
 from datetime import datetime
 from hashlib import sha256
+from pathlib import Path
 
 import pytest
 
@@ -363,6 +365,29 @@ def test_run_lock_recovers_a_recent_abandoned_lock(tmp_path):
     lock.mkdir(parents=True)
     with run_lock(lock) as held:
         assert held and lock.is_dir()
+    assert not lock.exists()
+
+
+HOLD_LOCK = """import sys, time
+from pathlib import Path
+from agent_sync.locking import run_lock
+with run_lock(Path(sys.argv[1])) as held:
+    print(held, flush=True)
+    time.sleep(60)
+"""
+
+
+def test_pending_edits_wait_for_a_run_in_another_process_but_not_for_a_killed_one(upkeep, capsys):
+    lock = upkeep.state_dir / "lock"
+    with subprocess.Popen([sys.executable, "-c", HOLD_LOCK, str(lock)], stdout=subprocess.PIPE, encoding="utf-8",
+                          errors="replace", cwd=Path(__file__).resolve().parents[1]) as holder:
+        try:
+            assert holder.stdout.readline() == "True\n"
+            assert cli.main(["pending", "--ack"]) == 1
+            assert "another agent-sync run is in progress" in capsys.readouterr().err
+        finally:
+            holder.kill()
+    assert cli.main(["pending", "--ack"]) == 0
     assert not lock.exists()
 
 
