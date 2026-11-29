@@ -200,8 +200,9 @@ macOS and Linux.
       `Scripts\python.exe`, and the copy left behind can't start. `update_self` and `install.ps1` use
       `--upgrade`, which updates the folder in place while a program from it runs (measured with uv 0.13.10).
       An `.old` that still runs can't be deleted, so each program set aside takes the next free
-      `.old.<n>`. CI installs a release of the checkout with uv's newest release, keeps `review` running from
-      it, and updates it to the next release the way a scheduled run does.
+      `.old.<n>`. CI's crossover job (`scripts/crossover.py`) installs a release of the checkout with uv's
+      newest release, keeps `review` running from it, and updates it to the next release through
+      `agent-sync.exe`, as a scheduled run does.
 
 ## What is left
 
