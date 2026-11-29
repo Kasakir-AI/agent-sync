@@ -33,7 +33,8 @@ HOME = "Kasakir-AI/agent-sync-skills"
 
 
 def gh(path: str) -> dict:
-    result = subprocess.run(["gh", "api", path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    result = subprocess.run(["gh", "api", path], capture_output=True, encoding="utf-8", errors="replace",
+                            stdin=subprocess.DEVNULL)
     if result.returncode:
         raise LookupError(result.stderr.strip() or f"gh api {path} failed")
     return json.loads(result.stdout)

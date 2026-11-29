@@ -1,8 +1,15 @@
 import json
 import os
+import sys
 
 from agent_sync import pending, tools
 from agent_sync.config import Config
+
+
+def test_command_output_reads_as_utf8_and_replaces_bytes_that_are_not():
+    args = [sys.executable, "-c", "import sys; sys.stdout.buffer.write('café ✓ '.encode() + bytes([0xFF, 0x81]))"]
+    assert tools.raw(args) == "café ✓ \ufffd\ufffd"
+    assert tools.sh(args) == (0, "café ✓ \ufffd\ufffd")
 
 
 def fake_cask(tmp_path, cmd, cask):
