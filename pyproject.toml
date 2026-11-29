@@ -3,7 +3,7 @@ requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agent-sync"
+name = "kasakir-agent-sync"     # on PyPI; agent-sync there is another project. The commands stay agent-sync.
 dynamic = ["version"]
 description = "Keep AI coding agents in step (Claude Code, Codex, Cursor, Gemini CLI, Antigravity): skill packages, agents, model roles, MCP servers and CLI updates."
 readme = "README.md"
