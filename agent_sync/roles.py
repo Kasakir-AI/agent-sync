@@ -44,7 +44,7 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
         return [f"skip  no {src}"]
     from . import writes  # writes builds on this module
 
-    _, roles, _ = split(src.read_text(encoding="utf-8"))
+    _, roles, _ = split(src.read_text(encoding="utf-8-sig"))
     if not roles:
         return [f"WARN  no role lines in {src}"]
     changes = []
@@ -61,7 +61,7 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
             return ("\n".join(header + roles) + ("\n" + rest if rest else "") + "\n").replace("\n\n\n", "\n\n")
 
         if dry:
-            current = path.read_text(encoding="utf-8") if path.exists() else ""
+            current = path.read_text(encoding="utf-8-sig") if path.exists() else ""
             if change(current) == current:
                 continue
         else:

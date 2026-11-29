@@ -37,7 +37,7 @@ class Seen:
 
 def skill_name(d: Path) -> str:
     try:
-        text = (d / "SKILL.md").read_text(errors="replace", encoding="utf-8")
+        text = (d / "SKILL.md").read_text(errors="replace", encoding="utf-8-sig")
     except OSError:
         text = ""
     name = d.name
@@ -109,7 +109,7 @@ def claude_where(home: Path, d: Path, locked: dict[str, dict] | None = None) -> 
 
 def codex_config(home: Path) -> dict:
     try:
-        return tomllib.loads((home / ".codex/config.toml").read_text(encoding="utf-8"))
+        return tomllib.loads((home / ".codex/config.toml").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
 

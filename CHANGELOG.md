@@ -50,6 +50,9 @@
 - An MCP server run from a uv tool is updated on Windows, and wherever `UV_TOOL_DIR` or `XDG_DATA_HOME` puts uv's
   tools: agent-sync asks uv for its tools and their programs instead of looking in `~/.local/share/uv/tools`.
   agent-sync installed with uv in such a folder updates itself too.
+- A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) is read instead
+  of reported as broken. agent-sync leaves the mark alone in a file it has nothing to change in, and writes a
+  file it changes without one.
 
 ## 0.10.1 (2026-11-28)
 

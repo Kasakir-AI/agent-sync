@@ -244,7 +244,7 @@ def _mirror_snapshot(home: Path, src: Path, groups: dict[Path, tuple[str, ...]],
             if path in written and before == written[path][1]:
                 before = written[path][0]
             original[path] = before
-            current[path] = (before or b"").decode().replace("\r\n", "\n").replace("\r", "\n")
+            current[path] = (before or b"").decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
         except (OSError, UnicodeDecodeError) as error:
             if path != src:
                 raise

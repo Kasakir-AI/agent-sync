@@ -118,7 +118,7 @@ def apply(home: Path, dry: bool, cfg: Config, run: pending.Run) -> list[str]:
 
         try:
             if dry:
-                text = path.read_text(encoding="utf-8") if path.exists() else ("" if tool == "codex" else "{}")
+                text = path.read_text(encoding="utf-8-sig") if path.exists() else ("" if tool == "codex" else "{}")
                 if change(text) != text:
                     verb = "create" if created else "update"
                     lines.append(f"dry  would {verb} {path.relative_to(home).as_posix()} "

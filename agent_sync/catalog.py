@@ -69,7 +69,7 @@ class Catalog:
 
 @cache
 def load() -> Catalog:
-    data = json.loads(resources.files("agent_sync").joinpath("skill_catalog.json").read_text(encoding="utf-8"))
+    data = json.loads(resources.files("agent_sync").joinpath("skill_catalog.json").read_text(encoding="utf-8-sig"))
     commits = data["sources"]
     skills = {s["id"]: Skill(s["id"], s["source"], s["path"], s["title"], s["summary"], commits[s["source"]],
                              s.get("name", s["id"]))
@@ -127,11 +127,11 @@ def dependencies(path: Path) -> set[str]:
     name = path.name
     try:
         if name == "package.json":
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
             return {dep.lower() for key in ("dependencies", "devDependencies", "peerDependencies",
                                             "optionalDependencies") for dep in (data.get(key) or {})}
         if name == "pyproject.toml":
-            data = tomllib.loads(path.read_text(encoding="utf-8"))
+            data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
             project = data.get("project", {})
             specs = list(project.get("dependencies", []))
             specs += [spec for group in project.get("optional-dependencies", {}).values() for spec in group]
@@ -142,23 +142,23 @@ def dependencies(path: Path) -> set[str]:
             names |= {dep for group in poetry.get("group", {}).values() for dep in group.get("dependencies", {})}
             return {requirement(spec) for spec in specs} | {dep.lower() for dep in names} - {"python", ""}
         if re.fullmatch(r"requirements.*\.(txt|in)", name):
-            return {requirement(line) for line in path.read_text(encoding="utf-8").splitlines()
+            return {requirement(line) for line in path.read_text(encoding="utf-8-sig").splitlines()
                     if line.strip() and not line.lstrip().startswith(("#", "-"))} - {""}
         if name == "Pipfile":
-            data = tomllib.loads(path.read_text(encoding="utf-8"))
+            data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
             return {dep.lower() for key in ("packages", "dev-packages") for dep in data.get(key, {})}
         if name == "Cargo.toml":
-            data = tomllib.loads(path.read_text(encoding="utf-8"))
+            data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
             return {dep.lower() for key in ("dependencies", "dev-dependencies") for dep in data.get(key, {})}
         if name == "go.mod":
             return {match.lower() for match in re.findall(r"^\s*(?:require\s+)?([\w.-]+\.[\w./-]+)\s+v",
-                                                          path.read_text(encoding="utf-8"), re.M)}
+                                                          path.read_text(encoding="utf-8-sig"), re.M)}
         if name == "composer.json":
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
             return {dep.lower() for key in ("require", "require-dev") for dep in (data.get(key) or {})}
         if name == "Gemfile":
             return {gem.lower() for gem in re.findall(r"""^\s*gem\s+["']([^"']+)""",
-                                                      path.read_text(encoding="utf-8"), re.M)}
+                                                      path.read_text(encoding="utf-8-sig"), re.M)}
     except (OSError, ValueError, AttributeError, TypeError):
         return set()
     return set()
@@ -199,7 +199,7 @@ def evidence_for(tech: Technology, project: Project) -> str | None:
     for name in tech.content_files:
         for relative in sorted(f for f in project.files if f == name or f.endswith(f"/{name}")):
             try:
-                text = (project.root / relative).read_text(errors="replace", encoding="utf-8")[:200_000]
+                text = (project.root / relative).read_text(errors="replace", encoding="utf-8-sig")[:200_000]
             except OSError:
                 continue
             for pattern in tech.content_patterns:
