@@ -12,6 +12,21 @@ def test_command_output_reads_as_utf8_and_replaces_bytes_that_are_not():
     assert tools.sh(args) == (0, "café ✓ \ufffd\ufffd")
 
 
+def test_a_program_on_the_path_runs_by_its_bare_name(tmp_path, monkeypatch):
+    windows = os.name == "nt"
+    program = tmp_path / ("greet.cmd" if windows else "greet")
+    program.write_text("@echo hello %1\n" if windows else '#!/bin/sh\necho "hello $1"\n')
+    program.chmod(0o755)
+    monkeypatch.setattr(tools, "PATH", str(tmp_path))
+    assert tools.sh(["greet", "world"]) == (0, "hello world")
+    assert tools.raw(["greet", "world"]) == "hello world\n"
+    code, out = tools.sh(["greet", "x&echo INJECTED"])
+    if windows:     # cmd.exe would read the & and run `echo INJECTED`, so the batch file doesn't start
+        assert code == 1 and "INJECTED" not in out
+    else:
+        assert (code, out) == (0, "hello x&echo INJECTED")
+
+
 def fake_cask(tmp_path, cmd, cask):
     """<prefix>/Caskroom/<cask>/1.0/<cmd>, linked from <prefix>/bin like Homebrew does."""
     prefix = tmp_path / "brew"
