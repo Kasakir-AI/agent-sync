@@ -82,6 +82,7 @@ def test_a_target_that_already_has_every_source_line_is_left_alone(tmp_path):
     assert files["codex"].read_text() == "Codex-only note.\n# Mine\n\nBe brief.\n"
 
 
+@pytest.mark.posix_only
 def test_source_rewords_spread_and_gemini_rewords_are_held(tmp_path):
     old, new = "Ask before pushing to a shared branch.", "Ask before pushing to any shared branch."
     files = setup(tmp_path, f"Be brief.\n{old}\nRun the tests.\n", "")
@@ -112,6 +113,7 @@ def test_source_rewords_spread_and_gemini_rewords_are_held(tmp_path):
     assert "held" not in json.loads(baselines.read_text())[instructions.KEY]
 
 
+@pytest.mark.posix_only
 def test_first_run_keeps_similar_tool_only_wording_in_place(tmp_path):
     files = setup(tmp_path, "Ask before pushing to a shared branch.\n", "Ask before pushing to any shared branch.\n")
     baselines = tmp_path / "state/baselines.json"
@@ -242,6 +244,7 @@ def test_lines_moved_into_hidden_sections_are_neither_deleted_nor_restored(tmp_p
         assert all(path.read_text().count("Run pytest.") == 1 for path in files.values())
 
 
+@pytest.mark.posix_only
 def test_source_reword_reaches_unedited_copies_when_codex_also_rewords(tmp_path):
     files = setup(tmp_path, "Be brief.\nAsk before pushing to a shared branch.\n", "")
     baselines = tmp_path / "state/baselines.json"
@@ -274,6 +277,7 @@ def test_dry_run_leaves_files_and_baselines_unchanged(tmp_path):
     assert {path: path.read_bytes() for path in snapshot} == snapshot
 
 
+@pytest.mark.posix_only
 def test_enabling_an_existing_file_does_not_delete_shared_instructions(tmp_path):
     files = setup(tmp_path, "Keep replies brief.\n", "")
     baselines = tmp_path / "state/baselines.json"
@@ -367,6 +371,7 @@ def test_many_source_deletions_at_once_are_held_behind_one_question(tmp_path):
     assert files["codex"].read_text() == "Rule 1.\nRule 2.\n"
 
 
+@pytest.mark.posix_only
 def test_an_edited_local_line_stays_local(tmp_path):
     files = setup(tmp_path, "Be brief.\n", "Use the Codex workspace profile here.\n")
     baselines = tmp_path / "state/baselines.json"
@@ -683,6 +688,7 @@ def test_mirror_keeps_nested_same_name_installer_blocks_local(tmp_path):
     assert instructions.split_front(files["cursor"].read_text())[1] == shared
 
 
+@pytest.mark.posix_only
 def test_wrapping_a_synced_rule_in_a_third_party_block_is_not_a_deletion(tmp_path):
     from agent_sync import review
     from agent_sync.config import Config

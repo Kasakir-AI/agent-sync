@@ -1,6 +1,8 @@
 import json
 from datetime import datetime
 
+import pytest
+
 from agent_sync import agents, backups, cli, mcp, memory, schedule, skills
 from agent_sync.config import Config
 from tests.test_agents import HELPER
@@ -9,6 +11,7 @@ from tests.test_memory import setup as memory_setup
 from tests.test_skills import make_skill
 
 
+@pytest.mark.posix_only
 def test_save_keeps_first_bytes_links_and_outside_paths(tmp_path):
     home, outside = tmp_path / "home", tmp_path / "outside"
     nested = write(home, "tree/file", "first")
@@ -56,6 +59,7 @@ def test_retention_uses_only_valid_backup_directories(tmp_path):
     assert ("WARN", f"skipped symlink {root / 'run-20250202-000000'}") in messages
 
 
+@pytest.mark.posix_only
 def test_upkeep_writers_share_one_pre_run_backup(tmp_path, monkeypatch, capsys):
     cfg = Config(home=tmp_path, skill_packages=["example/pack"], mirror_instructions=True, mirror_memory=True,
                  launcher=True, update_plugins=False, update_mcp_programs=False, update_clis=False,
@@ -156,6 +160,7 @@ def test_a_folder_backup_keeps_links_and_an_empty_run_folder_goes(tmp_path):
     assert [folder.name for folder in root.iterdir()] == ["run-20261101-000000"]
 
 
+@pytest.mark.posix_only
 def test_paths_through_symlinks_use_the_real_home_relative_path(tmp_path):
     home, home_link = tmp_path / "home", tmp_path / "home-link"
     original = write(home, "folder/file", "old")
