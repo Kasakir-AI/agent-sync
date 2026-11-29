@@ -7,7 +7,7 @@ You pick the agents and one source agent. agent-sync copies what you set up ther
 updates your skill packages, plugins and CLIs, and asks before it removes anything. It runs on macOS, Linux and
 Windows 10 and 11.
 
-> Status: 0.10.1. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
+> Status: 0.10.1. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
 
 ## At a glance
 
@@ -45,7 +45,7 @@ agent-sync install                        # schedule it with Task Scheduler
 The schedule wakes hourly and at login and does the work once every 20 hours, so a day the computer was off is
 caught up soon after it starts. On Linux it is a systemd user timer: run `loginctl enable-linger` to let it run
 while you're logged out. On Windows it is a Task Scheduler task that runs without a window, and a run's questions
-come up in a dialog. Installing without Homebrew or pipx, setup options and uninstalling: [install](docs/install.md).
+come up in a dialog. Installing without Homebrew or pipx, setup options and uninstalling: [install](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/install.md).
 
 ## Everyday commands
 
@@ -95,7 +95,7 @@ agent-sync skill list kubernetes
 - **What the review leaves out.** The catalog build runs the same checks as `agent-sync audit` on every listed
   skill and flags what it finds. A person then reads each flagged skill and decides. Skills that steer agents to
   paid services, install other skills or MCP servers, pre-approve commands or run them when they load, or give
-  unsafe advice are left out. The list and the reasons are in [`catalog/excluded.toml`](catalog/excluded.toml).
+  unsafe advice are left out. The list and the reasons are in [`catalog/excluded.toml`](https://github.com/Kasakir-AI/agent-sync/blob/main/catalog/excluded.toml).
   The official command that starts a new project, such as `npx @angular/cli@latest new`, stays in.
 - Skills still tell your agent to run your project's own tools, such as `npx playwright test`, which use the
   version your project pins. Your agent asks before running a command, as it always does.
@@ -118,19 +118,19 @@ such as one you wrote, upkeep puts yours back and asks whether the package's ver
 - Values that look like secrets stay in the agent where they are: they aren't copied to MCP settings, shared
   memory or instructions.
 
-Details: [approvals and backups](docs/approvals-and-backups.md), [memory and privacy](docs/memory-and-privacy.md).
+Details: [approvals and backups](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/approvals-and-backups.md), [memory and privacy](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/memory-and-privacy.md).
 
 ## Review differences
 
 `agent-sync review` opens a local page that compares instructions, rules, model roles, skills and MCP servers
 across your agents. Each card says in one sentence what differs. Pick a version to keep, check the exact lines
 each file gains or loses, and apply. Only the lines that differ are written, and every changed file is backed up
-first. `agent-sync review --list` prints the same comparison in the terminal. More in [review](docs/review.md).
+first. `agent-sync review --list` prints the same comparison in the terminal. More in [review](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/review.md).
 
 ## Configure
 
 Run `agent-sync config` to change settings by answering questions, or edit `~/.config/agent-sync/config.toml`
-yourself (start from [`config.example.toml`](config.example.toml)). Every key is optional. The most used:
+yourself (start from [`config.example.toml`](https://github.com/Kasakir-AI/agent-sync/blob/main/config.example.toml)). Every key is optional. The most used:
 
 | Key | Default | What it does |
 | --- | --- | --- |
@@ -142,9 +142,9 @@ yourself (start from [`config.example.toml`](config.example.toml)). Every key is
 | `keep_installed` | `[]` | items upkeep never removes or replaces |
 | `update_global_tools` | `false` | also update your global npm, pipx, uv (and Homebrew) tools |
 
-Every setting: [configuration](docs/configuration.md). Your own steps, models and notes:
-[make it yours](docs/customizing.md). The full list of what's kept in step and how:
-[what it keeps in step](docs/what-it-keeps-in-step.md). The status line: [status line](docs/status-line.md).
+Every setting: [configuration](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/configuration.md). Your own steps, models and notes:
+[make it yours](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/customizing.md). The full list of what's kept in step and how:
+[what it keeps in step](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/what-it-keeps-in-step.md). The status line: [status line](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/status-line.md).
 
 ## What it changes
 
@@ -167,7 +167,7 @@ State, backups and pending approvals live in `~/.local/state/agent-sync/`. The l
 
 Skills, skill packages and the `skills` CLI run with your agents' full permissions, so install only what you
 trust and read a skill before you rely on it. You can pin `skills_cli` to choose when it updates. Read
-[SECURITY.md](SECURITY.md) for how to report a problem.
+[SECURITY.md](https://github.com/Kasakir-AI/agent-sync/blob/main/SECURITY.md) for how to report a problem.
 
 ## Support
 
@@ -184,5 +184,5 @@ All sponsors: [SPONSORS.md](https://github.com/Kasakir-AI/.github/blob/main/SPON
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Skills in the catalog keep their makers' licenses. pstack and the `skills` CLI are
+MIT, see [LICENSE](https://github.com/Kasakir-AI/agent-sync/blob/main/LICENSE). Skills in the catalog keep their makers' licenses. pstack and the `skills` CLI are
 separate projects with their own licenses.
