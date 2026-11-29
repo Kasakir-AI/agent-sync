@@ -161,6 +161,23 @@ def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
     assert removable_items["skill:second"].exists()
 
 
+def test_a_scheduled_run_never_waits_for_an_answer_at_its_console(upkeep, removable_items, monkeypatch):
+    """The Task Scheduler task's hidden console looks like a terminal, but nobody can answer there."""
+    monkeypatch.setattr(cli.schedule, "SCHEDULED", False)
+    monkeypatch.setattr(notify.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(notify.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "log_review", lambda cfg, log: log("WARN", "Settings differ"))
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or "")
+    assert cli.main(["run", "--force"]) == 0
+    assert "Remove example first? [y/N] " in prompts                  # started by hand in a terminal, it asks
+    prompts.clear()
+    assert cli.main(["run", "--force", "--scheduled"]) == 0
+    assert prompts == []
+    assert all(path.exists() for path in removable_items.values())
+    assert not any(item["approved"] for item in pending.load(upkeep.state_dir).values())
+
+
 def test_dry_run_prints_without_prompting_posting_or_writing(upkeep, removable_items, monkeypatch, capsys):
     def unexpected(*args, **kwargs):
         pytest.fail("dry run tried to notify")

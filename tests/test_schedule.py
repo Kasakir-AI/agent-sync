@@ -1,9 +1,13 @@
+import codecs
+import json
 import plistlib
 import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
-from agent_sync import checks, schedule
+from agent_sync import checks, cli, schedule
 from agent_sync.config import load
 
 
@@ -92,15 +96,91 @@ def test_schedule_prefers_the_installed_command(tmp_path, monkeypatch):
 @pytest.mark.posix_only
 def test_install_keeps_the_scheduled_run_output_private(tmp_path, monkeypatch):
     """launchd writes the run's output (which can quote instructions and settings) to a file only the user can read."""
-    import sys
     from stat import S_IMODE
 
     state = tmp_path / "state"
     state.mkdir(mode=0o755)
     (state / schedule.OUTPUT_FILE).write_text("old output\n")
     (state / schedule.OUTPUT_FILE).chmod(0o644)
-    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(schedule.system, "SCHEDULER", "launchd")
     monkeypatch.setattr(schedule.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0))
     schedule.install(tmp_path, state)
     assert S_IMODE(state.stat().st_mode) == 0o700
     assert S_IMODE((state / schedule.OUTPUT_FILE).stat().st_mode) == 0o600
+
+
+class Schtasks:
+    """A fake `schtasks`, which holds each task it is given as the bytes of its definition file at that moment."""
+
+    def __init__(self, monkeypatch):
+        self.tasks: dict[str, bytes] = {}
+        self.other = subprocess.run
+        monkeypatch.setattr(schedule.system, "SCHEDULER", "task-scheduler")
+        monkeypatch.setattr(schedule.subprocess, "run", self.run)
+
+    def run(self, args, **kwargs):
+        if args[0] != "schtasks":
+            return self.other(args, **kwargs)
+        name = args[args.index("/TN") + 1]
+        if args[:2] == ["schtasks", "/Create"] and "/F" in args:
+            self.tasks[name] = Path(args[args.index("/XML") + 1]).read_bytes()
+            return subprocess.CompletedProcess(args, 0, f'SUCCESS: The scheduled task "{name}" has been created.', "")
+        if args[:2] == ["schtasks", "/Delete"]:
+            if self.tasks.pop(name, None) is None:
+                return subprocess.CompletedProcess(args, 1, "", "ERROR: The system cannot find the file specified.")
+            return subprocess.CompletedProcess(args, 0, f'SUCCESS: The scheduled task "{name}" was deleted.', "")
+        pytest.fail(f"unexpected command {args}")
+
+
+TASK_XML = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+
+
+def test_task_scheduler_runs_the_upkeep_hourly_and_at_login_without_a_window(tmp_path, monkeypatch):
+    schtasks = Schtasks(monkeypatch)
+    monkeypatch.setenv("USERDOMAIN", "DESK")
+    monkeypatch.setenv("USERNAME", "sam")
+    monkeypatch.setattr(schedule, "command", lambda: ([r"C:\Users\R&D Team\agent-sync.exe"], None))
+    assert not schedule.installed(tmp_path)
+    assert schedule.install(tmp_path, tmp_path / "state") == [
+        "Scheduled: Task Scheduler task agent-sync (hourly and at login)"]
+    definition = schtasks.tasks["agent-sync"]
+    assert definition.startswith(codecs.BOM_UTF16_LE)            # schtasks refuses a UTF-8 file
+    assert schedule.task_path(tmp_path).read_bytes() == definition and schedule.installed(tmp_path)
+    task = ET.fromstring(definition)
+    assert task.findtext("t:Triggers/t:LogonTrigger/t:UserId", namespaces=TASK_XML) == "DESK\\sam"
+    assert task.findtext("t:Triggers/t:TimeTrigger/t:Repetition/t:Interval", namespaces=TASK_XML) == "PT1H"
+    assert task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=TASK_XML) == "InteractiveToken"
+    assert task.findtext("t:Settings/t:MultipleInstancesPolicy", namespaces=TASK_XML) == "IgnoreNew"
+    assert task.findtext("t:Actions/t:Exec/t:Command", namespaces=TASK_XML) == "conhost.exe"
+    assert task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=TASK_XML) == (
+        '--headless "C:\\Users\\R&D Team\\agent-sync.exe" run --scheduled')
+
+    assert schedule.install(tmp_path, tmp_path / "state") == [
+        "Scheduled: Task Scheduler task agent-sync (hourly and at login)"]
+    assert schtasks.tasks == {"agent-sync": definition}           # installing again changes nothing
+
+    assert schedule.uninstall(tmp_path) == ["Schedule removed."]
+    assert schtasks.tasks == {} and not schedule.task_path(tmp_path).exists() and not schedule.installed(tmp_path)
+    assert schedule.uninstall(tmp_path) == ["Nothing was installed."]
+
+
+def test_install_and_uninstall_schedule_the_run_on_windows(tmp_path, monkeypatch, capsys):
+    schtasks = Schtasks(monkeypatch)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    assert cli.main(["install"]) == 0
+    assert "Scheduled: Task Scheduler task agent-sync (hourly and at login)" in capsys.readouterr().out
+    assert list(schtasks.tasks) == ["agent-sync"]
+    assert cli.main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["schedule_installed"] is True
+    assert cli.main(["uninstall"]) == 0
+    assert capsys.readouterr().out == "Schedule removed.\n" and schtasks.tasks == {}
+
+
+def test_a_refused_task_stops_install_with_task_schedulers_reason(tmp_path, monkeypatch):
+    monkeypatch.setattr(schedule.system, "SCHEDULER", "task-scheduler")
+    monkeypatch.setattr(schedule.subprocess, "run", lambda args, **_: subprocess.CompletedProcess(
+        args, 1, "", "ERROR: Access is denied.\n"))
+    with pytest.raises(SystemExit, match="^Task Scheduler refused the task: ERROR: Access is denied.$"):
+        schedule.install(tmp_path, tmp_path / "state")

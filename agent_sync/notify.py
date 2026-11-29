@@ -15,7 +15,7 @@ from collections.abc import Callable
 from queue import Empty, Queue
 from threading import Thread
 
-from . import __version__, pending, system, textmerge, tools
+from . import __version__, pending, schedule, system, textmerge, tools
 from .config import Config
 from .log import Log
 
@@ -64,7 +64,9 @@ end run
 
 
 def in_terminal() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty()
+    """Whether someone can answer at a terminal. Never in a scheduled run: the Task Scheduler task's hidden console
+    looks like a terminal, but nobody reads it."""
+    return not schedule.started_this_run() and sys.stdin.isatty() and sys.stdout.isatty()
 
 
 def find_command(name: str) -> str | None:

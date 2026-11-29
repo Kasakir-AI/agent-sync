@@ -4,8 +4,8 @@
                                         prints each step when started from a terminal)
     agent-sync run --dry-run            show everything a run would change, and change nothing
     agent-sync install [--launcher]     schedule it: hourly + at login, so a missed day catches up
-                                        (macOS launchd or a Linux systemd user timer); --launcher adds a
-                                        double-click "Agent Upkeep" to the Desktop (macOS)
+                                        (macOS launchd, a Linux systemd user timer or Windows Task Scheduler);
+                                        --launcher adds a double-click "Agent Upkeep" to the Desktop (macOS)
     agent-sync launcher                 put the double-click "Agent Upkeep" on the Desktop (macOS); every run
                                         then keeps it there and up to date
     agent-sync uninstall                remove the schedule and the launcher
@@ -71,8 +71,6 @@ from .registry import TOOLS
 from .textmerge import save_baselines
 
 DUE_HOURS = 20
-NO_UPKEEP = "Upkeep and scheduling aren't supported on Windows yet."
-NO_RUN = "Upkeep isn't supported on Windows yet; `agent-sync run --dry-run` shows what a run would do."
 
 
 def online() -> bool:
@@ -88,11 +86,8 @@ def hours(n: float) -> str:
 
 
 def run(force: bool, echo: bool, dry: bool = False) -> int:
-    if not system.UPKEEP and not dry:
-        print(NO_RUN, file=sys.stderr)
-        return 1
     cfg = load()
-    echo = echo or sys.stdout.isatty()
+    echo = echo or (sys.stdout.isatty() and not schedule.started_this_run())
     with ExitStack() as stack:
         work = cfg.state_dir
         if dry:
@@ -501,9 +496,6 @@ def review_settings(list_only: bool, no_open: bool) -> int:
 
 
 def install(launcher: bool) -> int:
-    if not system.UPKEEP:
-        print(NO_UPKEEP, file=sys.stderr)
-        return 1
     cfg = load()
     for line in schedule.install(cfg.home, cfg.state_dir, launcher):
         print(line)
@@ -972,6 +964,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--force", action="store_true", help="run even if the last run is recent")
     r.add_argument("--echo", action="store_true", help="also print each log line (the default in a terminal)")
     r.add_argument("--dry-run", action="store_true", help="show what would change; change nothing")
+    r.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)   # what the Task Scheduler task runs
     i = sub.add_parser("install", help="schedule the daily upkeep")
     i.add_argument("--launcher", action="store_true", help="also put a double-click launcher on the Desktop (macOS)")
     sub.add_parser("launcher", help="put the double-click launcher on the Desktop and keep it up to date (macOS)")
@@ -1026,6 +1019,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "agents":
         return membership.run(load(), a.agent_action, getattr(a, "ids", []))
     if a.cmd == "run":
+        if a.scheduled:
+            schedule.SCHEDULED = True
         return run(a.force, a.echo, a.dry_run)
     if a.cmd == "pending":
         return pending_command(a.approve, a.keep, a.ack, a.json)

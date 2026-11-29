@@ -91,18 +91,7 @@ def test_scan_failure_warns_without_failing_upkeep(upkeep_home, capsys):
     assert "no problems" in output
 
 
-@pytest.mark.parametrize(("command", "message"), [
-    (["run", "--force"], cli.NO_RUN), (["install"], "Upkeep and scheduling aren't supported on Windows yet.")])
-def test_run_and_install_stop_with_one_line_where_upkeep_is_unsupported(home, monkeypatch, capsys, command, message):
-    monkeypatch.setattr(cli.system, "UPKEEP", False)
-    monkeypatch.setattr(cli.schedule, "install", lambda *args: pytest.fail("scheduled the upkeep"))
-    assert cli.main(command) == 1
-    assert capsys.readouterr() == ("", message + "\n")
-    assert list(home.iterdir()) == []
-
-
-def test_a_dry_run_works_where_upkeep_is_unsupported_and_changes_nothing(upkeep_home, monkeypatch, capsys):
-    monkeypatch.setattr(cli.system, "UPKEEP", False)
+def test_a_dry_run_changes_nothing(upkeep_home, capsys):
     put(upkeep_home, ".claude/CLAUDE.md", "Keep replies short — and kind.\n")
     put(upkeep_home, ".codex/AGENTS.md", "Keep replies short.\n")
     before = {path: path.read_bytes() for path in upkeep_home.rglob("*") if path.is_file()}
