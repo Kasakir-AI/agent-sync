@@ -20,7 +20,6 @@ def state(tmp_path, monkeypatch):
     return cfg
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("mode", ["offline", "recent", "dry", "failed"])
 def test_run_cleans_only_owned_state_even_when_upkeep_is_skipped(state, mode, monkeypatch, capsys):
     root = state.state_dir
@@ -79,7 +78,6 @@ def test_run_cleans_only_owned_state_even_when_upkeep_is_skipped(state, mode, mo
         assert "old line" not in log.read_text() and "continued" not in log.read_text()
 
 
-@pytest.mark.posix_only
 def test_cleanup_runs_after_backups_finish_even_when_a_run_raises(state, monkeypatch):
     cfg = state
     cfg.backup_max_mb = 0
@@ -106,7 +104,6 @@ def test_cleanup_runs_after_backups_finish_even_when_a_run_raises(state, monkeyp
     assert not (current / "unchanged").exists()
 
 
-@pytest.mark.posix_only
 def test_symlinked_backups_are_skipped_and_warning_needs_ack(state, monkeypatch, capsys):
     payload = write(state.home, "outside/run-20000101-000000/file", "untouched")
     root = state.state_dir / "backups"
@@ -157,7 +154,6 @@ def test_config_rejects_invalid_backup_limit(tmp_path, value):
         parse(f"backup_max_mb = {value}", tmp_path / "config.toml", tmp_path)
 
 
-@pytest.mark.posix_only
 def test_undated_inbox_records_expire_using_the_files_original_age(state):
     inbox = write(state.state_dir, notify.INBOX_FILE, {"legacy": True})
     old = time.time() - ACK_AGE - 10

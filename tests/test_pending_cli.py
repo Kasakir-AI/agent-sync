@@ -14,7 +14,7 @@ from agent_sync import cli, notify, pending
 from agent_sync.config import Config, load
 from agent_sync.locking import run_lock
 from agent_sync.log import ACK_AGE, Log
-from tests.test_notify import available, inbox
+from tests.test_notify import available, inbox, on_system
 
 
 @pytest.fixture
@@ -94,7 +94,6 @@ def removable_items(upkeep, monkeypatch):
     return paths
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("channel", ["terminal", "osascript", "zenity"])
 def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
         channel, upkeep, removable_items, monkeypatch, capsys):
@@ -105,7 +104,7 @@ def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
     monkeypatch.setattr(notify, "find_command", lambda name: name if channel == name else None)
     monkeypatch.setenv("DISPLAY", ":0")
     if channel != "terminal":
-        monkeypatch.setattr(notify.sys, "platform", "darwin" if channel == "osascript" else "linux")
+        on_system(monkeypatch, "darwin" if channel == "osascript" else "linux")
 
     prompts = []
     dialogs = []
@@ -161,6 +160,23 @@ def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
     assert removable_items["skill:second"].exists()
 
 
+def test_a_scheduled_run_never_waits_for_an_answer_at_its_console(upkeep, removable_items, monkeypatch):
+    """The Task Scheduler task's hidden console looks like a terminal, but nobody can answer there."""
+    monkeypatch.setattr(cli.schedule, "SCHEDULED", False)
+    monkeypatch.setattr(notify.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(notify.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "log_review", lambda cfg, log: log("WARN", "Settings differ"))
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or "")
+    assert cli.main(["run", "--force"]) == 0
+    assert "Remove example first? [y/N] " in prompts                  # started by hand in a terminal, it asks
+    prompts.clear()
+    assert cli.main(["run", "--force", "--scheduled"]) == 0
+    assert prompts == []
+    assert all(path.exists() for path in removable_items.values())
+    assert not any(item["approved"] for item in pending.load(upkeep.state_dir).values())
+
+
 def test_dry_run_prints_without_prompting_posting_or_writing(upkeep, removable_items, monkeypatch, capsys):
     def unexpected(*args, **kwargs):
         pytest.fail("dry run tried to notify")
@@ -179,7 +195,6 @@ def test_dry_run_prints_without_prompting_posting_or_writing(upkeep, removable_i
     assert all(path.exists() for path in removable_items.values())
 
 
-@pytest.mark.posix_only
 def test_inbox_button_approves_one_item_for_the_next_run(upkeep, removable_items, monkeypatch):
     available(monkeypatch, "plannotator")
     processes = inbox(monkeypatch, {"result": {}}, {"result": {}})
@@ -198,7 +213,6 @@ def test_inbox_button_approves_one_item_for_the_next_run(upkeep, removable_items
     assert list(pending.load(upkeep.state_dir)) == ["skill:second"]
 
 
-@pytest.mark.posix_only
 def test_expired_warning_acknowledgement_is_removed(upkeep, monkeypatch, capsys):
     state = upkeep.state_dir / "acknowledged-warnings.json"
     state.parent.mkdir(parents=True)
@@ -211,7 +225,6 @@ def test_expired_warning_acknowledgement_is_removed(upkeep, monkeypatch, capsys)
     assert json.loads(state.read_text()) == {}
 
 
-@pytest.mark.posix_only
 def test_a_failing_step_is_logged_the_run_goes_on_and_pending_items_stay(upkeep, monkeypatch, capsys):
     cfg = upkeep
     cfg.mirror_roles = True
@@ -238,7 +251,6 @@ def test_a_failing_step_is_logged_the_run_goes_on_and_pending_items_stay(upkeep,
     assert "memory:old.md" not in pending.load(cfg.state_dir)        # a clean run asked nothing about it
 
 
-@pytest.mark.posix_only
 def test_disabled_step_retains_approval_and_completed_owner_expires_it(upkeep, monkeypatch):
     cfg = upkeep
     key = "memory:old.md"
@@ -272,7 +284,6 @@ def test_disabled_step_retains_approval_and_completed_owner_expires_it(upkeep, m
     assert not pending.load(cfg.state_dir)[key]["approved"]
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("delete_file", [False, True])
 def test_malformed_mcp_file_preserves_only_its_own_stale_approval(upkeep, monkeypatch, delete_file):
     from tests.test_inventory import codex_plugin, write
@@ -310,7 +321,6 @@ def test_malformed_mcp_file_preserves_only_its_own_stale_approval(upkeep, monkey
     assert not pending.load(cfg.state_dir)[codex_key]["approved"]
 
 
-@pytest.mark.posix_only
 def test_launcher_and_npm_cache_failures_leave_later_steps_running(upkeep, monkeypatch):
     upkeep.launcher = True
     upkeep.mirror_mcp = True

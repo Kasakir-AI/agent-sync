@@ -13,6 +13,9 @@ from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
 MACOS = sys.platform == "darwin"
+LINUX = sys.platform.startswith("linux")
+# What runs the schedule (agent_sync/schedule.py), or None where agent-sync has no scheduler support
+SCHEDULER = "task-scheduler" if WINDOWS else "launchd" if MACOS else "systemd" if LINUX else None
 
 if sys.platform == "win32":
     import msvcrt
@@ -26,7 +29,6 @@ if sys.platform == "win32":
                   str(_LOCAL / "cursor-agent"),                     # Cursor
                   str(_LOCAL / "agy/bin"),                          # Antigravity
                   str(_ROAMING / "npm")]                            # npm install -g
-    UPKEEP = False         # `run` and `install` wait for the Windows file writes and scheduler (docs/windows-port.md)
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
     BATCH_SPECIAL = frozenset('"%!&<>^|\r\n')     # what cmd.exe reads in a batch file's arguments
     SEPARATORS = "/\\"      # what can end a folder's name in a path; Windows takes either
@@ -190,7 +192,6 @@ else:
 
     EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin",
                   str(Path.home() / ".local/bin"), "/usr/bin", "/bin"]
-    UPKEEP = True
     NOFOLLOW = os.O_NOFOLLOW
     SEPARATORS = "/"
     # An absolute path inside a longer setting, such as `--root=/opt/app` or `NODE_PATH=/usr/lib/node`

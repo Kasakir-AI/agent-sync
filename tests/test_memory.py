@@ -5,7 +5,7 @@ import pytest
 from agent_sync import backups, instructions, memory, pending
 from agent_sync.config import config_path, load
 from agent_sync.registry import TOOLS
-from tests.test_notify import available, dialogs, inbox, tty
+from tests.test_notify import available, dialogs, inbox, on_system, tty
 from tests.test_pending import approve_current
 
 INDEX = "- [Workspace preferences](workspace.md) — habits to use across projects\n"
@@ -155,7 +155,6 @@ def test_private_notes_are_removed_from_the_copy_and_indexes(tmp_path):
     assert memory.mirror(tmp_path, False, **settings) == [info, warning]
 
 
-@pytest.mark.posix_only
 def test_cli_upkeep_shares_instructions_then_memory(tmp_path, monkeypatch, capsys):
     from agent_sync import cli
     from agent_sync.config import config_path
@@ -255,7 +254,6 @@ def memory_upkeep(tmp_path, monkeypatch):
     return cli.main, config, dest
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("reply", "shared"), [("y", True), ("", False)])
 def test_terminal_memory_choice_is_saved_once(memory_upkeep, monkeypatch, reply, shared):
     main, config, dest = memory_upkeep
@@ -271,7 +269,6 @@ def test_terminal_memory_choice_is_saved_once(memory_upkeep, monkeypatch, reply,
     assert [path.read_bytes() for path in root.glob("*/.config/agent-sync/config.toml")] == [before]
 
 
-@pytest.mark.posix_only
 def test_dry_run_does_not_ask_and_eof_asks_again(memory_upkeep, monkeypatch, capsys):
     main, _, dest = memory_upkeep
     prompts = tty(monkeypatch, [EOFError(), "no"])
@@ -285,7 +282,6 @@ def test_dry_run_does_not_ask_and_eof_asks_again(memory_upkeep, monkeypatch, cap
     assert len(prompts) == 2 and load().mirror_memory is False
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("shared", [True, False])
 def test_inbox_buttons_save_memory_choice(memory_upkeep, monkeypatch, shared):
     from agent_sync import notify
@@ -308,13 +304,12 @@ def test_inbox_buttons_save_memory_choice(memory_upkeep, monkeypatch, shared):
     assert dest.exists() is shared and len(processes) == 2
 
 
-@pytest.mark.posix_only
 def test_macos_memory_window_retries_after_dismissal(memory_upkeep, monkeypatch):
     from agent_sync import notify
 
     main, _, dest = memory_upkeep
     monkeypatch.setattr(notify, "in_terminal", lambda: False)
-    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    on_system(monkeypatch, "darwin")
     available(monkeypatch, "osascript")
     calls = dialogs(monkeypatch, (1, ""), (0, "Don't share\n"))
     assert main(["run", "--force"]) == 0
@@ -442,7 +437,6 @@ def test_shared_index_uses_only_links_to_shareable_notes(tmp_path):
     assert (source / "MEMORY.md").read_text() == index
 
 
-@pytest.mark.posix_only
 def test_cli_memory_opt_out_removes_managed_sharing_and_keeps_backups(tmp_path, monkeypatch):
     """Turning sharing off removes the index blocks and untouched copies (backed up); edited copies wait for an OK."""
     from agent_sync import cli

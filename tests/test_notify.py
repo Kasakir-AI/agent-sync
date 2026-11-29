@@ -1,3 +1,4 @@
+import base64
 import json
 import shlex
 import subprocess
@@ -20,6 +21,27 @@ def fake_notifications(monkeypatch):
     monkeypatch.setattr(notify.sys.stdout, "isatty", lambda: False)
     monkeypatch.setattr(notify.subprocess, "run", unexpected)
     monkeypatch.setattr(notify.subprocess, "Popen", unexpected)
+
+
+def test_a_terminal_systemd_started_still_asks_and_only_the_scheduled_task_never_does(monkeypatch):
+    """A desktop's terminal can run under systemd, so INVOCATION_ID is set there (and on CI). Answering still
+    happens there; only `run --scheduled`, whose hidden console also looks like a terminal, never asks."""
+    monkeypatch.setattr(notify.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(notify.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("INVOCATION_ID", "0123456789abcdef")
+    monkeypatch.setattr(notify.schedule, "SCHEDULED", False)
+    asked = []
+    monkeypatch.setattr("builtins.input", lambda prompt: asked.append(prompt) or "y")
+    cfg = Config(notify=False)
+    assert notify.deliver(cfg, Log.__new__(Log), [], {"a": "old skill"}) == ({"a"}, False) and len(asked) == 1
+    monkeypatch.setattr(notify.schedule, "SCHEDULED", True)
+    assert notify.deliver(cfg, Log.__new__(Log), [], {"a": "old skill"}) == (set(), False) and len(asked) == 1
+
+
+def on_system(monkeypatch, name):
+    """Make agent-sync's prompts act as they do on `name`: "darwin", "linux" or "win32"."""
+    for flag, system in (("MACOS", "darwin"), ("LINUX", "linux"), ("WINDOWS", "win32")):
+        monkeypatch.setattr(notify.system, flag, name == system)
 
 
 def available(monkeypatch, *commands):
@@ -61,7 +83,7 @@ def dialogs(monkeypatch, *outcomes):
 
 def test_terminal_warns_first_and_prompts_even_when_desktop_delivery_is_disabled(tmp_path, monkeypatch, capsys):
     available(monkeypatch, "osascript", "plannotator")
-    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    on_system(monkeypatch, "darwin")
     prompts = tty(monkeypatch, ["y", "", ""])
     cfg = Config(home=tmp_path, notify=False)
     log = Log(cfg.log_file)
@@ -80,7 +102,7 @@ def test_terminal_aborts_all_choices_if_warning_prompt_is_interrupted(tmp_path, 
 
 def test_terminal_requires_both_tty_streams(tmp_path, monkeypatch):
     monkeypatch.setattr(notify.sys.stdin, "isatty", lambda: True)
-    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    on_system(monkeypatch, "darwin")
     available(monkeypatch, "osascript")
     calls = dialogs(monkeypatch, (0, "button returned:OK, gave up:false\n"))
     cfg = Config(home=tmp_path)
@@ -89,7 +111,7 @@ def test_terminal_requires_both_tty_streams(tmp_path, monkeypatch):
 
 
 def test_macos_uses_argv_and_tracks_duplicate_labels_independently(tmp_path, monkeypatch):
-    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    on_system(monkeypatch, "darwin")
     available(monkeypatch, "osascript")
     calls = dialogs(monkeypatch, (0, "2\n\n"), (0, "button returned:OK, gave up:false\n"))
     cfg = Config(home=tmp_path)
@@ -121,7 +143,7 @@ def test_macos_uses_argv_and_tracks_duplicate_labels_independently(tmp_path, mon
     ],
 )
 def test_macos_only_accepts_affirmative_dialog_results(tmp_path, monkeypatch, choose, alert):
-    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    on_system(monkeypatch, "darwin")
     available(monkeypatch, "osascript")
     dialogs(monkeypatch, choose, alert)
     cfg = Config(home=tmp_path)
@@ -130,7 +152,7 @@ def test_macos_only_accepts_affirmative_dialog_results(tmp_path, monkeypatch, ch
 
 @pytest.mark.parametrize("display", ["DISPLAY", "WAYLAND_DISPLAY"])
 def test_linux_checklist_returns_only_the_selected_key_then_acknowledges_on_ok(tmp_path, monkeypatch, display):
-    monkeypatch.setattr(notify.sys, "platform", "linux")
+    on_system(monkeypatch, "linux")
     monkeypatch.setenv(display, "test-display")
     available(monkeypatch, "zenity")
     key = "second|with\nseparator"
@@ -148,7 +170,7 @@ def test_linux_checklist_returns_only_the_selected_key_then_acknowledges_on_ok(t
 
 
 def test_linux_dismissal_does_not_acknowledge_or_approve(tmp_path, monkeypatch):
-    monkeypatch.setattr(notify.sys, "platform", "linux")
+    on_system(monkeypatch, "linux")
     monkeypatch.setenv("DISPLAY", "test-display")
     available(monkeypatch, "zenity")
     dialogs(monkeypatch, (1, '"a"\n'), (5, ""))
@@ -157,7 +179,7 @@ def test_linux_dismissal_does_not_acknowledge_or_approve(tmp_path, monkeypatch):
 
 
 def test_linux_without_display_and_disabled_nonterminal_channels_are_silent(tmp_path, monkeypatch):
-    monkeypatch.setattr(notify.sys, "platform", "linux")
+    on_system(monkeypatch, "linux")
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     available(monkeypatch, "zenity")
@@ -168,6 +190,60 @@ def test_linux_without_display_and_disabled_nonterminal_channels_are_silent(tmp_
     available(monkeypatch, "zenity", "plannotator")
     cfg.notify = False
     assert notify.deliver(cfg, log, ["warning"], {"a": "item"}) == (set(), False)
+
+
+def dialog_data(call):
+    """What a Windows dialog was asked to show, from the environment variable it reads."""
+    args, kwargs = call
+    data = json.loads(kwargs["env"]["AGENT_SYNC_DIALOG"])
+    assert args[:5] == ["/fake/bin/powershell", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand"]
+    assert "AGENT_SYNC_DIALOG" in base64.b64decode(args[5]).decode("utf-16-le")
+    assert len(args) == 6                                   # nothing it shows is on the command line
+    return data
+
+
+def test_windows_dialogs_approve_the_checked_items_and_acknowledge_on_ok(tmp_path, monkeypatch):
+    on_system(monkeypatch, "win32")
+    available(monkeypatch, "powershell")
+    calls = dialogs(monkeypatch, (0, "Approve selected\r\n1\r\n"), (0, "OK\r\n"))
+    cfg = Config(home=tmp_path)
+    log = Log(cfg.log_file)
+    label = 'a "quoted" & <odd> \\path'
+    warnings = [f"warning-{i:02}" for i in range(17)]
+    assert notify.deliver(cfg, log, warnings, {"first": label, "second": label}) == ({"second"}, True)
+    choose, alert = (dialog_data(call) for call in calls)
+    assert choose["items"] == [label, label]
+    assert choose["buttons"] == ["Approve selected", "Keep all for now"]
+    assert choose["text"] == notify.REMOVAL_PROMPT
+    assert alert["title"] == "agent-sync: 17 new warnings" and alert["buttons"] == ["OK"]
+    assert alert["text"].splitlines()[:15] == warnings[:15] and warnings[15] not in alert["text"]
+    assert f"and 2 more in {log.path}" in alert["text"]
+    assert all(kwargs["timeout"] == 43200 for _, kwargs in calls)
+
+
+@pytest.mark.parametrize("choose,alert", [
+    ((0, "Keep all for now\r\n0\r\n"), (0, "")),        # kept, then the warnings window closed
+    ((0, "\r\n"), (1, "OK\r\n")),                       # closed, then PowerShell failed
+    (OSError("no PowerShell"), subprocess.TimeoutExpired("powershell", 43200)),
+])
+def test_windows_dialogs_only_accept_a_click_on_approve_or_ok(tmp_path, monkeypatch, choose, alert):
+    on_system(monkeypatch, "win32")
+    available(monkeypatch, "powershell")
+    dialogs(monkeypatch, choose, alert)
+    cfg = Config(home=tmp_path)
+    assert notify.deliver(cfg, Log(cfg.log_file), ["warning"], {"a": "old item"}) == (set(), False)
+
+
+@pytest.mark.parametrize("reply,answer", [("Share\r\n", True), ("Don't share\r\n", False), ("", None)])
+def test_windows_memory_question_asks_share_or_dont_share(tmp_path, monkeypatch, reply, answer):
+    on_system(monkeypatch, "win32")
+    available(monkeypatch, "powershell")
+    calls = dialogs(monkeypatch, (0, reply))
+    cfg = Config(home=tmp_path)
+    assert notify.memory_choice(cfg, Log(cfg.log_file), "Share memory between the agents?") is answer
+    data = dialog_data(calls[0])
+    assert data["text"] == "Share memory between the agents?"
+    assert data["buttons"] == ["Share", "Don't share"] and data["default"] == "Don't share"
 
 
 class InboxProcess:
