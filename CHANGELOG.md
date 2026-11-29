@@ -26,6 +26,9 @@
   and `uninstall` removes it. The run opens no window.
 - On Windows, a run's questions (what may be removed, new warnings, whether to share memory) are asked in the
   terminal when you run it there, and in a desktop dialog when the schedule runs it.
+- Install on Windows with `irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex`. It
+  installs git, uv and agent-sync, then runs `agent-sync setup`. agent-sync then updates itself with uv, also while
+  it runs.
 - `agent-sync setup` on Windows installs each agent with its vendor's PowerShell installer (Claude Code, Codex,
   Cursor, Antigravity; Gemini CLI with npm), and git and Node with winget. `agent-sync agents` finds the agents
   there, Antigravity's desktop app included.

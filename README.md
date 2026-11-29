@@ -4,7 +4,8 @@ Keep your AI coding agents in step: one set of skills, MCP servers, subagents, i
 **Claude Code**, **Codex**, **Cursor**, **Gemini CLI** and **Antigravity**, kept up to date on a schedule.
 
 You pick the agents and one source agent. agent-sync copies what you set up there to the others, installs and
-updates your skill packages, plugins and CLIs, and asks before it removes anything. It runs on macOS and Linux.
+updates your skill packages, plugins and CLIs, and asks before it removes anything. It runs on macOS, Linux and
+Windows 10 and 11.
 
 > Status: 0.10.1. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
 
@@ -32,9 +33,19 @@ agent-sync run --force                    # first run, every step on screen
 agent-sync install --launcher             # schedule it; --launcher adds "Agent Upkeep" to the Desktop (macOS)
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex    # git, uv and agent-sync, then setup
+agent-sync run --dry-run
+agent-sync run --force
+agent-sync install                        # schedule it with Task Scheduler
+```
+
 The schedule wakes hourly and at login and does the work once every 20 hours, so a day the computer was off is
 caught up soon after it starts. On Linux it is a systemd user timer: run `loginctl enable-linger` to let it run
-while you're logged out. Installing without Homebrew or pipx, setup options and uninstalling: [install](docs/install.md).
+while you're logged out. On Windows it is a Task Scheduler task that runs without a window, and a run's questions
+come up in a dialog. Installing without Homebrew or pipx, setup options and uninstalling: [install](docs/install.md).
 
 ## Everyday commands
 
