@@ -10,9 +10,23 @@ from pathlib import Path
 
 if sys.platform == "win32":
     import msvcrt
+    import shutil
 
     UPKEEP = False          # `run` and `install` wait for the Windows file writes and scheduler (docs/windows-port.md)
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
+    BATCH_SPECIAL = frozenset('"%!&<>^|\r\n')     # what cmd.exe reads in a batch file's arguments
+
+    def command(args: list[str], path: str) -> list[str]:
+        """`args` with the program named in full, as Windows starts it: `npx` is the `npx.cmd` a shell finds on
+        `path`. A .cmd or .bat file runs through cmd.exe, which reads quotes and & | < > ^ % ! in its arguments,
+        so one of those in an argument raises OSError."""
+        found = shutil.which(args[0], path=path)
+        if found is None:
+            return args
+        if Path(found).suffix.lower() in (".bat", ".cmd") and any(BATCH_SPECIAL & set(arg) for arg in args[1:]):
+            raise OSError(f"{Path(found).name} runs through cmd.exe, which would read the quotes or & | < > ^ % ! "
+                          "in its arguments")
+        return [found, *args[1:]]
 
     def private_file(path: Path) -> None:
         """Leave the permissions the file inherits: the profile folder is already private to the account."""
@@ -44,6 +58,10 @@ else:
 
     UPKEEP = True
     NOFOLLOW = os.O_NOFOLLOW
+
+    def command(args: list[str], path: str) -> list[str]:
+        """`args` as given: the system finds the program on the PATH the command runs with."""
+        return args
 
     def private_file(path: Path) -> None:
         """Make a regular file readable and writable by its owner only. A link or a missing file is left alone."""

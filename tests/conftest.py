@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -25,8 +26,9 @@ def offline_package_managers(monkeypatch):
 
     def executable(args):
         if isinstance(args, list | tuple):
-            return Path(str(args[0])).name if args else ""
-        return Path(str(args)).name
+            args = args[0] if args else ""
+        name, suffix = os.path.splitext(Path(str(args)).name)
+        return name.lower() if suffix.lower() in (".bat", ".cmd", ".exe") else name + suffix
 
     def no_live_dialogs(args, *rest, **kwargs):
         for candidate in (args, kwargs.get("executable")):
