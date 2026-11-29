@@ -13,8 +13,9 @@
   `kasakir-agent-sync` with its update to this release. The run after the update removes the old entry,
   `agent-sync`, from `uv tool list` or `pipx list`.
 - A copy installed with `uv tool install` from git can't make that move by itself: uv won't give the new name the
-  programs the old entry owns, and the update fails on every run. Run `uv tool install --force kasakir-agent-sync`
-  once, while no agent-sync program runs; the next run removes the old entry. A copy from pipx or pip moves by itself.
+  programs the old entry owns, and the update fails on every run. On Windows, run `install.ps1` again (it works
+  while agent-sync runs). On macOS and Linux, run `uv tool install --force kasakir-agent-sync` once, while no
+  agent-sync program runs. The next run removes the old entry. A copy from pipx or pip moves by itself.
 - With uv or pipx in `update_global_tools`, upkeep leaves agent-sync to update itself. Before, it also looked up
   a copy from git on PyPI under `agent-sync`, the other project, and said it needed a manual upgrade.
 

@@ -49,8 +49,8 @@ come up in a dialog.
 
 On PyPI the package is `kasakir-agent-sync` (`agent-sync` there is another project); the commands are `agent-sync`
 and `agent-sync-statusline`. A copy installed from git (`pipx install git+https://github.com/Kasakir-AI/agent-sync.git`
-or `uv tool install git+...`) still works and keeps updating to each release's tag; a uv copy needs
-`uv tool install --force kasakir-agent-sync` once to take the package's new name. Installing without uv, pipx or
+or `uv tool install git+...`) still works and keeps updating to each release's tag; a uv copy takes the package's
+new name once by hand: run `install.ps1` again on Windows, or `uv tool install --force kasakir-agent-sync`. Installing without uv, pipx or
 Homebrew, setup options and uninstalling: [install](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/install.md).
 
 ## Everyday commands
