@@ -135,7 +135,12 @@ macOS and Linux.
       second `uninstall` says "Nothing was installed." and exits 0.
 - [x] Live, sandboxed home: a real `run --force` copies the seeded skills, and `run --force --scheduled` started
       by `conhost.exe --headless`, as the task starts it, finishes in 3 seconds without waiting on its console.
-- [ ] Not yet seen: a dialog opened by a run that Task Scheduler itself started, at login or on the hour.
+- [x] Live, a run Task Scheduler started (`schtasks /Run` of a task with the real action, `conhost.exe --headless
+      agent-sync.exe run --force --scheduled`, on a sandboxed home): its dialogs open on the user's desktop
+      (session 1). The removal dialog's answer is saved (`pending-removals.json`: approved), the warnings dialog's
+      OK is saved (`acknowledged-warnings.json`), and the next run replaces the approved status line after backing
+      it up. Approve with nothing checked keeps the item for the next run. The dialog's buttons aren't exposed to UI
+      Automation, so a screen reader may not reach them.
 - [x] Perf: n/a.
 
 ## What is left
