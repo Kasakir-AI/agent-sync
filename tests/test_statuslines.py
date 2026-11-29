@@ -231,7 +231,10 @@ def test_cli_approval_replaces_the_status_line_at_the_next_run(tmp_path, monkeyp
     assert cli.main(["pending", "--approve", "statusline:claude"]) == 0
     assert cli.main(["run", "--force", "--echo"]) == 0
     command = json.loads(path.read_text())["statusLine"]["command"]
-    shell = ["cmd", "/c"] if sys.platform == "win32" else ["/bin/sh", "-c"]     # as Antigravity runs it on Windows
+    # On Windows: cmd, as Antigravity runs a status line there. A checkout's status line there is `python -m`, which
+    # finds agent-sync as `pip install -e` would install it; POSIX's names the checkout with PYTHONPATH itself.
+    shell, env = ((["cmd", "/c"], {**os.environ, "PYTHONPATH": str(CHECKOUT)}) if sys.platform == "win32"
+                  else (["/bin/sh", "-c"], None))
     result = subprocess.run([*shell, command], cwd=tmp_path, check=True, text=True, capture_output=True,
-                            input='{"model":{"display_name":"Opus"}}')
+                            input='{"model":{"display_name":"Opus"}}', env=env)
     assert "Opus" in result.stdout
