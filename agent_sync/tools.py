@@ -360,7 +360,6 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
     guard, or a program listed in `program_updates` with its own command. A dry run runs nothing."""
     state = state or UpdateState()
     pipx = (Path(os.environ.get("PIPX_HOME") or cfg.home / ".local/pipx") / "venvs").resolve()
-    uv = (cfg.home / ".local/share/uv/tools").resolve()
 
     @cache
     def npm_root() -> Path | None:
@@ -369,11 +368,23 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
         root = raw(["npm", "root", "-g"]).strip()
         return Path(os.path.realpath(root)) if root else None
 
+    def uv_tool(cmd: Path, real: Path) -> tuple[str, str, None] | None:
+        """The uv tool that installed the program, by uv's own listing: a link into the tool's folder on macOS and
+        Linux, a copy in ~/.local/bin on Windows, in the folders UV_TOOL_DIR and XDG_DATA_HOME choose."""
+        if not shutil.which("uv", path=PATH):
+            return None
+        for package in upgrades.installed(state, "uv").values():
+            folder = Path(os.path.realpath(package.uv_directory)) if package.uv_directory else None
+            if (folder and real.is_relative_to(folder)
+                    or any(system.same_file(str(program), str(cmd)) for program in package.uv_programs)):
+                return "uv", package.name, None
+        return None
+
     package_resolvers = (
-        brew_package,
-        lambda real: package_under(real, npm_root(), "npm"),
-        lambda real: package_under(real, pipx, "pipx"),
-        lambda real: package_under(real, uv, "uv"),
+        lambda cmd, real: brew_package(real),
+        lambda cmd, real: package_under(real, npm_root(), "npm"),
+        lambda cmd, real: package_under(real, pipx, "pipx"),
+        uv_tool,
     )
     seen_paths: set[Path] = set()
     seen_packages: set[tuple[str, str]] = set()
@@ -390,7 +401,7 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
                 backups.save(real)
             act(log, dry, f"{cmd.name} update (MCP server {name})", list(own))
             continue
-        managed = next((match for resolve in package_resolvers if (match := resolve(real))), None)
+        managed = next((match for resolve in package_resolvers if (match := resolve(cmd, real))), None)
         if managed is None:
             continue
         kind, package, prefix = managed
@@ -421,7 +432,7 @@ def how_installed(prefix: str | None = None) -> tuple[str, str]:
     url = direct.get("url", "") if direct.get("vcs_info", {}).get("vcs") == "git" else ""
     if "/pipx/venvs/agent-sync" in real:
         return "pipx", url
-    if "/uv/tools/agent-sync" in real:          # `uv tool install`, as install.ps1 does
+    if (Path(real) / "uv-receipt.toml").is_file():     # `uv tool install`, as install.ps1 does, in any UV_TOOL_DIR
         return "uv", url
     if url:
         return "git", url

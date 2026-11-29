@@ -47,6 +47,9 @@
   one started by `node.exe` is never taken for the server's own program.
 - On Windows, an MCP server run from a global npm package is updated with its package. npm's `.cmd` for the
   program is read for the file it runs, as a link is followed on macOS and Linux.
+- An MCP server run from a uv tool is updated on Windows, and wherever `UV_TOOL_DIR` or `XDG_DATA_HOME` puts uv's
+  tools: agent-sync asks uv for its tools and their programs instead of looking in `~/.local/share/uv/tools`.
+  agent-sync installed with uv in such a folder updates itself too.
 
 ## 0.10.1 (2026-11-28)
 

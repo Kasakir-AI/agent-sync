@@ -133,9 +133,13 @@ def test_update_self_other_installs(monkeypatch):
     assert lines == ["skip agent-sync can't update itself: it runs from a source checkout"]
 
 
-def test_a_uv_tool_install_is_known_by_its_folder(tmp_path):
-    for folder in ("AppData/Roaming/uv/tools/agent-sync", ".local/share/uv/tools/agent-sync"):
+def test_a_uv_tool_install_is_known_by_the_receipt_uv_keeps_in_it(tmp_path):
+    """uv's tools folder is %APPDATA%\\uv\\tools on Windows, ~/.local/share/uv/tools elsewhere, or what UV_TOOL_DIR
+    names; every tool's folder holds uv's receipt."""
+    for folder in ("AppData/Roaming/uv/tools/agent-sync", ".local/share/uv/tools/agent-sync", "uv-dir/agent-sync"):
         (tmp_path / folder).mkdir(parents=True)
+        assert tools.how_installed(str(tmp_path / folder))[0] == "other"
+        (tmp_path / folder / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "agent-sync" }]\n')
         assert tools.how_installed(str(tmp_path / folder))[0] == "uv"
 
 

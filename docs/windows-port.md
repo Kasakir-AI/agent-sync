@@ -159,7 +159,7 @@ macOS and Linux.
       `.old` on the next try.
 - [x] The script asks uv for no Python version. Asking for another one than the installed copy has makes uv rebuild
       the copy's folder, which fails while a program from it runs and leaves the folder broken.
-- [x] `update_self`: `how_installed` knows a `uv tool install` (`/uv/tools/agent-sync`, with either separator), and
+- [x] `update_self`: `how_installed` knows a `uv tool install` (by uv's receipt in its folder since then), and
       updates it with `uv tool upgrade agent-sync`, or from git to the newest release with
       `uv tool install --force git+<repo>@<tag>`. pipx installs are known on Windows too.
 - [x] The README says macOS, Linux and Windows 10 and 11, and `docs/install.md` has a Windows section.
@@ -178,6 +178,13 @@ macOS and Linux.
       `node_modules\cf\bin\cf` with node), not a link into it. `system.program_file` follows the `.cmd` to the
       file it starts, so an MCP server run from an npm package is updated on Windows too. The 4 cases of
       `test_upkeep_updates`' npm programs run on every system, with a `.cmd` written as npm writes it on Windows.
+- [x] uv's tools: agent-sync asks uv where they are, as it asks npm for `npm root -g`. `uv tool list --show-paths`
+      names each tool's folder (`%APPDATA%\uv\tools\<tool>` on Windows, `~/.local/share/uv/tools/<tool>`
+      elsewhere, or under `UV_TOOL_DIR` or `XDG_DATA_HOME`) and each program it installed. On Windows a program in
+      `~/.local/bin` is a copied `.exe`, not a link into the folder, so a server's program is matched by that
+      list. One listing serves the run's global tool updates and its MCP servers, and none is asked for without
+      uv. `how_installed` knows a uv install by the `uv-receipt.toml` uv keeps in every tool's folder, so a
+      `UV_TOOL_DIR` install updates itself too.
 
 ## What is left
 
@@ -191,8 +198,6 @@ What runs only on some systems, by mark (`pytest -rs` lists each case):
 
 Found on the way, for later:
 
-- uv's tools live under `%APPDATA%\uv\tools` on Windows, and `tools.update_mcp_programs` looks in
-  `~/.local/share/uv/tools`, so an MCP server run from a uv tool isn't updated there.
 - A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) doesn't parse:
   `json.loads` refuses the mark. Reading with `utf-8-sig` would accept it.
 - Windows support is on `main`; the newest release tag is v0.10.1.
