@@ -87,7 +87,7 @@ def hours(n: float) -> str:
 
 def run(force: bool, echo: bool, dry: bool = False) -> int:
     cfg = load()
-    echo = echo or (sys.stdout.isatty() and not schedule.started_this_run())
+    echo = echo or (sys.stdout.isatty() and not schedule.SCHEDULED)   # the task's hidden console is a TTY
     with ExitStack() as stack:
         work = cfg.state_dir
         if dry:

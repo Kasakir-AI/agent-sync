@@ -111,9 +111,10 @@ KEEP = "Keep all for now"
 
 
 def in_terminal() -> bool:
-    """Whether someone can answer at a terminal. Never in a scheduled run: the Task Scheduler task's hidden console
-    looks like a terminal, but nobody reads it."""
-    return not schedule.started_this_run() and sys.stdin.isatty() and sys.stdout.isatty()
+    """Whether someone can answer at a terminal. Never in the Task Scheduler task (`run --scheduled`): its hidden
+    console looks like a terminal, but nobody reads it. This asks the flag, not `schedule.started_this_run()`, whose
+    INVOCATION_ID test is also true in a terminal that systemd started, as a desktop's terminal can be."""
+    return not schedule.SCHEDULED and sys.stdin.isatty() and sys.stdout.isatty()
 
 
 def find_command(name: str) -> str | None:
