@@ -1,4 +1,5 @@
 import json
+import sys
 
 import pytest
 
@@ -36,7 +37,8 @@ def test_extra_steps_run_and_dry_run_only_prints(tmp_path):
     lines = []
     log = lambda kind, msg: lines.append((kind, msg))  # noqa: E731
     out = tmp_path / "made-by-step"
-    steps = [{"name": "make a file", "command": ["touch", str(out)]}]
+    steps = [{"name": "make a file", "command": [sys.executable, "-c", "import sys; open(sys.argv[1], 'w').close()",
+                                                 str(out)]}]
     tools.extra_steps(log, steps, dry=True)
     assert not out.exists() and lines[-1][0] == "dry"
     tools.extra_steps(log, steps)
