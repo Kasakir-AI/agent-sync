@@ -55,6 +55,9 @@
   file it changes without one.
 - agent-sync installed from git never updates itself to an older release. A copy newer than the newest tag (from
   main after a release raised the version, before the tag was pushed) stays as it is.
+- On Windows, agent-sync updates itself with uv 0.10.10 and later while it runs, as the hourly task and the status
+  line do. `uv tool install --force` now rebuilds the tool's folder, which fails on the running program and left
+  agent-sync unable to start; it updates with `--upgrade` instead, and so does `install.ps1`.
 
 ## 0.10.1 (2026-11-28)
 
