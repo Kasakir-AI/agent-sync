@@ -408,9 +408,9 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
 
 
 def how_installed(prefix: str | None = None) -> tuple[str, str]:
-    """How this copy of agent-sync was installed: ("homebrew", brew prefix), ("pipx", repo URL when pipx installed
-    it from git, else ""), ("git", repo URL), or ("other", why it can't update itself)."""
-    real = os.path.realpath(prefix or sys.prefix)
+    """How this copy of agent-sync was installed: ("homebrew", brew prefix), ("pipx" or "uv", repo URL when that
+    tool installed it from git, else ""), ("git", repo URL), or ("other", why it can't update itself)."""
+    real = system.path_text(os.path.realpath(prefix or sys.prefix))
     if "/Cellar/agent-sync/" in real + "/":
         return "homebrew", real.split("/Cellar/")[0]
     try:
@@ -420,6 +420,8 @@ def how_installed(prefix: str | None = None) -> tuple[str, str]:
     url = direct.get("url", "") if direct.get("vcs_info", {}).get("vcs") == "git" else ""
     if "/pipx/venvs/agent-sync" in real:
         return "pipx", url
+    if "/uv/tools/agent-sync" in real:          # `uv tool install`, as install.ps1 does
+        return "uv", url
     if url:
         return "git", url
     return "other", "it runs from a source checkout or a plain pip install"
@@ -450,7 +452,9 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
         args = ["brew", "upgrade", "--formula", "agent-sync"]
     elif kind == "pipx" and not where:
         args = ["pipx", "upgrade", "agent-sync"]
-    elif kind in ("pipx", "git"):              # from a git repository: to its newest release, never to main
+    elif kind == "uv" and not where:
+        args = ["uv", "tool", "upgrade", "agent-sync"]
+    elif kind in ("pipx", "uv", "git"):        # from a git repository: to its newest release, never to main
         tag = latest_release(where)
         if tag is None:
             log("skip", f"agent-sync found no release in {where}; it only updates to a release")
@@ -458,12 +462,17 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
         if tag == f"v{before}":
             log("ok", f"agent-sync {before} is the latest release")
             return False
-        args = (["pipx", "install", "--force", f"git+{where}@{tag}"] if kind == "pipx" else
-                [sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", f"git+{where}@{tag}"])
+        args = {"pipx": ["pipx", "install", "--force", f"git+{where}@{tag}"],
+                "uv": ["uv", "tool", "install", "--force", f"git+{where}@{tag}"],
+                "git": [sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", f"git+{where}@{tag}"]}[kind]
     else:
         log("skip", f"agent-sync can't update itself: {where}")
         return False
-    act(log, dry, "agent-sync upgrade", args)
+    # On Windows the running agent-sync.exe (and a status line Claude Code is running) can't be overwritten
+    found = [Path(p) for name in ("agent-sync", "agent-sync-statusline") if (p := shutil.which(name, path=PATH))]
+    moved = system.set_aside([Path(system.disk_name(str(p))) for p in found]) if not dry else []
+    if not act(log, dry, "agent-sync upgrade", args):
+        system.put_back(moved)
     if dry:
         return False
     after = sh([shutil.which("agent-sync", path=PATH) or "agent-sync", "--version"], timeout=60)[1]

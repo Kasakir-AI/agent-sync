@@ -139,6 +139,31 @@ if sys.platform == "win32":
                     raise
                 time.sleep(wait)
 
+    def set_aside(programs: list[Path]) -> list[tuple[Path, Path]]:
+        """Rename each existing program to `<name>.old`, so an installer can put a new one in its place: Windows
+        refuses to overwrite a running program (agent-sync updating itself), but lets it be renamed. A `.old` from an
+        earlier update is deleted first, once nothing runs it. Returns the renames, for `put_back`."""
+        moved = []
+        for program in programs:
+            aside = program.with_name(program.name + ".old")
+            try:
+                aside.unlink(missing_ok=True)
+                if program.exists():
+                    program.rename(aside)
+                    moved.append((program, aside))
+            except OSError:
+                continue            # a .old still running, or no rights: the installer reports what it can't do
+        return moved
+
+    def put_back(moved: list[tuple[Path, Path]]) -> None:
+        """Undo `set_aside` for each program the installer didn't replace."""
+        for program, aside in moved:
+            if not program.exists():
+                try:
+                    aside.rename(program)
+                except OSError:
+                    pass
+
     def disk_name(path: str) -> str:
         """`path` with its file name spelled as the folder lists it. shutil.which adds the extension as PATHEXT
         writes it (`claude.EXE` for claude.exe)."""
@@ -248,6 +273,13 @@ else:
     def replace(source: Path, target: Path) -> None:
         """Rename `source` over `target` in one step."""
         os.replace(source, target)
+
+    def set_aside(programs: list[Path]) -> list[tuple[Path, Path]]:
+        """Nothing to do: an installer can replace a running program here."""
+        return []
+
+    def put_back(moved: list[tuple[Path, Path]]) -> None:
+        """Nothing was set aside."""
 
     def disk_name(path: str) -> str:
         """`path`: names are spelled as found."""
