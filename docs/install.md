@@ -9,7 +9,8 @@ kasakir-agent-sync`, then link `~/.local/share/agent-sync/venv/bin/agent-sync` i
 
 A copy installed from git, as these pages said before 0.11 (`pipx install git+https://github.com/Kasakir-AI/agent-sync.git`,
 `uv tool install git+...` or `pip install git+...`), keeps working and keeps updating to the newest release's
-git tag.
+git tag. A uv copy needs `uv tool install --force kasakir-agent-sync` once to take the package's new name (see the
+[changelog](../CHANGELOG.md)).
 
 ```sh
 uv tool install kasakir-agent-sync      # or: pipx install kasakir-agent-sync, or: brew install kasakir-ai/tap/agent-sync
