@@ -77,7 +77,7 @@ def test_adds_status_line_and_backs_up_settings(tmp_path, monkeypatch, tool):
     assert saved.read_text(encoding="utf-8") == original
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("Homebrew")
 @pytest.mark.parametrize("old", [
     "'/old path/agent-sync-statusline' claude",
     "/old/bin/python3 -m agent_sync.statusline",
@@ -217,7 +217,6 @@ def test_status_line_defaults_on_and_can_be_disabled(tmp_path):
         parse('status_line = "false"', path, tmp_path)
 
 
-@pytest.mark.posix_only
 def test_cli_approval_replaces_the_status_line_at_the_next_run(tmp_path, monkeypatch, capsys):
     cfg = Config(home=tmp_path, agents=["claude"], skill_packages=[], mirror_skills=False, mirror_roles=False,
                  mirror_mcp=False, update_plugins=False, update_mcp_programs=False, update_global_tools=False,
@@ -232,6 +231,10 @@ def test_cli_approval_replaces_the_status_line_at_the_next_run(tmp_path, monkeyp
     assert cli.main(["pending", "--approve", "statusline:claude"]) == 0
     assert cli.main(["run", "--force", "--echo"]) == 0
     command = json.loads(path.read_text())["statusLine"]["command"]
-    result = subprocess.run(["/bin/sh", "-c", command], cwd=tmp_path, check=True, text=True, capture_output=True,
-                            input='{"model":{"display_name":"Opus"}}')
+    # On Windows: cmd, as Antigravity runs a status line there. A checkout's status line there is `python -m`, which
+    # finds agent-sync as `pip install -e` would install it; POSIX's names the checkout with PYTHONPATH itself.
+    shell, env = ((["cmd", "/c"], {**os.environ, "PYTHONPATH": str(CHECKOUT)}) if sys.platform == "win32"
+                  else (["/bin/sh", "-c"], None))
+    result = subprocess.run([*shell, command], cwd=tmp_path, check=True, text=True, capture_output=True,
+                            input='{"model":{"display_name":"Opus"}}', env=env)
     assert "Opus" in result.stdout
