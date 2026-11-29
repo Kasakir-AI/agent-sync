@@ -37,7 +37,7 @@ def digest(data: bytes) -> str:
 def manifest(marker: Path) -> dict[str, str] | None:
     """The note digests agent-sync wrote, or None for a malformed manifest."""
     try:
-        files = json.loads(marker.read_text(encoding="utf-8")).get("files")
+        files = json.loads(marker.read_text(encoding="utf-8-sig")).get("files")
     except FileNotFoundError:
         return {}
     except (ValueError, AttributeError):
@@ -50,7 +50,7 @@ def manifest(marker: Path) -> dict[str, str] | None:
 
 
 def note_privacy(filename: str, text: str, private_memory=(), share_memory=()) -> tuple[str, list[str], list[str]]:
-    front, _ = split_front(text.removeprefix("\ufeff"))
+    front, _ = split_front(text)
     stem = Path(filename).stem
     match = NAME.search(front)
     name = next(value for value in match.groups() if value is not None).strip() if match else stem
@@ -119,7 +119,7 @@ def mirror(home: Path, dry: bool, *, enabled, private_memory=(), share_memory=()
     index = source_files.pop("MEMORY.md", None)
     private_notes, chosen = {}, set()        # chosen: notes you listed in share_memory, by name or file name
     for filename, data in source_files.items():
-        name, reasons, kinds = note_privacy(filename, data.decode(), private_memory, share_memory)
+        name, reasons, kinds = note_privacy(filename, data.decode("utf-8-sig"), private_memory, share_memory)
         if {name, Path(filename).stem} & set(share_memory):
             chosen.add(filename)
         if reasons:
@@ -134,7 +134,7 @@ def mirror(home: Path, dry: bool, *, enabled, private_memory=(), share_memory=()
             del source_files[filename]
     index_text = ""
     if index is not None:
-        lines = index.decode().splitlines(keepends=True)
+        lines = index.decode("utf-8-sig").splitlines(keepends=True)
         secrets = secret_rows(lines)
         index_text = "".join(line for row, line in enumerate(lines)
                              if row not in secrets and line.startswith("-")
@@ -260,13 +260,13 @@ def mirror_index(locations: dict[str, Path], claude: Path, index_text: str, dry:
 
         try:
             if dry:
-                current = path.read_text(encoding="utf-8") if path.exists() else ""
+                current = path.read_text(encoding="utf-8-sig") if path.exists() else ""
                 changed = change(current) != current
             else:
                 def plan(data: bytes | None) -> bytes | None:
                     if data is None and not section:
                         return None
-                    return change((data or b"").decode()).encode()
+                    return writes.edited(data, change)
 
                 changed = writes.update(path, plan)
         except writes.Raced as raced:

@@ -45,6 +45,19 @@
   choice names match on every system.
 - An MCP server whose stale copy names a Windows path (`C:\...`) is found and repaired as on macOS and Linux, and
   one started by `node.exe` is never taken for the server's own program.
+- On Windows, an MCP server run from a global npm package is updated with its package. npm's `.cmd` for the
+  program is read for the file it runs, as a link is followed on macOS and Linux.
+- An MCP server run from a uv tool is updated on Windows, and wherever `UV_TOOL_DIR` or `XDG_DATA_HOME` puts uv's
+  tools: agent-sync asks uv for its tools and their programs instead of looking in `~/.local/share/uv/tools`.
+  agent-sync installed with uv in such a folder updates itself too.
+- A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) is read instead
+  of reported as broken. agent-sync leaves the mark alone in a file it has nothing to change in, and writes a
+  file it changes without one.
+- agent-sync installed from git never updates itself to an older release. A copy newer than the newest tag (from
+  main after a release raised the version, before the tag was pushed) stays as it is.
+- On Windows, agent-sync updates itself with uv 0.10.10 and later while it runs, as the hourly task and the status
+  line do. `uv tool install --force` now rebuilds the tool's folder, which fails on the running program and left
+  agent-sync unable to start; it updates with `--upgrade` instead, and so does `install.ps1`.
 
 ## 0.10.1 (2026-11-28)
 

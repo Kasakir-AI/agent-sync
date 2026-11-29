@@ -393,7 +393,8 @@ def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
                 settle_collisions(log, guard, allowed)
         if (checkout / "agents").is_dir():
             manifest = checkout / ".cursor-plugin/plugin.json"
-            version = json.loads(manifest.read_text(encoding="utf-8")).get("version", "0") if manifest.exists() else "0"
+            version = (json.loads(manifest.read_text(encoding="utf-8-sig")).get("version", "0")
+                       if manifest.exists() else "0")
             try:
                 log.lines(agents.mirror(checkout, package, cfg.home, cfg.agent_models, version, dry,
                                         cfg.agent_notes, enabled=cfg.agents))
@@ -900,7 +901,7 @@ def same_source(skill, root: Path | None, home: Path) -> bool:
         lock = skills.locked(home)
     else:
         try:
-            lock = json.loads((root / "skills-lock.json").read_text(encoding="utf-8")).get("skills") or {}
+            lock = json.loads((root / "skills-lock.json").read_text(encoding="utf-8-sig")).get("skills") or {}
         except (OSError, ValueError, AttributeError):
             lock = {}
     entry = lock.get(skill.name or skill.id)

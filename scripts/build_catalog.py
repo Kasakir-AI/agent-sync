@@ -47,7 +47,7 @@ def front_matter(repo: str, commit: str, path: str) -> dict[str, str]:
 
     where = f"{path}/SKILL.md" if path else "SKILL.md"
     try:
-        text = base64.b64decode(gh(f"repos/{repo}/contents/{where}?ref={commit}")["content"]).decode()
+        text = base64.b64decode(gh(f"repos/{repo}/contents/{where}?ref={commit}")["content"]).decode("utf-8-sig")
     except (LookupError, KeyError, ValueError):
         return {}
     head = re.match(r"^\ufeff?---\n(.*?)\n---", text, re.S)
@@ -89,10 +89,10 @@ def find(folders: list[str], skill: dict) -> str | None:
 def main() -> int:
     args = sys.argv[1:]
     moving = set(args[args.index("--update") + 1:]) if "--update" in args else None    # empty: every source
-    sources = tomllib.loads(SOURCES.read_text(encoding="utf-8"))
-    excluded = tomllib.loads(EXCLUDED.read_text(encoding="utf-8")).get("excluded", {}) if EXCLUDED.exists() else {}
+    sources = tomllib.loads(SOURCES.read_text(encoding="utf-8-sig"))
+    excluded = tomllib.loads(EXCLUDED.read_text(encoding="utf-8-sig")).get("excluded", {}) if EXCLUDED.exists() else {}
     sources["skills"] = [skill for skill in sources["skills"] if skill["id"] not in excluded]
-    previous_pins = json.loads(OUTPUT.read_text(encoding="utf-8")).get("sources", {}) if OUTPUT.exists() else {}
+    previous_pins = json.loads(OUTPUT.read_text(encoding="utf-8-sig")).get("sources", {}) if OUTPUT.exists() else {}
     previous = {repo: pin for repo, pin in previous_pins.items()
                 if moving is None or (moving and repo not in moving)}
     commits, folders, problems = {}, {}, []

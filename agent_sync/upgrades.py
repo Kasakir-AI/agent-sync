@@ -19,7 +19,7 @@ import tomllib
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import mcp, pending, system, tools
@@ -37,6 +37,7 @@ class Package:
     python_version: str = ""
     python_source: str = ""
     uv_directory: Path | None = None
+    uv_programs: tuple[Path, ...] = ()     # uv: the programs it installed, where uv put them
 
 
 @dataclass
@@ -188,21 +189,26 @@ def pipx_listing() -> dict[str, Package] | None:
 
 
 def uv_listing() -> dict[str, Package] | None:
-    """`uv tool list` names each tool as `name vX.Y.Z`, followed by the commands it installed."""
-    if not (text := tools.raw(["uv", "tool", "list"])).strip():
+    """`uv tool list --show-paths` names each tool as `name vX.Y.Z (its folder)`, followed by the programs it
+    installed as `- name (path)`. On Windows a program is a copy in ~/.local/bin, not a link into the folder."""
+    if not (text := tools.raw(["uv", "tool", "list", "--show-paths"])).strip():
         return None
-    root = tools.raw(["uv", "tool", "dir"]).strip()
-    found = {}
-    for name, version in re.findall(rf"^({PYPI_NAME.pattern}) v(\d\S*)", text, re.MULTILINE):
-        directory = Path(root) / name if root else None
-        found[name] = Package("uv", name, version, uv_directory=directory,
-                              python_version=venv_python_version(directory) if directory else "")
+    found, tool = {}, None
+    for line in text.splitlines():
+        if match := re.fullmatch(rf"({PYPI_NAME.pattern}) v(\d\S*) \((.+)\)", line):
+            name, version, directory = match[1], match[2], Path(match[3])
+            tool = found[name] = Package("uv", name, version, uv_directory=directory,
+                                         python_version=venv_python_version(directory))
+        elif tool and (match := re.fullmatch(r"- \S+ \((.+)\)", line)):
+            found[tool.name] = tool = replace(tool, uv_programs=(*tool.uv_programs, Path(match[1])))
+        else:
+            tool = None
     return found
 
 
 def venv_python_version(directory: Path) -> str:
     try:
-        text = (directory / "pyvenv.cfg").read_text(encoding="utf-8")
+        text = (directory / "pyvenv.cfg").read_text(encoding="utf-8-sig")
     except (OSError, ValueError):
         return ""
     match = re.search(r"^version(?:_info)?[ \t]*=[ \t]*([^\r\n]+)", text, re.MULTILINE)
@@ -239,8 +245,7 @@ def uv_install(package: Package, version: str) -> list[str] | None:
     if (directory := package.uv_directory) is None:
         return None
     try:
-        with (directory / "uv-receipt.toml").open("rb") as file:
-            receipt = tomllib.load(file).get("tool")
+        receipt = tomllib.loads((directory / "uv-receipt.toml").read_text(encoding="utf-8-sig")).get("tool")
     except (OSError, ValueError):
         return None
     if not isinstance(receipt, dict) or not isinstance(requirements := receipt.get("requirements"), list):

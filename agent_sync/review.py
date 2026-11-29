@@ -128,13 +128,13 @@ SKILL_IGNORES = {skills.MARKER, ".DS_Store"}
 
 
 def read_text(path: Path) -> str:
-    return path.read_bytes().decode("utf-8")
+    return path.read_bytes().decode("utf-8-sig")
 
 
 def as_text(data: Content | None) -> str | None:
     if isinstance(data, bytes) and b"\0" not in data:
         try:
-            return data.decode("utf-8")
+            return data.decode("utf-8-sig")
         except UnicodeDecodeError:
             return None
     return None
@@ -441,7 +441,7 @@ def mcp_settings(home: Path, enabled, problems: list[str]):
                 raw = target.read_bytes()
             except FileNotFoundError:
                 raw = None
-            entries = mcp.READERS[TOOLS[readers[0]].mcp_format](raw.decode()) if raw is not None else {}
+            entries = mcp.READERS[TOOLS[readers[0]].mcp_format](raw.decode("utf-8-sig")) if raw is not None else {}
         except (OSError, ValueError, RuntimeError) as error:
             problems.append(mcp.settings_problem(path, error))
             continue

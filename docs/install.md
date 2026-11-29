@@ -42,7 +42,8 @@ folder, and `AGENT_SYNC_NO_SETUP=1` to skip setup.
 hourly, without a window. A run's questions come up in a dialog. `agent-sync uninstall` removes the task.
 
 agent-sync updates itself with uv. Windows won't overwrite a running program, so agent-sync renames its running
-`agent-sync.exe` to `agent-sync.exe.old` first, and the next update deletes it. When the script can't install
+`agent-sync.exe` to `agent-sync.exe.old.1` first (`.old.2` when an earlier one still runs), and the next update
+deletes each one nothing runs any more. When the script can't install
 because a program still runs agent-sync, close that program and run the script again. Claude Code runs agent-sync's
 status line, for example.
 

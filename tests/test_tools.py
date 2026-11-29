@@ -133,17 +133,37 @@ def test_update_self_other_installs(monkeypatch):
     assert lines == ["skip agent-sync can't update itself: it runs from a source checkout"]
 
 
-def test_a_uv_tool_install_is_known_by_its_folder(tmp_path):
-    for folder in ("AppData/Roaming/uv/tools/agent-sync", ".local/share/uv/tools/agent-sync"):
+@pytest.mark.parametrize(("running", "installs", "line"), [
+    ("0.9.0", True, None),
+    ("1.2", False, "ok agent-sync 1.2 is the latest release"),                  # v1.2.0, spelled shorter
+    ("1.3.0", False, "ok agent-sync 1.3.0 is newer than the newest release, v1.2.0; it stays"),
+    ("1.3.0.dev1", True, None),                                                 # not a release number: update
+])
+def test_a_copy_from_git_never_updates_down_to_an_older_release(monkeypatch, running, installs, line):
+    """A copy installed from main after a release raised the version, but before its tag was pushed, is newer than
+    every tag, and installing the newest tag would take it back."""
+    monkeypatch.setattr(tools, "__version__", running)
+    monkeypatch.setattr(tools, "raw", lambda args, timeout=120: "a\trefs/tags/v1.1.0\nb\trefs/tags/v1.2.0\n")
+    upgraded, calls, lines = run_update_self(monkeypatch, "uv", "https://github.com/o/agent-sync.git")
+    assert any(call[-1] == "git+https://github.com/o/agent-sync.git@v1.2.0" for call in calls) == installs
+    if line:
+        assert lines == [line] and not upgraded
+
+
+def test_a_uv_tool_install_is_known_by_the_receipt_uv_keeps_in_it(tmp_path):
+    """uv's tools folder is %APPDATA%\\uv\\tools on Windows, ~/.local/share/uv/tools elsewhere, or what UV_TOOL_DIR
+    names; every tool's folder holds uv's receipt."""
+    for folder in ("AppData/Roaming/uv/tools/agent-sync", ".local/share/uv/tools/agent-sync", "uv-dir/agent-sync"):
         (tmp_path / folder).mkdir(parents=True)
+        assert tools.how_installed(str(tmp_path / folder))[0] == "other"
+        (tmp_path / folder / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "agent-sync" }]\n')
         assert tools.how_installed(str(tmp_path / folder))[0] == "uv"
 
 
-@pytest.mark.parametrize("install_fails", [False, True])
-def test_a_uv_install_updates_to_the_newest_release_and_a_failure_keeps_it_working(monkeypatch, tmp_path,
-                                                                                    install_fails):
-    """`uv tool install --force` to the newest release. On Windows the running agent-sync.exe is renamed aside
-    first, since Windows won't overwrite it; when the install fails, the program is where it was."""
+@pytest.mark.parametrize("outcome", ["installs", "fails", "has nothing to do"])
+def test_a_uv_install_updates_to_the_newest_release_and_a_failure_keeps_it_working(monkeypatch, tmp_path, outcome):
+    """`uv tool install --upgrade` to the newest release. On Windows the running agent-sync.exe is renamed aside
+    first, since Windows won't overwrite it; when uv fails or writes no program, the program is where it was."""
     _, calls, _ = run_update_self(monkeypatch, "uv", "")
     assert ["uv", "tool", "upgrade", "agent-sync"] in calls
     bin_dir = tmp_path / "bin"
@@ -159,16 +179,18 @@ def test_a_uv_install_updates_to_the_newest_release_and_a_failure_keeps_it_worki
     def sh(args, timeout=900, cwd=None):
         if args[:3] == ["uv", "tool", "install"]:
             installs.append(args)
-            if install_fails:
+            if outcome == "fails":
                 return 1, "error: failed to install"
-            program.write_text("new")
+            if outcome == "installs":
+                program.write_text("new")
             return 0, ""
         return 0, f"agent-sync {'99.0.0' if program.read_text() == 'new' else tools.__version__}"   # --version
 
     monkeypatch.setattr(tools, "sh", sh)
     upgraded = tools.update_self(lambda kind, text: None)
-    assert installs == [["uv", "tool", "install", "--force", "git+https://github.com/o/agent-sync.git@v99.0.0"]]
-    assert program.read_text() == ("old" if install_fails else "new") and upgraded is not install_fails
+    assert installs == [["uv", "tool", "install", "--upgrade", "git+https://github.com/o/agent-sync.git@v99.0.0"]]
+    assert program.read_text() == ("new" if outcome == "installs" else "old")
+    assert upgraded is (outcome == "installs")
 
 
 def prerequisites(monkeypatch, state_dir, formulae, keep=()):
