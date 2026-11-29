@@ -489,7 +489,7 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
                 else f"agent-sync {before} is newer than the newest release, {tag}; it stays")
             return False
         args = {"pipx": ["pipx", "install", "--force", f"git+{where}@{tag}"],
-                "uv": ["uv", "tool", "install", "--force", f"git+{where}@{tag}"],
+                "uv": ["uv", "tool", "install", "--upgrade", f"git+{where}@{tag}"],
                 "git": [sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", f"git+{where}@{tag}"]}[kind]
     else:
         log("skip", f"agent-sync can't update itself: {where}")
@@ -497,8 +497,9 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
     # On Windows the running agent-sync.exe (and a status line Claude Code is running) can't be overwritten
     found = [Path(p) for name in ("agent-sync", "agent-sync-statusline") if (p := shutil.which(name, path=PATH))]
     moved = system.set_aside([Path(system.disk_name(str(p))) for p in found]) if not dry else []
-    if not act(log, dry, "agent-sync upgrade", args):
-        system.put_back(moved)
+    act(log, dry, "agent-sync upgrade", args)
+    # what the installer didn't replace: a failed install, or one with nothing to do (`uv tool upgrade` of a pin)
+    system.put_back(moved)
     if dry:
         return False
     after = sh([shutil.which("agent-sync", path=PATH) or "agent-sync", "--version"], timeout=60)[1]

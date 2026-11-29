@@ -153,17 +153,17 @@ macOS and Linux.
 ## PR 5: install script and the platform line
 
 - [x] `install.ps1` at the repository root, run as `irm .../install.ps1 | iex`. It installs git with winget and
-      uv with uv's installer when they are missing, then agent-sync with `uv tool install --force`, then runs
+      uv with uv's installer when they are missing, then agent-sync with `uv tool install --upgrade`, then runs
       `agent-sync setup`. `AGENT_SYNC_SOURCE` and `AGENT_SYNC_NO_SETUP=1` let CI install the checkout.
 - [x] Windows won't overwrite a running `agent-sync.exe` (a scheduled run, or the status line Claude Code runs):
       uv fails with "used by another process". The script and `update_self` rename the running programs to
-      `.old` first (`system.set_aside`), put them back when the install fails (`system.put_back`), and delete a
-      `.old` on the next try.
+      `.old.<n>` first (`system.set_aside`), put them back when the install fails (`system.put_back`), and
+      delete each `.old` nothing runs on the next try.
 - [x] The script asks uv for no Python version. Asking for another one than the installed copy has makes uv rebuild
       the copy's folder, which fails while a program from it runs and leaves the folder broken.
 - [x] `update_self`: `how_installed` knows a `uv tool install` (by uv's receipt in its folder since then), and
       updates it with `uv tool upgrade agent-sync`, or from git to the newest release with
-      `uv tool install --force git+<repo>@<tag>`. pipx installs are known on Windows too.
+      `uv tool install --upgrade git+<repo>@<tag>`. pipx installs are known on Windows too.
 - [x] The README says macOS, Linux and Windows 10 and 11, and `docs/install.md` has a Windows section.
 - [x] CI runs `install.ps1` on `windows-latest` against the checkout.
 - [x] Live on Windows 11, under Windows PowerShell 5.1 with `agent-sync.exe` running: the script installs over it
@@ -193,6 +193,13 @@ macOS and Linux.
       mark and all (`writes.edited` compares the text, not the bytes), so it doesn't look changed every run. A
       file it writes for a change of its own is written without the mark, as the agents write their files
       themselves (Node's `JSON.parse` refuses one).
+- [x] Updating while agent-sync runs, with uv 0.10.10 and later: `uv tool install --force` rebuilds the tool's
+      folder. With `agent-sync.exe` running it deletes `Lib\site-packages`, then fails on the running
+      `Scripts\python.exe`, and the copy left behind can't start. `update_self` and `install.ps1` use
+      `--upgrade`, which updates the folder in place while a program from it runs (measured with uv 0.13.10).
+      An `.old` that still runs can't be deleted, so each program set aside takes the next free
+      `.old.<n>`. CI installs a release of the checkout with uv's newest release, keeps `review` running from
+      it, and updates it to the next release the way a scheduled run does.
 
 ## What is left
 

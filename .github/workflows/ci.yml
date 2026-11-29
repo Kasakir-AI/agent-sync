@@ -30,6 +30,60 @@ jobs:
           Get-Content -Raw .\install.ps1 | Invoke-Expression
           agent-sync --version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # again over the installed copy, as a reinstall does: its programs are set aside and written anew
+          Get-Content -Raw .\install.ps1 | Invoke-Expression
+          agent-sync --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: agent-sync updates itself with uv's newest release while it runs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # agent-sync updates itself with uv's newest release while a program from the install runs, as a status line or a
+          # long `review` does: two releases of this checkout in a local repository, the first installed as a uv tool.
+          $work = Join-Path $env:RUNNER_TEMP 'self-update'
+          Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force "$work\repo", "$work\home" | Out-Null
+          $env:UV_INSTALL_DIR = "$work\uv"; $env:UV_NO_MODIFY_PATH = '1'
+          Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+          $env:Path = "$work\uv;$work\bin;$env:Path"
+          uv --version
+          git archive -o "$work\checkout.tar" HEAD
+          tar -xf "$work\checkout.tar" -C "$work\repo"
+          git -C "$work\repo" init -q
+          foreach ($version in '99.0.0', '99.0.1') {
+              $init = "$work\repo\agent_sync\__init__.py"
+              (Get-Content -Raw $init) -replace '__version__ = ".*"', "__version__ = `"$version`"" |
+                  Set-Content -NoNewline $init
+              git -C "$work\repo" add -A
+              git -C "$work\repo" -c user.name=ci -c user.email=ci@example.invalid commit -q -m $version
+              git -C "$work\repo" tag "v$version"
+          }
+          $env:UV_TOOL_DIR = "$work\tools"; $env:UV_TOOL_BIN_DIR = "$work\bin"
+          uv tool install --quiet "git+file:///$("$work\repo" -replace '\\', '/')@v99.0.0"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$work\bin\agent-sync.exe" --version
+          $env:USERPROFILE, $env:HOME, $profileWas, $homeWas = "$work\home", "$work\home", $env:USERPROFILE, $env:HOME
+          $review = Start-Process "$work\bin\agent-sync.exe" -ArgumentList 'review', '--no-open' -PassThru -WindowStyle Hidden `
+              -RedirectStandardOutput "$work\review.out" -RedirectStandardError "$work\review.err"
+          $env:USERPROFILE, $env:HOME = $profileWas, $homeWas
+          foreach ($second in 1..60) {
+              if ((Test-Path "$work\review.out") -and (Get-Content "$work\review.out")) { break }
+              Start-Sleep -Seconds 1
+          }
+          "review serves " + (Get-Content "$work\review.out" -TotalCount 1)
+          # the update path a scheduled run takes, from the installed copy's own Python (-I: not the checkout in this folder)
+          & "$work\tools\agent-sync\Scripts\python.exe" -I -c @'
+          import sys
+          from agent_sync import tools
+          sys.exit(0 if tools.update_self(lambda kind, text: print(kind, text)) else 1)
+          '@
+          $updated = $LASTEXITCODE
+          $running = -not $review.HasExited
+          Stop-Process -Id $review.Id -Force -ErrorAction SilentlyContinue
+          $version = & "$work\bin\agent-sync.exe" --version
+          "after the update: $version; review still running: $running; update_self exit: $updated"
+          if ($version -ne 'agent-sync 99.0.1' -or -not $running -or $updated) { exit 1 }
       - name: the installed package serves the review page
         shell: python
         run: |

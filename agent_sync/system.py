@@ -18,6 +18,7 @@ LINUX = sys.platform.startswith("linux")
 SCHEDULER = "task-scheduler" if WINDOWS else "launchd" if MACOS else "systemd" if LINUX else None
 
 if sys.platform == "win32":
+    import glob
     import msvcrt
     import shutil
 
@@ -140,19 +141,26 @@ if sys.platform == "win32":
                 time.sleep(wait)
 
     def set_aside(programs: list[Path]) -> list[tuple[Path, Path]]:
-        """Rename each existing program to `<name>.old`, so an installer can put a new one in its place: Windows
-        refuses to overwrite a running program (agent-sync updating itself), but lets it be renamed. A `.old` from an
-        earlier update is deleted first, once nothing runs it. Returns the renames, for `put_back`."""
+        """Rename each existing program to `<name>.old.<n>`, so an installer can put a new one in its place: Windows
+        refuses to overwrite a running program (agent-sync updating itself), but lets it be renamed. Every `.old`
+        from an earlier update is deleted first, once nothing runs it; one that still runs (a status line, a long
+        `review`) keeps its name, and this one takes the next free number. Returns the renames, for `put_back`."""
         moved = []
         for program in programs:
-            aside = program.with_name(program.name + ".old")
+            for old in program.parent.glob(f"{glob.escape(program.name)}.old*"):
+                try:
+                    old.unlink()
+                except OSError:
+                    pass            # still running
+            number = 1
+            while (aside := program.with_name(f"{program.name}.old.{number}")).exists():
+                number += 1
             try:
-                aside.unlink(missing_ok=True)
                 if program.exists():
                     program.rename(aside)
                     moved.append((program, aside))
             except OSError:
-                continue            # a .old still running, or no rights: the installer reports what it can't do
+                continue            # no rights: the installer reports what it can't do
         return moved
 
     def put_back(moved: list[tuple[Path, Path]]) -> None:
