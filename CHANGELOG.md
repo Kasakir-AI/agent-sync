@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-11-29)
 
 **On PyPI as kasakir-agent-sync**
 
@@ -34,7 +34,7 @@
 - Output from the commands agent-sync runs is read as UTF-8, and bytes that aren't UTF-8 are replaced. Before, a
   character the system's default encoding couldn't decode stopped the step.
 
-**The start of Windows support**
+**Windows support**
 
 - agent-sync starts on Windows. `status`, `pending`, `inventory`, `audit`, `review --list` and `skill` work there.
   The plan is in [docs/windows-port.md](docs/windows-port.md).

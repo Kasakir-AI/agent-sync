@@ -215,6 +215,4 @@ What runs only on some systems, by mark (`pytest -rs` lists each case):
 - `windows` (8): junctions, `readlink`'s prefix, the retrying rename, a running program set aside, the status
   line's short names.
 
-Found on the way, for later:
-
-- Windows support is on `main`; the newest release tag is v0.10.1.
+Windows support is released in 0.11.0.
