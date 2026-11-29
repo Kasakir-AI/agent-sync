@@ -5,7 +5,7 @@ import pytest
 from agent_sync import backups, instructions, memory, pending
 from agent_sync.config import config_path, load
 from agent_sync.registry import TOOLS
-from tests.test_notify import available, dialogs, inbox, tty
+from tests.test_notify import available, dialogs, inbox, on_system, tty
 from tests.test_pending import approve_current
 
 INDEX = "- [Workspace preferences](workspace.md) — habits to use across projects\n"
@@ -314,7 +314,7 @@ def test_macos_memory_window_retries_after_dismissal(memory_upkeep, monkeypatch)
 
     main, _, dest = memory_upkeep
     monkeypatch.setattr(notify, "in_terminal", lambda: False)
-    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    on_system(monkeypatch, "darwin")
     available(monkeypatch, "osascript")
     calls = dialogs(monkeypatch, (1, ""), (0, "Don't share\n"))
     assert main(["run", "--force"]) == 0

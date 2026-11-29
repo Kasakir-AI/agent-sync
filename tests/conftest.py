@@ -80,7 +80,7 @@ def offline_package_managers(monkeypatch):
 
     def no_live_dialogs(args, *rest, **kwargs):
         for candidate in (args, kwargs.get("executable")):
-            if executable(candidate) in {"osascript", "zenity", "schtasks", "plannotator"}:
+            if executable(candidate) in {"osascript", "zenity", "powershell", "schtasks", "plannotator"}:
                 pytest.fail(f"test tried to launch {executable(candidate)}")
         return popen(args, *rest, **kwargs)
 

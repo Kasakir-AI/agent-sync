@@ -14,7 +14,7 @@ from agent_sync import cli, notify, pending
 from agent_sync.config import Config, load
 from agent_sync.locking import run_lock
 from agent_sync.log import ACK_AGE, Log
-from tests.test_notify import available, inbox
+from tests.test_notify import available, inbox, on_system
 
 
 @pytest.fixture
@@ -105,7 +105,7 @@ def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
     monkeypatch.setattr(notify, "find_command", lambda name: name if channel == name else None)
     monkeypatch.setenv("DISPLAY", ":0")
     if channel != "terminal":
-        monkeypatch.setattr(notify.sys, "platform", "darwin" if channel == "osascript" else "linux")
+        on_system(monkeypatch, "darwin" if channel == "osascript" else "linux")
 
     prompts = []
     dialogs = []
