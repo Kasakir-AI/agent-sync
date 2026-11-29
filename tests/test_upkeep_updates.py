@@ -117,6 +117,38 @@ def program(home, name, actual=None):
     return home / "bin" / f"{name}{suffix}"
 
 
+# The .cmd npm 10 writes on Windows for a global package's program, as in %APPDATA%\npm\cf.cmd
+NPM_CMD = """@ECHO off
+GOTO start
+:find_dp0
+SET dp0=%~dp0
+EXIT /b
+:start
+SETLOCAL
+CALL :find_dp0
+
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+)
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\{file}" %*
+"""
+# npm's global node_modules (`npm root -g`). On Windows npm keeps it beside the programs, on the PATH.
+NPM_GLOBAL = "bin/node_modules" if sys.platform == "win32" else "global"
+
+
+def npm_program(home, name, package):
+    """A global npm package's program: on macOS and Linux a link into node_modules, on Windows a .cmd beside
+    node_modules that runs the package's file."""
+    file = f"{NPM_GLOBAL}/{package}/bin/{name}"
+    if sys.platform != "win32":
+        return program(home, name, file)
+    write(home, file, "")
+    return write(home, f"bin/{name}.cmd", NPM_CMD.replace("{file}", file.removeprefix("bin/").replace("/", "\\")))
+
+
 def servers(home, path=".claude.json", **entries):
     write(home, path, json.dumps({"mcpServers": {name: {"command": cmd} for name, cmd in entries.items()}}))
 
@@ -380,7 +412,6 @@ def test_mcp_program_updates_report_non_object_settings(tmp_path, commands):
     assert any(level == "WARN" and str(malformed) in message for level, message in commands.lines)
 
 
-@pytest.mark.posix("npm's programs are links into node_modules; on Windows they are .cmd files")
 @pytest.mark.parametrize("dry", [False, True])
 @pytest.mark.parametrize("custom_pipx_home", [False, True])
 def test_mcp_resolves_npm_pipx_uv_and_listed_own_updaters(tmp_path, monkeypatch, commands, pypi, dry,
@@ -389,17 +420,17 @@ def test_mcp_resolves_npm_pipx_uv_and_listed_own_updaters(tmp_path, monkeypatch,
     if custom_pipx_home:
         monkeypatch.setenv("PIPX_HOME", str(tmp_path / pipx))
     program(tmp_path, "npm")
-    program(tmp_path, "one", "global/one/bin/one")
-    program(tmp_path, "two", "global/@org/two/bin/two")
-    program(tmp_path, "current", "global/current/bin/current")
+    npm_program(tmp_path, "one", "one")
+    npm_program(tmp_path, "two", "@org/two")
+    npm_program(tmp_path, "current", "current")
     program(tmp_path, "pix", f"{pipx}/venvs/pix-package/bin/pix")
     program(tmp_path, "tool-uv", ".local/share/uv/tools/tool-uv-package/bin/tool-uv")
     own = program(tmp_path, "plannotator", ".local/bin/plannotator").resolve()
     program(tmp_path, "standalone")
-    (tmp_path / "bin/alias").symlink_to(own)
+    (tmp_path / "bin" / f"alias{own.suffix}").symlink_to(own)
     servers(tmp_path, one="one", two="two", current="current", pipx="pix", uv="tool-uv", own="plannotator",
             repeated="alias", standalone="standalone")
-    commands.output[NPM_ROOT] = str(tmp_path / "global") + "\n"
+    commands.output[NPM_ROOT] = str(tmp_path / NPM_GLOBAL) + "\n"
     npm_releases(commands.output, {"one": ("1.0.0", {"1.0.0": SETTLED, "1.1.0": SETTLED}),
                                    "@org/two": ("2.0.0", {"2.0.0": SETTLED, "2.0.1": SETTLED})})
     commands.output[PIPX_LIST] = pipx_list(**{"pix-package": "3.0.0"})

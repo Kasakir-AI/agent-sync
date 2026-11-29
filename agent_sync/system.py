@@ -174,6 +174,21 @@ if sys.platform == "win32":
         except OSError:
             return path
 
+    STARTS = re.compile(r'"%dp0%\\([^"%]+)"')      # a file a .cmd from npm starts from its own folder
+
+    def program_file(path: str) -> str:
+        """The file a program runs, through links. A .cmd is followed to the last file it starts from its own folder:
+        npm writes `cf.cmd` beside `node_modules` for a global package's program, and it runs
+        `node_modules\\cf\\bin\\cf` with node, so the program is known by its package."""
+        real = os.path.realpath(path)
+        if Path(real).suffix.lower() != ".cmd":
+            return real
+        try:
+            started = STARTS.findall(Path(real).read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            return real
+        return os.path.realpath(os.path.join(os.path.dirname(real), started[-1])) if started else real
+
     def command(args: list[str], path: str) -> list[str]:
         """`args` with the program named in full, as Windows starts it: `npx` is the `npx.cmd` a shell finds on
         `path`. A .cmd or .bat file runs through cmd.exe, which reads quotes and & | < > ^ % ! in its arguments,
@@ -284,6 +299,10 @@ else:
     def disk_name(path: str) -> str:
         """`path`: names are spelled as found."""
         return path
+
+    def program_file(path: str) -> str:
+        """The file a program runs, through links: npm's global programs are links into `node_modules`."""
+        return os.path.realpath(path)
 
     def command(args: list[str], path: str) -> list[str]:
         """`args` as given: the system finds the program on the PATH the command runs with."""

@@ -171,22 +171,26 @@ macOS and Linux.
       `test_upkeep_updates`' npm and standalone-updater cases, `test_setup`'s own install command).
 - [x] Found while porting those: a server program's own updater (`program_updates`) never matched on Windows,
       where the program is `standalone.cmd`. It matches by `system.program_name` now.
+
+## Before the first release with Windows
+
+- [x] npm's programs on Windows: a global package's program is a `.cmd` beside `node_modules` (`cf.cmd` runs
+      `node_modules\cf\bin\cf` with node), not a link into it. `system.program_file` follows the `.cmd` to the
+      file it starts, so an MCP server run from an npm package is updated on Windows too. The 4 cases of
+      `test_upkeep_updates`' npm programs run on every system, with a `.cmd` written as npm writes it on Windows.
+
 ## What is left
 
 What runs only on some systems, by mark (`pytest -rs` lists each case):
 
 - `posix`, POSIX permission bits (12 cases): Windows files keep the profile folder's permissions.
 - `posix`, Homebrew (10): its Cellar and casks exist on macOS and Linux.
-- `posix`, npm's programs (4): on macOS and Linux they are links into `node_modules`, so agent-sync finds the npm
-  package an MCP server's program came from. On Windows they are `.cmd` files beside it, and agent-sync doesn't
-  read them yet (`tools.package_under`).
 - `posix`, a file name with `*` and `?` (1), which Windows can't hold.
 - `macos` (6): the Desktop launcher, launchd's private output, and setup's Homebrew and Command Line Tools.
 - `windows` (7): junctions, `readlink`'s prefix, the retrying rename, the status line's short names.
 
 Found on the way, for later:
 
-- npm's `.cmd` programs on Windows, above.
 - uv's tools live under `%APPDATA%\uv\tools` on Windows, and `tools.update_mcp_programs` looks in
   `~/.local/share/uv/tools`, so an MCP server run from a uv tool isn't updated there.
 - A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) doesn't parse:

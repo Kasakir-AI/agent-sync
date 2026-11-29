@@ -317,7 +317,7 @@ def mcp_commands(cfg, log):
             found = shutil.which(cmd, path=PATH)
             if not found:
                 continue
-            executable, real = Path(found), Path(os.path.realpath(found))
+            executable, real = Path(found), Path(system.program_file(found))
             if runs_code(real.name, clis) or any(
                     part.lower().endswith(".app") for part in (*executable.parts[:-1], *real.parts[:-1])):
                 continue

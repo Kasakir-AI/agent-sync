@@ -45,6 +45,8 @@
   choice names match on every system.
 - An MCP server whose stale copy names a Windows path (`C:\...`) is found and repaired as on macOS and Linux, and
   one started by `node.exe` is never taken for the server's own program.
+- On Windows, an MCP server run from a global npm package is updated with its package. npm's `.cmd` for the
+  program is read for the file it runs, as a link is followed on macOS and Linux.
 
 ## 0.10.1 (2026-11-28)
 
