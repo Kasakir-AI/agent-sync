@@ -30,6 +30,22 @@ official installer when Homebrew is unavailable to your account. Antigravity alw
 On Linux, `agent-sync install` sets up a systemd user timer. Run `loginctl enable-linger` if it should also run
 while you are logged out.
 
+## Windows
+
+In PowerShell, run `irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex`. The script
+installs git with winget when it is missing, then uv with uv's own installer, then agent-sync with
+`uv tool install`. Then it runs `agent-sync setup`. Setup installs Node with winget and each agent with its
+vendor's PowerShell installer. Run the script again to reinstall. Set `AGENT_SYNC_SOURCE` to install from a checkout's
+folder, and `AGENT_SYNC_NO_SETUP=1` to skip setup.
+
+`agent-sync install` registers the Task Scheduler task `agent-sync`. It runs two minutes after you log in, then
+hourly, without a window. A run's questions come up in a dialog. `agent-sync uninstall` removes the task.
+
+agent-sync updates itself with uv. Windows won't overwrite a running program, so agent-sync renames its running
+`agent-sync.exe` to `agent-sync.exe.old` first, and the next update deletes it. When the script can't install
+because a program still runs agent-sync, close that program and run the script again. Claude Code runs agent-sync's
+status line, for example.
+
 `agent-sync run --dry-run` previews file changes, commands, cleanup, and questions.
 `agent-sync status` shows the last run, log location, backup totals and limits, and enabled CLI versions.
 `agent-sync uninstall` removes the schedule and the launcher and turns off the launcher setting.

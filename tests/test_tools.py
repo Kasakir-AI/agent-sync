@@ -133,6 +133,44 @@ def test_update_self_other_installs(monkeypatch):
     assert lines == ["skip agent-sync can't update itself: it runs from a source checkout"]
 
 
+def test_a_uv_tool_install_is_known_by_its_folder(tmp_path):
+    for folder in ("AppData/Roaming/uv/tools/agent-sync", ".local/share/uv/tools/agent-sync"):
+        (tmp_path / folder).mkdir(parents=True)
+        assert tools.how_installed(str(tmp_path / folder))[0] == "uv"
+
+
+@pytest.mark.parametrize("install_fails", [False, True])
+def test_a_uv_install_updates_to_the_newest_release_and_a_failure_keeps_it_working(monkeypatch, tmp_path,
+                                                                                    install_fails):
+    """`uv tool install --force` to the newest release. On Windows the running agent-sync.exe is renamed aside
+    first, since Windows won't overwrite it; when the install fails, the program is where it was."""
+    _, calls, _ = run_update_self(monkeypatch, "uv", "")
+    assert ["uv", "tool", "upgrade", "agent-sync"] in calls
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    program = bin_dir / ("agent-sync.exe" if sys.platform == "win32" else "agent-sync")
+    program.write_text("old")
+    program.chmod(0o755)
+    monkeypatch.setattr(tools, "PATH", str(bin_dir))
+    monkeypatch.setattr(tools, "raw", lambda args, timeout=120: "a\trefs/tags/v99.0.0\n")
+    monkeypatch.setattr(tools, "how_installed", lambda: ("uv", "https://github.com/o/agent-sync.git"))
+    installs = []
+
+    def sh(args, timeout=900, cwd=None):
+        if args[:3] == ["uv", "tool", "install"]:
+            installs.append(args)
+            if install_fails:
+                return 1, "error: failed to install"
+            program.write_text("new")
+            return 0, ""
+        return 0, f"agent-sync {'99.0.0' if program.read_text() == 'new' else tools.__version__}"   # --version
+
+    monkeypatch.setattr(tools, "sh", sh)
+    upgraded = tools.update_self(lambda kind, text: None)
+    assert installs == [["uv", "tool", "install", "--force", "git+https://github.com/o/agent-sync.git@v99.0.0"]]
+    assert program.read_text() == ("old" if install_fails else "new") and upgraded is not install_fails
+
+
 def prerequisites(monkeypatch, state_dir, formulae, keep=()):
     """Run the git and Node step against a fake `brew outdated --json=v2`; returns (brew upgrades, log, questions)."""
     calls, lines = [], []
