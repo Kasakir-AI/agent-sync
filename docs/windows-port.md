@@ -9,12 +9,13 @@ macOS and Linux.
 - PR 1 is merged (#29): agent-sync starts on Windows, and CI runs the suite there.
 - PR 2 is merged (#30). It carries what was planned as PRs 2 and 3: files, links, paths, the agents' folders and
   `setup`.
-- PR 4 is this branch: a real `run`, `install` and `uninstall` with Task Scheduler, and the run's questions in the
-  terminal or a desktop dialog.
-- The suite on Windows 11 (Python 3.11 and 3.13): 786 passed, 38 skipped, all `posix_only`. On Linux (WSL
-  Ubuntu, Python 3.14): 815 passed, 9 skipped (the Windows-only tests in `tests/test_system.py`).
-- 33 test functions are still marked `posix_only` (63 after PR 2, 171 after PR 1). What owns them is under "What
-  is left".
+- PR 4 is merged (#31): a real `run`, `install` and `uninstall` with Task Scheduler, and the run's questions in
+  the terminal or a desktop dialog.
+- PR 5 is merged (#33): `install.ps1`, agent-sync updating itself with uv, and the README's platform line.
+- `posix_only` is gone. A test of what only some systems do carries the mark of those systems and its reason
+  (`tests/conftest.py`), and runs only there.
+- The suite on Windows 11 (Python 3.11 and 3.13): 797 passed, 33 skipped. On Linux (WSL Ubuntu, Python 3.14):
+  815 passed, 15 skipped. Every skip names its system and why.
 
 ## Landing order
 
@@ -31,10 +32,14 @@ macOS and Linux.
 - OS differences live in `agent_sync/system.py`. New code asks it and doesn't test `sys.platform` itself. A module
   a PR ports moves its own `sys.platform` checks there in the same PR (PR 2 moved `setup.py`'s and `config.py`'s,
   PR 4 `schedule.py`'s and `notify.py`'s).
-- A test that can't pass on Windows yet is marked `@pytest.mark.posix_only`. The marker is the burn-down list:
-  each PR removes the marks for what it ported. The cases that check POSIX permission bits can never pass on
-  Windows, where files keep the profile folder's permissions. PR 5 moves them to a permanent POSIX-only skip and
-  removes `posix_only`.
+- A test of what only some systems do carries that system's mark, with the reason:
+  `@pytest.mark.windows("...")`, `@pytest.mark.macos("...")`, `@pytest.mark.linux("...")`, or
+  `@pytest.mark.posix("...")` for macOS and Linux. `SYSTEMS` in `tests/conftest.py` says where each mark runs.
+  The test is skipped elsewhere, with its reason, and a mark without a reason stops the run
+  (`tests/test_system_marks.py`). Every other test runs on every system. A fake that differs by system (a
+  program's name or its script) is written for each system inside the test, never skipped.
+  (PRs 1 to 4 used a temporary `posix_only` mark as a burn-down list. It ended at 33 functions, and PR 5's
+  follow-up replaced it.)
 - Every text file agent-sync reads or writes names its encoding (UTF-8), and every one it writes names its line
   ending (`\n`). `tests/test_text_encoding.py` reads the source and fails on a call that leaves either out.
 - The tests run in Python's UTF-8 mode on Windows (`PYTHONUTF8=1`; CI sets it, and `tests/conftest.py` stops with
@@ -161,27 +166,29 @@ macOS and Linux.
 - [x] CI runs `install.ps1` on `windows-latest` against the checkout.
 - [x] Live on Windows 11, under Windows PowerShell 5.1 with `agent-sync.exe` running: the script installs over it
       and exits 0, `setup` runs, and the installed copy reports itself as a uv install.
-- [ ] Left: the permanent POSIX-only skip for the tests that check permission bits.
+- [x] The per-system test marks: the last 33 `posix_only` functions got their system's mark and reason, or a fake
+      written for every system (`test_schedule`'s installed command, `test_statuslines`' approval at the next run,
+      `test_upkeep_updates`' npm and standalone-updater cases, `test_setup`'s own install command).
+- [x] Found while porting those: a server program's own updater (`program_updates`) never matched on Windows,
+      where the program is `standalone.cmd`. It matches by `system.program_name` now.
 ## What is left
 
-The 33 functions still marked, by what they need:
+What runs only on some systems, by mark (`pytest -rs` lists each case):
 
-- POSIX permission bits, never on Windows (PR 5 makes the skip permanent): `test_log`, `test_writes`,
-  `test_review_skills_regressions`, `test_reviewpage`, `test_mcp`, `test_catalog`, `test_pending`'s private state
-  records, `test_pending_cli`'s run lock, and `test_schedule`'s private launchd output.
-- Homebrew, which is macOS and Linux only: `test_setup`'s Mac cases, `test_tools`, `test_google_agents`,
-  `test_statuslines`' Homebrew link and the `brew` cases of `test_upkeep_updates`.
-- The macOS Desktop launcher, a bash script: two `test_schedule` cases.
-- Tests that fake a program by its POSIX name or start it with `/bin/sh`: `test_schedule`'s installed command (a
-  script named `agent-sync`, where Windows looks for `agent-sync.exe`), `test_statuslines`' approval at the next
-  run (it runs the status line with `/bin/sh`) and `test_upkeep_updates`' npm cases, whose fakes expect `npm`
-  where Windows starts `C:\...\npm.cmd`.
-- A file name Windows can't hold (`*`, `?`, `:`): `test_inventory`'s literal path characters case.
+- `posix`, POSIX permission bits (12 cases): Windows files keep the profile folder's permissions.
+- `posix`, Homebrew (10): its Cellar and casks exist on macOS and Linux.
+- `posix`, npm's programs (4): on macOS and Linux they are links into `node_modules`, so agent-sync finds the npm
+  package an MCP server's program came from. On Windows they are `.cmd` files beside it, and agent-sync doesn't
+  read them yet (`tools.package_under`).
+- `posix`, a file name with `*` and `?` (1), which Windows can't hold.
+- `macos` (6): the Desktop launcher, launchd's private output, and setup's Homebrew and Command Line Tools.
+- `windows` (7): junctions, `readlink`'s prefix, the retrying rename, the status line's short names.
 
-Found on the way, for later PRs:
+Found on the way, for later:
 
-- `test_upkeep_updates`' MCP program and standalone-updater cases still fail on Windows, and why isn't looked into
-  yet. A likely part: npm's global programs on Windows are `.cmd` shims beside `node_modules`, not links into it,
-  so `tools.package_under` can't follow one to its package.
+- npm's `.cmd` programs on Windows, above.
+- uv's tools live under `%APPDATA%\uv\tools` on Windows, and `tools.update_mcp_programs` looks in
+  `~/.local/share/uv/tools`, so an MCP server run from a uv tool isn't updated there.
 - A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) doesn't parse:
   `json.loads` refuses the mark. Reading with `utf-8-sig` would accept it.
+- Windows support is on `main`; the newest release tag is v0.10.1.

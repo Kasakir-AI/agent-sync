@@ -3,6 +3,7 @@ import sys
 import urllib.request
 from datetime import UTC, datetime
 from io import BytesIO
+from pathlib import Path
 from stat import S_IMODE
 from types import SimpleNamespace
 
@@ -272,7 +273,7 @@ def test_gemini_update_backs_up_only_updatable_extension_folders(tmp_path, monke
     assert not (folder / current.parent.relative_to(tmp_path)).exists()
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 @pytest.mark.parametrize("same_bytes", [False, True])
 def test_failed_standalone_update_preserves_resolved_executable(tmp_path, monkeypatch, commands, same_bytes):
     link = program(tmp_path, "standalone", "libexec/standalone")
@@ -344,7 +345,7 @@ def test_antigravity_missing_config_or_disabled(tmp_path, commands):
     assert commands.lines == [("dry", "would run: agy plugin install notes@team  (Antigravity plugin notes)")]
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("Homebrew")
 def test_mcp_brew_uses_package_identity_and_outdated_listings(tmp_path, commands):
     program(tmp_path, "mcp-safari", "brew/Cellar/mcp-safari-server/0.3.2/bin/mcp-safari")
     program(tmp_path, "mcp-helper", "brew/Cellar/mcp-safari-server/0.3.2/bin/mcp-helper")
@@ -361,7 +362,7 @@ def test_mcp_brew_uses_package_identity_and_outdated_listings(tmp_path, commands
     assert ("ran", "mcp-safari-server 0.3.2 -> 0.3.3 (Homebrew, for MCP server safari)") in commands.lines
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("Homebrew")
 def test_mcp_brew_skips_another_accounts_install(tmp_path, monkeypatch, commands):
     program(tmp_path, "mcp-safari", "brew/Cellar/mcp-safari-server/0.3.2/bin/mcp-safari")
     servers(tmp_path, safari="mcp-safari")
@@ -379,7 +380,7 @@ def test_mcp_program_updates_report_non_object_settings(tmp_path, commands):
     assert any(level == "WARN" and str(malformed) in message for level, message in commands.lines)
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("npm's programs are links into node_modules; on Windows they are .cmd files")
 @pytest.mark.parametrize("dry", [False, True])
 @pytest.mark.parametrize("custom_pipx_home", [False, True])
 def test_mcp_resolves_npm_pipx_uv_and_listed_own_updaters(tmp_path, monkeypatch, commands, pypi, dry,
@@ -432,7 +433,6 @@ def test_mcp_ignores_runners_agent_clis_apps_and_disabled_agents(tmp_path, comma
     assert commands.read == commands.ran == []
 
 
-@pytest.mark.posix_only
 def test_npm_outdated_reads_json_when_npm_exits_one(tmp_path, monkeypatch):
     program(tmp_path, "npm")
     ran = []
@@ -445,7 +445,8 @@ def test_npm_outdated_reads_json_when_npm_exits_one(tmp_path, monkeypatch):
                ("npm", "view", "npm", "time", "--json"): (0, json.dumps({"11.0.0": SETTLED, "11.1.0": SETTLED}))}
 
     def subprocess_run(args, **kwargs):
-        code, stdout = answers[tuple(args)]
+        # agent-sync starts npm by its full name on Windows (bin/npm.cmd): the answer is npm's all the same
+        code, stdout = answers[(tools.system.program_name(Path(args[0]).name), *args[1:])]
         return SimpleNamespace(returncode=code, stdout=stdout)
 
     monkeypatch.setattr(tools.subprocess, "run", subprocess_run)
@@ -453,7 +454,7 @@ def test_npm_outdated_reads_json_when_npm_exits_one(tmp_path, monkeypatch):
     assert ran == [["npm", "install", "-g", "npm@11.1.0"]]
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("Homebrew")
 def test_run_shares_brew_refresh_and_updates_npm_after_node(tmp_path, monkeypatch, commands):
     program(tmp_path, "npm")
     brew = program(tmp_path, "brew", "brew/bin/brew")
@@ -534,7 +535,7 @@ def test_global_tools_update_only_selected_managers(tmp_path, commands, pypi, se
                 (UV_TUV, "tuv 0.2.0 -> 0.3.0 (uv,"), (BREW_WGET, "wget 1.24 -> 1.25 (Homebrew,"))]
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("Homebrew")
 def test_global_tools_run_between_mcp_and_clis_and_reuse_manager_state(tmp_path, monkeypatch, commands):
     program(tmp_path, "npm")
     program(tmp_path, "brew", "brew/bin/brew")
@@ -623,7 +624,6 @@ def test_claude_plugins_update_only_at_user_scope_and_back_up_their_state(tmp_pa
     assert run.folder is None and not saved.exists()
 
 
-@pytest.mark.posix_only
 def test_standalone_updater_backs_up_its_install_folder(tmp_path, monkeypatch, commands):
     link = program(tmp_path, "standalone", ".local/share/standalone/bin/standalone")
     real = link.resolve()

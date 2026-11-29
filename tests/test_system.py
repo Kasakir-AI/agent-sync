@@ -6,7 +6,7 @@ import pytest
 
 from agent_sync import backups, cleanup, system
 
-windows = pytest.mark.skipif(sys.platform != "win32", reason="a Windows difference")
+windows = pytest.mark.windows("a Windows difference")
 
 
 def junction(link, target):

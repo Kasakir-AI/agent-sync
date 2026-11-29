@@ -408,7 +408,7 @@ def test_pending_edits_wait_for_a_run_in_another_process_but_not_for_a_killed_on
     assert not lock.exists()
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 def test_run_lock_tightens_existing_state_files(tmp_path):
     from stat import S_IMODE
 

@@ -381,7 +381,8 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
         if real in seen_paths:
             continue
         seen_paths.add(real)
-        own = cfg.program_updates.get(cmd.name) or cfg.program_updates.get(real.name)
+        own = (cfg.program_updates.get(system.program_name(cmd.name))         # standalone.cmd is standalone
+               or cfg.program_updates.get(system.program_name(real.name)))
         if own:
             if not dry:
                 if folder := standalone_folder(cfg.home, cmd, real):
