@@ -17,8 +17,7 @@ from .upgrades import UpdateState
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[─-◿]")
 # Where the CLIs usually live, added after your own PATH (a schedule starts with a bare PATH).
-EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin", str(Path.home() / ".local/bin"),
-              "/usr/bin", "/bin"]
+EXTRA_PATH = system.EXTRA_PATH
 PATH = os.pathsep.join(d for d in dict.fromkeys(os.environ.get("PATH", "").split(os.pathsep) + EXTRA_PATH) if d)
 
 
@@ -294,6 +293,12 @@ INTERPRETERS = re.compile(r"python\d*(?:\.\d+)?|ruby|java|node|bash|zsh|sh|perl|
                           r"|npx|npm|pnpm|pnpx")
 
 
+def runs_code(file_name: str, clis: set[str]) -> bool:
+    """Whether a server's program is an agent's CLI or an interpreter (on Windows also as node.exe or claude.cmd)."""
+    name = system.program_name(file_name)
+    return name in clis or INTERPRETERS.fullmatch(name) is not None
+
+
 def mcp_commands(cfg, log):
     """Yield the name, executable and resolved executable of each switched-on stdio server's own program."""
     clis = {tool.command for tool in TOOLS.values()}
@@ -307,13 +312,13 @@ def mcp_commands(cfg, log):
             if server.get("enabled", True) is False or server.get("disabled") is True or server.get("url"):
                 continue
             cmd = server.get("command")
-            if not isinstance(cmd, str) or not cmd or Path(cmd).name in clis or INTERPRETERS.fullmatch(Path(cmd).name):
+            if not isinstance(cmd, str) or not cmd or runs_code(Path(cmd).name, clis):
                 continue
             found = shutil.which(cmd, path=PATH)
             if not found:
                 continue
             executable, real = Path(found), Path(os.path.realpath(found))
-            if real.name in clis or INTERPRETERS.fullmatch(real.name) or any(
+            if runs_code(real.name, clis) or any(
                     part.lower().endswith(".app") for part in (*executable.parts[:-1], *real.parts[:-1])):
                 continue
             yield name, executable, real
@@ -470,7 +475,7 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
 
 def read_json_object(path: Path) -> dict:
     try:
-        return json_object(path.read_text())
+        return json_object(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 

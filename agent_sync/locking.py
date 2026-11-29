@@ -21,10 +21,10 @@ def run_lock(path: Path) -> Iterator[bool]:
         for entry in path.parent.iterdir():
             system.private_file(entry)
         review = path.parent / "review"
-        if not review.is_symlink() and review.is_dir():
+        if not system.is_link(review) and review.is_dir():
             system.private_folder(review)
             system.private_file(review / "baselines.json")
-        if not path.is_symlink() and path.is_dir():
+        if not system.is_link(path) and path.is_dir():
             with suppress(FileNotFoundError):
                 path.rmdir()
         try:

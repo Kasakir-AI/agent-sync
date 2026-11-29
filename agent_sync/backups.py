@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from stat import S_IMODE, S_ISDIR, S_ISLNK, S_ISREG
 
+from . import system
+
 FOLDER_NAME = re.compile(r"(?:run|review|repair|dedupe|pins|restore|skill)-([0-9]{8}-[0-9]{6})")
 MIB = 1024 * 1024
 
@@ -31,8 +33,8 @@ class Run:
     def save(self, path: Path) -> None:
         if path in self.seen or any(parent in self.seen for parent in path.parents):
             return
-        if path.exists() or path.is_symlink():
-            if not path.is_symlink() and self.root.resolve().is_relative_to(path.resolve()):
+        if path.exists() or system.is_link(path):
+            if not system.is_link(path) and self.root.resolve().is_relative_to(path.resolve()):
                 raise OSError(f"cannot back up {path} inside itself")
             if self.folder is None:
                 self.folder = new_folder(self.root, self.prefix, self.now)
@@ -41,7 +43,7 @@ class Run:
         self.seen.add(path)
 
     def finish(self) -> None:
-        if self.folder is None or self.root.is_symlink() or self.folder.is_symlink():
+        if self.folder is None or system.is_link(self.root) or system.is_link(self.folder):
             return
         discard_unchanged(self.folder, None, self.originals)
         if not self.folder.exists():
@@ -52,7 +54,7 @@ current: ContextVar[Run | None] = ContextVar("backups", default=None)
 
 
 def new_folder(root: Path, prefix: str, stamp: datetime | None = None) -> Path:
-    if root.is_symlink():
+    if system.is_link(root):
         raise OSError(f"cannot write backups to symlink {root}")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = stamp or datetime.now()
@@ -67,29 +69,31 @@ def new_folder(root: Path, prefix: str, stamp: datetime | None = None) -> Path:
 
 
 def relative_path(path: Path, home: Path) -> Path:
-    original = path.parent.resolve() / path.name if path.is_symlink() else path.resolve()
+    original = path.parent.resolve() / path.name if system.is_link(path) else path.resolve()
     resolved_home = home.resolve()
     return (original.relative_to(resolved_home) if original.is_relative_to(resolved_home)
-            else Path("_outside", *original.parts[1:]))
+            else Path("_outside", *system.outside_parts(original)))
 
 
 def copy(path: Path, home: Path, folder: Path, *, seen: set[Path] | None = None) -> None:
     dest = folder.resolve() / relative_path(path, home)
-    if not (path.exists() or path.is_symlink()):
+    if not (path.exists() or system.is_link(path)):
         return
-    if folder.is_symlink() or dest.parent.resolve() != dest.parent:
+    if system.is_link(folder) or dest.parent.resolve() != dest.parent:
         raise OSError(f"cannot copy {path} through a symlink inside its backup")
     dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if path.is_dir() and not path.is_symlink():
+    if path.is_dir() and not system.is_link(path):
         inside = [other for other in seen or () if other.is_relative_to(path) and other != path]
-        if not inside and not (dest.exists() or dest.is_symlink()) and clone(path, dest):
+        if not inside and not (dest.exists() or system.is_link(dest)) and clone(path, dest):
             return
 
         def ignore(source: str, names: list[str]) -> set[str]:
-            return {name for name in names if Path(source) / name in (seen or ())}
+            """Folders saved on their own, and junctions: copytree copies what a junction leads to."""
+            return {name for name in names if Path(source) / name in (seen or ())
+                    or system.is_junction(Path(source) / name)}
 
         shutil.copytree(path, dest, symlinks=True, dirs_exist_ok=seen is not None, ignore=ignore)
-    elif not (dest.exists() or dest.is_symlink()):
+    elif not (dest.exists() or system.is_link(dest)):
         try:
             shutil.copy2(path, dest, follow_symlinks=False)
         except OSError:
@@ -107,7 +111,7 @@ def clone(path: Path, dest: Path) -> bool:
                               timeout=600).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         done = False
-    if not done and (dest.exists() or dest.is_symlink()):
+    if not done and (dest.exists() or system.is_link(dest)):
         shutil.rmtree(dest, ignore_errors=True)
     return done
 
@@ -116,7 +120,7 @@ def save(path: Path, *, follow: bool = False) -> None:
     if run := current.get():
         original = path.parent.resolve() / path.name
         run.save(original)
-        if follow and original.is_symlink():
+        if follow and system.is_link(original):
             run.save(original.resolve())
 
 
@@ -149,7 +153,7 @@ def discard_unchanged(saved: Path, original: Path | None, originals: dict[Path, 
             saved.rmdir()
     elif original is not None and live_stat is not None:
         if S_ISLNK(saved_stat.st_mode) and S_ISLNK(live_stat.st_mode):
-            if saved.readlink() == original.readlink():
+            if system.readlink(saved) == system.readlink(original):
                 saved.unlink()
         elif (S_ISREG(saved_stat.st_mode) and S_ISREG(live_stat.st_mode)
               and S_IMODE(saved_stat.st_mode) == S_IMODE(live_stat.st_mode)
@@ -166,7 +170,7 @@ def same_bytes(saved: Path, original: Path) -> bool:
 
 
 def folder_entries(root: Path, warn: Callable[[str], None] | None = None) -> list[tuple[Path, bool, int]]:
-    if root.is_symlink():
+    if system.is_link(root):
         if warn:
             warn(f"skipped symlink {root}")
         return []
@@ -175,7 +179,7 @@ def folder_entries(root: Path, warn: Callable[[str], None] | None = None) -> lis
     entries = []
     for path in root.iterdir():
         info = path.lstat()
-        if S_ISLNK(info.st_mode):
+        if system.is_link(path):
             if warn:
                 warn(f"skipped symlink {path}")
             continue
@@ -188,6 +192,8 @@ def tree_size(folder: Path) -> int:
     size = 0
     for path in folder.iterdir():
         info = path.lstat()
+        if system.is_link(path):
+            continue
         if S_ISDIR(info.st_mode):
             size += tree_size(path)
         elif S_ISREG(info.st_mode):
@@ -217,7 +223,7 @@ def prune(root: Path, days: int, max_mb: int, current: Path | None, dry: bool, l
     for stamp, path, size in sorted(candidates, key=eviction_order):
         if stamp >= cutoff and total <= limit:
             break
-        if path.is_symlink():
+        if system.is_link(path):
             log("WARN", f"skipped symlink {path}")
             continue
         if not dry:
@@ -228,7 +234,7 @@ def prune(root: Path, days: int, max_mb: int, current: Path | None, dry: bool, l
 
 def backup_folders(root: Path) -> list[Path]:
     """Backup folders agent-sync made, newest first."""
-    found = [folder for folder in root.iterdir() if folder.is_dir() and not folder.is_symlink()
+    found = [folder for folder in root.iterdir() if folder.is_dir() and not system.is_link(folder)
              and FOLDER_NAME.fullmatch(folder.name)] if root.is_dir() else []
     return sorted(found, key=lambda folder: (FOLDER_NAME.fullmatch(folder.name)[1], folder.name), reverse=True)
 
@@ -236,12 +242,12 @@ def backup_folders(root: Path) -> list[Path]:
 def original_path(saved: Path, folder: Path, home: Path) -> Path:
     """Where a saved file came from: under your home folder, or the absolute path kept under _outside/."""
     relative = saved.relative_to(folder)
-    return Path("/", *relative.parts[1:]) if relative.parts[0] == "_outside" else home.resolve() / relative
+    return system.from_outside(relative.parts[1:]) if relative.parts[0] == "_outside" else home.resolve() / relative
 
 
 def saved_files(folder: Path) -> list[Path]:
     """The files and links a backup holds. Folders are restored file by file, so nothing added since is removed."""
-    return sorted(path for path in folder.rglob("*") if path.is_symlink() or path.is_file())
+    return sorted(path for path in system.tree(folder) if system.is_link(path) or path.is_file())
 
 
 def restore(folder: Path, home: Path, root: Path, only: list[str], dry: bool) -> list[str]:
@@ -257,28 +263,28 @@ def restore(folder: Path, home: Path, root: Path, only: list[str], dry: bool) ->
             if target.parent.resolve() != target.parent:      # a folder on the way is a link to elsewhere now
                 changes.append(f"WARN  skipped {target}: a folder in its path is now a link")
                 continue
-            if target.is_symlink() == saved.is_symlink() and (
-                    os.readlink(target) == os.readlink(saved) if saved.is_symlink()
+            if system.is_link(target) == system.is_link(saved) and (
+                    system.readlink(target) == system.readlink(saved) if system.is_link(saved)
                     else target.is_file() and same_bytes(saved, target)
                     and S_IMODE(target.stat().st_mode) == S_IMODE(saved.stat().st_mode)):
                 continue
             if dry:
                 changes.append(f"would restore {target}")
                 continue
-            if target.is_dir() and not target.is_symlink():
+            if target.is_dir() and not system.is_link(target):
                 changes.append(f"WARN  skipped {target}: a folder is there now")
                 continue
             try:
                 save(target)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 staged = target.with_name(f".{target.name}.agent-sync-restore")
-                if staged.exists() or staged.is_symlink():
+                if staged.exists() or system.is_link(staged):
                     staged.unlink()
-                if saved.is_symlink():
-                    os.symlink(os.readlink(saved), staged)
+                if system.is_link(saved):
+                    os.symlink(system.readlink(saved), staged)
                 else:
                     shutil.copy2(saved, staged)
-                os.replace(staged, target)
+                system.replace(staged, target)
             except OSError as error:          # a folder on the way is a file now, say: skip it, restore the rest
                 changes.append(f"WARN  skipped {target}: {error.strerror or error}")
                 continue

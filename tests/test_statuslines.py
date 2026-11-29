@@ -1,4 +1,5 @@
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -48,13 +49,12 @@ def approve(monkeypatch, home, key):
 
 def install_executable(directory):
     directory.mkdir(parents=True, exist_ok=True)
-    exe = directory / "agent-sync-statusline"
+    exe = directory / ("agent-sync-statusline.exe" if sys.platform == "win32" else "agent-sync-statusline")
     exe.write_text("#!/bin/sh\nexit 0\n")
     exe.chmod(0o755)
     return exe
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("tool", ["claude", "cursor", "antigravity"])
 def test_adds_status_line_and_backs_up_settings(tmp_path, monkeypatch, tool):
     exe = install_executable(tmp_path / "bin path")
@@ -63,7 +63,7 @@ def test_adds_status_line_and_backs_up_settings(tmp_path, monkeypatch, tool):
     path = write(tmp_path, tool, original)
     lines, logs = upkeep(tmp_path, tool)
 
-    wanted = {"type": "command", "command": shlex.join([str(exe), tool]), "padding": 0}
+    wanted = {"type": "command", "command": statuslines.system.shell_command([str(exe), tool]), "padding": 0}
     if tool == "cursor":
         wanted["updateIntervalMs"] = 1000
     changed = path.read_text(encoding="utf-8")
@@ -97,7 +97,6 @@ def test_updates_managed_path_to_stable_homebrew_link(tmp_path, monkeypatch, old
     assert saved.read_text() == original
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("tool,original", [
     ("claude", '{"statusLine":{"type":"command","command":"custom --own"}}'),
     ("codex", '[tui]\nstatus_line = ["model"] # keep this comment\nnotifications = true\n'),
@@ -130,9 +129,12 @@ def test_existing_status_line_requires_approval_and_keep_wins(tmp_path, monkeypa
         assert tomllib.loads(path.read_text())["tui"] == {"status_line": CODEX, "notifications": True}
         assert " # keep this comment" in path.read_text()
     else:
-        assert shlex.split(json.loads(path.read_text())["statusLine"]["command"]) == [
-            "/usr/bin/env", f"PYTHONPATH={CHECKOUT}", sys.executable, "-m", "agent_sync.statusline", "claude",
-        ]
+        args = statuslines.system.split_command(json.loads(path.read_text())["statusLine"]["command"])
+        if sys.platform == "win32":                 # a checkout there is installed with pip install -e
+            assert os.path.samefile(args[0], sys.executable) and args[1:] == ["-m", "agent_sync.statusline", "claude"]
+        else:
+            assert args == ["/usr/bin/env", f"PYTHONPATH={CHECKOUT}", sys.executable, "-m", "agent_sync.statusline",
+                            "claude"]
     saved, = tmp_path.glob(f".local/state/agent-sync/backups/run-*/{PATHS[tool]}")
     assert saved.read_text() == original
     assert upkeep(tmp_path, tool) == ([], [])

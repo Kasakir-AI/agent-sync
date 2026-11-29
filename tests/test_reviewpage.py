@@ -183,7 +183,6 @@ def test_scan_text_cannot_close_the_embedded_json_script(request_page, tmp_path)
     assert any(line.endswith(text) for version in scan["groups"][0]["versions"] for line in version["diff"])
 
 
-@pytest.mark.posix_only
 def test_page_offers_each_target_only_line_and_refuses_other_removals(request_page, tmp_path):
     paths = instructions.files(tmp_path)
     write(paths["claude"], "Keep replies short.\nRun the tests.\n")

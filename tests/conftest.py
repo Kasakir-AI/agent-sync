@@ -8,6 +8,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def pytest_configure(config):
+    # Tests write their files without naming an encoding, which on Windows means cp1252 and the files agent-sync
+    # reads as UTF-8 would hold other bytes. UTF-8 mode makes the default UTF-8, as it is elsewhere (and from Python
+    # 3.15 on Windows too). agent-sync itself names the encoding everywhere: tests/test_text_encoding.py checks.
+    if sys.platform == "win32" and not sys.flags.utf8_mode:
+        raise pytest.UsageError("Run the tests in UTF-8 mode on Windows: set PYTHONUTF8=1, or use python -X utf8 -m "
+                                "pytest.")
     config.addinivalue_line("markers", "posix_only: can't pass on Windows yet. Each Windows port pull request removes "
                             "the marks for what it ported (docs/windows-port.md).")
 
@@ -33,6 +39,20 @@ def home_from_home_variable(monkeypatch):
         return expand(path)
 
     monkeypatch.setattr(os.path, "expanduser", expanduser)
+
+
+@pytest.fixture(autouse=True)
+def lf_test_files(monkeypatch):
+    """Tests write their files with Path.write_text and expect \\n back, which Windows writes as \\r\\n. agent-sync
+    names the line ending of every file it writes (tests/test_text_encoding.py), so this changes only the tests'."""
+    if sys.platform != "win32":
+        return
+    write_text = Path.write_text
+
+    def lf_write_text(self, data, encoding=None, errors=None, newline=None):
+        return write_text(self, data, encoding, errors, "\n" if newline is None else newline)
+
+    monkeypatch.setattr(Path, "write_text", lf_write_text)
 
 
 @pytest.fixture(autouse=True)

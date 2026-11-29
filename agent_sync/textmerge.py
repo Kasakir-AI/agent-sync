@@ -131,7 +131,7 @@ def save_baselines(path: Path, stored: dict) -> None:
     text = (json.dumps(stored, indent=2, sort_keys=True) + "\n").encode("utf-8")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     system.private_folder(path.parent)
-    if not path.is_symlink() and path.is_file() and path.read_bytes() == text:
+    if not system.is_link(path) and path.is_file() and path.read_bytes() == text:
         system.private_file(path)
         return
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
@@ -139,6 +139,6 @@ def save_baselines(path: Path, stored: dict) -> None:
     try:
         with os.fdopen(fd, "wb") as file:
             file.write(text)
-        temp.replace(path)
+        system.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)

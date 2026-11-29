@@ -161,7 +161,6 @@ def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
     assert removable_items["skill:second"].exists()
 
 
-@pytest.mark.posix_only
 def test_dry_run_prints_without_prompting_posting_or_writing(upkeep, removable_items, monkeypatch, capsys):
     def unexpected(*args, **kwargs):
         pytest.fail("dry run tried to notify")

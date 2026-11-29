@@ -138,7 +138,6 @@ def test_mcp_dedupe_leaves_non_identical_raw_entries(tmp_path, extra):
     assert dedupe_runs(tmp_path, ("cursor",), keep=["pack"]) == ([], [])
 
 
-@pytest.mark.posix_only
 def test_mcp_dedupe_keeps_json_keys_order_and_unicode(tmp_path):
     from tests.test_inventory import write
 
@@ -209,7 +208,6 @@ def test_same_server_twice_warns_without_writing(tmp_path):
     assert path.read_bytes() == before
 
 
-@pytest.mark.posix_only
 def test_pins_change_only_selected_toml_and_json_strings(tmp_path):
     from tests.test_inventory import write
 
