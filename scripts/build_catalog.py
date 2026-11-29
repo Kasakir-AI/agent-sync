@@ -23,6 +23,9 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))      # agent_sync from this checkout, not an installed copy
+from agent_sync.audit import risky  # noqa: E402
+
 SOURCES = ROOT / "catalog/sources.toml"
 EXCLUDED = ROOT / "catalog/excluded.toml"     # skills left out after review, with the reason
 OUTPUT = ROOT / "agent_sync/skill_catalog.json"
@@ -53,27 +56,6 @@ def front_matter(repo: str, commit: str, path: str) -> dict[str, str]:
         if match and match[1] not in (">", "|", ">-", "|-"):
             fields[key] = match[1]
     return fields
-
-
-def risky(fields: dict[str, str]) -> list[str]:
-    """Things in a SKILL.md that change what an agent may do without asking: broad pre-approved shell access in
-    `allowed-tools`, and commands it runs when it loads (`!` followed by a backquoted command)."""
-    found = []
-    tools = re.search(r"(?m)^allowed-tools:(.*(?:\n[ \t-].*)*)", fields.get("_head", ""))
-    if tools and re.search(r"Bash\((\*|npx|npm|curl|sh|bash|python|node|uvx|pip)[:)*]", tools[1]):
-        found.append("pre-approves broad shell commands in allowed-tools")
-    if re.search(r"(?<![\w`])!`[^`]+`", fields.get("_text", "")):
-        found.append("runs a command when the skill loads (!`...`)")
-    text = fields.get("_text", "")
-    runner = r"(?:npx|bunx|pnpm dlx|uvx)(?:\s+(?:-y|--yes|-p|--package)\b)*\s+"
-    if (re.search(rf"\b{runner}(?!create-)[\w@/.-]+@latest\b", text)
-            or re.search(r'"(?:npx|bunx|uvx)"\s*,\s*"args"\s*:\s*\[[^\]]*@latest', text)):  # MCP settings JSON
-        found.append("runs a tool at its unpinned newest version (npx ...@latest)")
-    if re.search(r"(?m)^.*\b(?:npx|bunx|pnpm|npm|yarn|uvx|skills|remotion)\b.*\s--yes\b", text):
-        found.append("skips a tool's own prompt with --yes")
-    if re.search(r"\.well-known/skills|fetch[^\n]{0,40}skill[^\n]{0,40}https?://", text, re.I):
-        found.append("fetches more skill instructions at runtime")
-    return found
 
 
 def skill_folders(repo: str, commit: str) -> list[str]:

@@ -70,10 +70,14 @@
       checked commit.
 - [x] `agent-sync restore`: put a backup's files back.
 
+Unreleased:
+
+- [x] `agent-sync audit`: a security check of installed skills and MCP settings (credential values, `curl | sh`,
+      paths outside the skill).
+- [x] `--json` output for `status`, `inventory`, `pending` and `audit`.
+
 Later:
 
-- A security check of installed skills and MCP settings (credential values, `curl | sh`, paths outside the skill).
-- `--json` output for `status`, `inventory` and `pending`.
 - Repair MCP copies whose launcher names only the moved folder (`uv --directory <folder> run`).
 
 - Cursor as the source of global instructions (its User Rules live in the app's own database).

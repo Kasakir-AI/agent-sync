@@ -3,6 +3,7 @@ import os
 import shlex
 import subprocess
 import time
+from datetime import datetime
 from hashlib import sha256
 
 import pytest
@@ -42,7 +43,21 @@ def test_pending_command_lists_approves_keeps_and_acknowledges(upkeep, capsys):
     assert output.count("approved no") == 2
     assert warning in output
 
+    assert cli.main(["pending", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert [(item["key"], item["what"], item["approved"]) for item in data["removals"]] == [
+        ("plugin:codex:keep", "example plugin:codex:keep", False), ("skill:approve", "example skill:approve", False)]
+    assert all(abs(datetime.fromisoformat(item["since"]).timestamp() - time.time()) < 60 for item in data["removals"])
+    assert data["memory_sharing"] is None and warning in data["warnings"]
+
     before = state.read_bytes()
+    for edit in (["--approve", "skill:approve"], ["--keep", "plugin:codex:keep"], ["--ack"]):
+        assert cli.main(["pending", "--json", *edit]) == 2
+        captured = capsys.readouterr()
+        assert captured.out == "" and "--json" in captured.err
+    assert state.read_bytes() == before
+    assert not (cfg.state_dir / "acknowledged-warnings.json").exists()
+
     assert cli.main(["pending", "--approve", "skill:approve", "missing", "--ack"]) == 1
     assert "Unknown pending removal key(s): missing" in capsys.readouterr().err
     assert state.read_bytes() == before

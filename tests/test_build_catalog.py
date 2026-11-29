@@ -28,3 +28,16 @@ def test_the_builder_flags_what_the_catalog_leaves_out():
 def test_ordinary_project_commands_pass():
     text = "Run `npx playwright test` and use `tokio::select!` here; `npm create vite@latest` for new apps"
     assert warnings(text) == []
+
+
+def test_template_strings_are_not_commands_run_on_load():
+    assert warnings("```ts\nreturn `Hello, ${name}!`;\n```\nThen `npm test`.") == []
+    assert warnings("const a = `x`!`y`") == []
+    assert warnings("Branch:\n!`git branch --show-current`") == ["runs a command when the skill loads (!`...`)"]
+
+
+def test_starting_a_new_project_at_latest_passes():
+    assert warnings("npx @angular/cli@latest new <project-name>") == []
+    assert warnings("npx nuxi@latest init my-app") == []
+    assert warnings("npx @angular/cli@latest generate component x") == [
+        "runs a tool at its unpinned newest version (npx ...@latest)"]

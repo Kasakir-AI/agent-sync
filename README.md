@@ -6,7 +6,7 @@ Keep your AI coding agents in step: one set of skills, MCP servers, subagents, i
 You pick the agents and one source agent. agent-sync copies what you set up there to the others, installs and
 updates your skill packages, plugins and CLIs, and asks before it removes anything. It runs on macOS and Linux.
 
-> Status: 0.10.0. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
+> Status: 0.10.1. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
 
 ## At a glance
 
@@ -44,11 +44,14 @@ agent-sync pending                # what's waiting for your approval, and recent
 agent-sync pending --approve KEY  # let the next run go ahead with one item (--keep KEY: never)
 agent-sync inventory              # what each agent loads, duplicates and outdated pins
 agent-sync status                 # the last run, versions, log and backup size
+agent-sync audit                  # check what the agents load for credentials, curl | sh and paths outside a skill
 agent-sync config                 # change the settings by answering questions
 agent-sync agents add gemini      # keep another agent in step (agents remove ... to stop)
 agent-sync skill suggest          # skills that fit the project you're in
 agent-sync run --dry-run          # what the next run would change, without changing it
 ```
+
+`status`, `inventory`, `pending` and `audit` print JSON with `--json`. `audit` exits 1 when it finds something.
 
 ## Skills
 
@@ -70,15 +73,19 @@ agent-sync skill suggest --install --all
 agent-sync skill list kubernetes
 ```
 
-- **[Kasakir-AI/agent-sync-skills](https://github.com/Kasakir-AI/agent-sync-skills)** holds the catalog's own
-  skills. Improvements and new skills are welcome as pull requests.
-- **Skills from other makers**, such as Angular, Vercel, Cloudflare and Anthropic, install from
-  their makers' own repositories, so you get the original, not a copy.
-- **Every skill was read before it was listed**, scripts included, and is pinned to the commit that was read. The
-  `skills` CLI records a hash of what it installed. Left out: skills that steer agents to paid services, install
-  other skills or MCP servers, pre-approve commands or run them when they load, run tools at an unpinned newest
-  version (`npx tool@latest`) or skip a tool's own prompt (`--yes`), fetch more instructions at runtime, or give
-  unsafe advice. The list and the reasons are in [`catalog/excluded.toml`](catalog/excluded.toml).
+- **Most skills come from their makers.** About 100 of them install from their makers' own repositories, such as
+  Angular, Vercel, Cloudflare, Anthropic, Clerk, Prisma, Supabase and WordPress, so you get the original, not a
+  copy. `agent-sync skill list` shows where each one comes from.
+- **[Kasakir-AI/agent-sync-skills](https://github.com/Kasakir-AI/agent-sync-skills)** fills the gaps, with skills
+  for technologies whose makers don't publish one. Improvements and new skills are welcome as pull requests.
+- **Each skill is pinned to the commit that was reviewed.** `agent-sync skill install` installs that exact commit,
+  and the `skills` CLI records it with a hash of the files. Upkeep doesn't move a pinned skill to a newer commit.
+  To get a skill's newer pin from a later agent-sync release, install it again.
+- **What the review leaves out.** The catalog build runs the same checks as `agent-sync audit` on every listed
+  skill and flags what it finds. A person then reads each flagged skill and decides. Skills that steer agents to
+  paid services, install other skills or MCP servers, pre-approve commands or run them when they load, or give
+  unsafe advice are left out. The list and the reasons are in [`catalog/excluded.toml`](catalog/excluded.toml).
+  The official command that starts a new project, such as `npx @angular/cli@latest new`, stays in.
 - Skills still tell your agent to run your project's own tools, such as `npx playwright test`, which use the
   version your project pins. Your agent asks before running a command, as it always does.
 

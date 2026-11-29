@@ -14,9 +14,11 @@
     agent-sync agents                   list supported agents and offer to enable installed agents
     agent-sync agents add <id>...       choose agents to keep in step
     agent-sync agents remove <id>...    stop keeping agents in step and leave their files in place
-    agent-sync inventory                show loaded plugins, MCP servers, skills, and upkeep findings
-    agent-sync pending                  list pending choices and unacknowledged warnings
-    agent-sync status                   last run, log location, enabled CLI versions
+    agent-sync inventory [--json]       show loaded plugins, MCP servers, skills, and upkeep findings
+    agent-sync pending [--json]         list pending choices and unacknowledged warnings
+    agent-sync status [--json]          last run, log location, enabled CLI versions
+    agent-sync audit [--json]           check the skills and MCP servers the agents load for credentials, curl | sh
+                                        and paths outside the skill (exit 1 with findings)
     agent-sync review [--no-open]        compare settings and choose which versions to keep in a local page
     agent-sync review --list             print the comparison and recommendations in the terminal
 """
@@ -29,17 +31,18 @@ import re
 import shutil
 import sys
 import tempfile
-import time
 import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from contextlib import ExitStack
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
 from . import (
     __version__,
     agents,
+    audit,
     backups,
     checks,
     cleanup,
@@ -525,12 +528,25 @@ def put_launcher() -> int:
     return 0
 
 
-def show_inventory() -> int:
+def show(data: dict, as_json: bool, text: Callable[[dict], None]) -> int:
+    """Print a command's one result as JSON or, through `text`, as lines for a person."""
+    if as_json:
+        print(json.dumps(data, indent=1))
+    else:
+        text(data)
+    return 0
+
+
+def local_time(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp).astimezone().isoformat(timespec="seconds")
+
+
+def show_inventory(as_json: bool = False) -> int:
     with inventory.snapshot():
-        return print_inventory(load())
+        return show(inventory_data(load()), as_json, print_inventory)
 
 
-def print_inventory(cfg: Config) -> int:
+def inventory_data(cfg: Config) -> dict:
     home, enabled = cfg.home, cfg.agents
     npm = mcp.NpmLookup()
     latest = npm.latest
@@ -538,46 +554,58 @@ def print_inventory(cfg: Config) -> int:
     problems: list[str] = []
     settings = {tool: entries for _, readers, _, _, entries in mcp.settings_files(home, enabled, problems)
                 for tool in readers}
+    agents = []
     for tool, found in inventory.plugins(home, enabled, include_disabled=True).items():
-        print(TOOLS[tool].name)
-        print(f"  Skills loaded: {len(seen[tool])}")
-        for plugin in found:
-            fmt = ""
-            if plugin.made_for == "claude" and tool != "claude":
-                fmt = " (Claude Code format)"
-            elif plugin.made_for:
-                fmt = f" (made for {TOOLS[plugin.made_for].name})"
-            off = "" if plugin.loads else " (not loaded)"
-            print(f"  Plugin {plugins.label(plugin)}{fmt}{off}")
-
         servers = [(name, server, "settings") for name, server in settings.get(tool, {}).items()]
         servers += [(name, server, f"plugin {plugin.id}") for plugin in found if plugin.loads
                     for name, server in plugin.servers]
-        for name, server, origin in servers:
-            details = []
-            for _, package, version in mcp.npm_pins(server):
-                available = latest(package)
-                newer = f", {available} is out" if mcp.pin_update(version, available) else ""
-                details.append(f"{package} {version}{newer}")
-            pins = f" ({'; '.join(details)})" if details else ""
-            print(f"  MCP server {name} from {origin}{pins}")
-        print()
-
-    print("Problems found")
+        agents.append({
+            "id": tool, "name": TOOLS[tool].name, "skills_loaded": len(seen[tool]),
+            "plugins": [{"label": plugins.label(plugin), "made_for": plugin.made_for, "loads": plugin.loads}
+                        for plugin in found],
+            "mcp_servers": [{"name": name, "origin": origin, "pins": [
+                {"package": package, "version": version, "latest": latest(package) or None,
+                 "update": mcp.pin_update(version, latest(package))}
+                for _, package, version in mcp.npm_pins(server)]} for name, server, origin in servers],
+        })
     problems += (duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled)
-                + plugins.twice(home, enabled=enabled)
-                + mcp.same_server_twice(home, enabled=enabled)
-                + mcp.pins(home, True, enabled=enabled, keep=cfg.keep_mcp_versions, latest=latest,
-                           released=npm.released, major=cfg.mcp_major_updates))
+                 + plugins.twice(home, enabled=enabled)
+                 + mcp.same_server_twice(home, enabled=enabled)
+                 + mcp.pins(home, True, enabled=enabled, keep=cfg.keep_mcp_versions, latest=latest,
+                            released=npm.released, major=cfg.mcp_major_updates))
     with pending.during(cfg.state_dir, cfg.keep_installed, lambda _, text: problems.append(text), True) as removals:
         problems.extend(mcp.dedupe(home, True, enabled=enabled, source=cfg.source))
         problems.extend(f"approval required to {pending.change(what)}" for what in removals.questions().values())
-    for line in dict.fromkeys(problems or ["None"]):
+    return {"agents": agents, "problems": list(dict.fromkeys(problems))}
+
+
+def print_inventory(data: dict) -> None:
+    for agent in data["agents"]:
+        print(agent["name"])
+        print(f"  Skills loaded: {agent['skills_loaded']}")
+        for plugin in agent["plugins"]:
+            fmt = ""
+            if plugin["made_for"] == "claude" and agent["id"] != "claude":
+                fmt = " (Claude Code format)"
+            elif plugin["made_for"]:
+                fmt = f" (made for {TOOLS[plugin['made_for']].name})"
+            off = "" if plugin["loads"] else " (not loaded)"
+            print(f"  Plugin {plugin['label']}{fmt}{off}")
+        for server in agent["mcp_servers"]:
+            details = [f"{pin['package']} {pin['version']}" + (f", {pin['latest']} is out" if pin["update"] else "")
+                       for pin in server["pins"]]
+            pins = f" ({'; '.join(details)})" if details else ""
+            print(f"  MCP server {server['name']} from {server['origin']}{pins}")
+        print()
+    print("Problems found")
+    for line in data["problems"] or ["None"]:
         print(f"  {line}")
-    return 0
 
 
-def pending_command(approve: list[str], keep: list[str], ack: bool) -> int:
+def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: bool = False) -> int:
+    if as_json and (approve or keep or ack):
+        print("--json only lists what is pending; approve, keep or acknowledge without --json.", file=sys.stderr)
+        return 2
     cfg = load()
     with ExitStack() as stack:
         editing = bool(approve or keep or ack)
@@ -621,39 +649,116 @@ def pending_command(approve: list[str], keep: list[str], ack: bool) -> int:
             if ack:
                 acknowledgements.save(warnings)
             else:
-                print("Pending removals")
-                for key, item in sorted(entries.items()):
-                    since = datetime.fromtimestamp(item["first"]).strftime("%Y-%m-%d %H:%M:%S")
-                    approved = "yes" if item["approved"] else "no"
-                    print(f"  {key} | {item['what']} | since {since} | approved {approved}")
-                if not entries:
-                    print("  None")
-                if memory_prompt:
-                    print(f"Pending memory sharing\n  {memory_prompt}\n"
-                          "  agent-sync pending --approve memory-sharing\n"
-                          "  agent-sync pending --keep memory-sharing")
-                print("Unacknowledged recent warnings")
-                for warning in warnings or ["None"]:
-                    print(f"  {warning}")
+                show({"removals": [{"key": key, "what": item["what"], "since": local_time(item["first"]),
+                                    "approved": item["approved"]} for key, item in sorted(entries.items())],
+                      "memory_sharing": memory_prompt, "warnings": warnings}, as_json, print_pending)
     return 0
 
 
-def status() -> int:
+def print_pending(data: dict) -> None:
+    print("Pending removals")
+    for item in data["removals"]:
+        since = datetime.fromisoformat(item["since"]).strftime("%Y-%m-%d %H:%M:%S")
+        print(f"  {item['key']} | {item['what']} | since {since} | approved {'yes' if item['approved'] else 'no'}")
+    if not data["removals"]:
+        print("  None")
+    if data["memory_sharing"]:
+        print(f"Pending memory sharing\n  {data['memory_sharing']}\n"
+              "  agent-sync pending --approve memory-sharing\n"
+              "  agent-sync pending --keep memory-sharing")
+    print("Unacknowledged recent warnings")
+    for warning in data["warnings"] or ["None"]:
+        print(f"  {warning}")
+
+
+def status(as_json: bool = False) -> int:
     cfg = load()
     stamp = cfg.state_dir / "last-run"
-    print(f"agent-sync {__version__}  source of truth: {cfg.source}  packages: {', '.join(cfg.skill_packages)}")
-    print(f"last run: {time.ctime(stamp.stat().st_mtime) if stamp.exists() else 'never'}")
-    print(f"log: {cfg.log_file}")
-    entries = backups.folder_entries(cfg.state_dir / "backups", lambda warning: print(f"WARN  {warning}"))
-    size = sum(size for _, _, size in entries) / backups.MIB
-    count = sum(folder for _, folder, _ in entries)
-    print(f"backups: {size:.2f} MiB in {count} {'folder' if count == 1 else 'folders'}"
-          f" (limits: {cfg.backup_max_mb} MiB and {cfg.backup_days} days)")
-    print(f"schedule: {'installed' if schedule.installed(cfg.home) else 'not installed'}")
-    for agent in cfg.agents:
-        cmd = TOOLS[agent].command
-        print(f"{cmd}: {tools.version(cmd, cfg.home)}")
-    return 0
+    warnings: list[str] = []
+    entries = backups.folder_entries(cfg.state_dir / "backups", warnings.append)
+    return show({
+        "version": __version__, "source": cfg.source, "skill_packages": list(cfg.skill_packages),
+        "last_run": local_time(stamp.stat().st_mtime) if stamp.exists() else None,
+        "log": str(cfg.log_file),
+        "backups": {"mib": sum(size for _, _, size in entries) / backups.MIB,
+                    "folders": sum(folder for _, folder, _ in entries),
+                    "limit_mib": cfg.backup_max_mb, "limit_days": cfg.backup_days},
+        "schedule_installed": schedule.installed(cfg.home),
+        "agents": [{"id": agent, "command": TOOLS[agent].command,
+                    "version": tools.version(TOOLS[agent].command, cfg.home)} for agent in cfg.agents],
+        "warnings": warnings,
+    }, as_json, print_status)
+
+
+def print_status(data: dict) -> None:
+    print(f"agent-sync {data['version']}  source of truth: {data['source']}  "
+          f"packages: {', '.join(data['skill_packages'])}")
+    print(f"last run: {datetime.fromisoformat(data['last_run']).ctime() if data['last_run'] else 'never'}")
+    print(f"log: {data['log']}")
+    for warning in data["warnings"]:
+        print(f"WARN  {warning}")
+    count = data["backups"]["folders"]
+    print(f"backups: {data['backups']['mib']:.2f} MiB in {count} {'folder' if count == 1 else 'folders'}"
+          f" (limits: {data['backups']['limit_mib']} MiB and {data['backups']['limit_days']} days)")
+    print(f"schedule: {'installed' if data['schedule_installed'] else 'not installed'}")
+    for agent in data["agents"]:
+        print(f"{agent['command']}: {agent['version']}")
+
+
+def audit_command(as_json: bool) -> int:
+    cfg = load()
+    home, enabled = cfg.home, cfg.agents
+    loaded: dict[str, tuple[str, list[str]]] = {}     # each skill's real folder: its name and the agents that load it
+    for tool, seen in duplicates.views(home, enabled=enabled).items():
+        for skill in seen:
+            loaded.setdefault(os.path.realpath(skill.path), (skill.name, []))[1].append(TOOLS[tool].name)
+    findings: list[audit.Finding] = []
+    problems: list[str] = []
+    for folder, (name, readers) in sorted(loaded.items(), key=lambda item: (item[1][0], item[0])):
+        findings += audit.scan_skill(Path(folder), f"skill {name} ({', '.join(readers)})", home, problems)
+    servers = 0
+    for path, _, _, _, entries in mcp.settings_files(home, enabled, problems):
+        where = review.shown(home, path)
+        for name, server in entries.items():
+            findings += audit.scan_server(server, f"MCP server {name} ({where})", where)
+        servers += len(entries)
+    for tool, found in inventory.plugins(home, enabled).items():
+        for plugin in found:
+            for (name, server), file in zip(plugin.servers, plugin.server_files, strict=True):
+                findings += audit.scan_server(server, f"MCP server {name} ({TOOLS[tool].name} plugin {plugin.id})",
+                                              review.shown(home, file))
+            servers += len(plugin.servers)
+    show({"findings": [asdict(finding) for finding in findings],
+          "scanned": {"skills": len(loaded), "mcp_servers": servers}, "problems": problems}, as_json, print_audit)
+    return 1 if findings else 0
+
+
+def print_audit(data: dict) -> None:
+    targets: dict[str, list[dict]] = {}
+    for finding in data["findings"]:
+        targets.setdefault(finding["target"], []).append(finding)
+    for target, findings in targets.items():
+        print(target)
+        for finding in findings:
+            where = finding["path"] + (f":{finding['line']}" if finding["line"] else "")
+            print(f"  {finding['rule']:<15} {where}  {finding['detail']}")
+        print()
+    counts = Counter(finding["rule"] for finding in data["findings"])
+    fired = [rule for rule in audit.RULES if counts[rule]]
+    for rule in fired:
+        print(f"{rule}: {audit.RULES[rule]}")
+
+    def count(number: int, thing: str) -> str:
+        return f"{number} {thing}{'' if number == 1 else 's'}"
+
+    checked = f"{count(data['scanned']['skills'], 'skill')} and {count(data['scanned']['mcp_servers'], 'MCP server')}"
+    if fired:
+        print(f"{count(counts.total(), 'finding')} in {checked}: "
+              + ", ".join(f"{counts[rule]} {rule}" for rule in fired))
+    else:
+        print(f"No findings in {checked}.")
+    for problem in data["problems"]:
+        print(problem, file=sys.stderr)
 
 
 def restore_command(name: str | None, only: list[str], dry: bool, yes: bool) -> int:
@@ -871,12 +976,16 @@ def main(argv: list[str] | None = None) -> int:
     for action in ("add", "remove"):
         command = membership_commands.add_parser(action, help=f"{action} agents")
         command.add_argument("ids", metavar="id", nargs="+")
-    sub.add_parser("inventory", help="show loaded plugins, MCP servers, skills, and upkeep findings")
+    inventory_parser = sub.add_parser("inventory", help="show loaded plugins, MCP servers, skills, and upkeep findings")
     p = sub.add_parser("pending", help="list or act on pending removals, memory sharing and warnings")
     p.add_argument("--approve", metavar="KEY", nargs="+", default=[], action="extend")
     p.add_argument("--keep", metavar="KEY", nargs="+", default=[], action="extend")
     p.add_argument("--ack", action="store_true", help="acknowledge all recent warnings")
-    sub.add_parser("status", help="show the last run and versions")
+    status_parser = sub.add_parser("status", help="show the last run and versions")
+    audit_parser = sub.add_parser("audit", help="check installed skills and MCP settings for credentials and risky "
+                                  "commands")
+    for command in (inventory_parser, p, status_parser, audit_parser):
+        command.add_argument("--json", action="store_true", help="print JSON")
     review_parser = sub.add_parser("review", help="compare settings and choose which versions to keep")
     review_parser.add_argument("--list", action="store_true", help="print the comparison and recommendations")
     review_parser.add_argument("--no-open", action="store_true", help="print the page URL without opening the browser")
@@ -910,7 +1019,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "run":
         return run(a.force, a.echo, a.dry_run)
     if a.cmd == "pending":
-        return pending_command(a.approve, a.keep, a.ack)
+        return pending_command(a.approve, a.keep, a.ack, a.json)
     if a.cmd == "review":
         return review_settings(a.list, a.no_open)
     if a.cmd == "setup":
@@ -921,5 +1030,10 @@ def main(argv: list[str] | None = None) -> int:
         return configure.run(Path.home(), dry_run=lambda: run(force=False, echo=False, dry=True))
     if a.cmd == "install":
         return install(a.launcher)
-    return {"uninstall": uninstall, "launcher": put_launcher, "status": status,
-            "inventory": show_inventory}[a.cmd]()
+    if a.cmd == "status":
+        return status(a.json)
+    if a.cmd == "audit":
+        return audit_command(a.json)
+    if a.cmd == "inventory":
+        return show_inventory(a.json)
+    return {"uninstall": uninstall, "launcher": put_launcher}[a.cmd]()
