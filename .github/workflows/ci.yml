@@ -73,7 +73,7 @@ jobs:
           }
           "review serves " + (Get-Content "$work\review.out" -TotalCount 1)
           # the update path a scheduled run takes, from the installed copy's own Python (-I: not the checkout in this folder)
-          & "$work\tools\agent-sync\Scripts\python.exe" -I -c @'
+          & "$work\tools\kasakir-agent-sync\Scripts\python.exe" -I -c @'
           import sys
           from agent_sync import tools
           sys.exit(0 if tools.update_self(lambda kind, text: print(kind, text)) else 1)
