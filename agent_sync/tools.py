@@ -439,13 +439,24 @@ def how_installed(prefix: str | None = None) -> tuple[str, str]:
     return "other", "it runs from a source checkout or a plain pip install"
 
 
+def release_number(version: str) -> tuple[int, ...] | None:
+    """A release's version as numbers to compare, without trailing zeros (0.10 is 0.10.0); None for anything else,
+    such as a development build."""
+    if not re.fullmatch(r"\d+(?:\.\d+)*", version):
+        return None
+    parts = [int(part) for part in version.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
 def latest_release(url: str) -> str | None:
     """The newest vX.Y.Z tag of a git repository: a copy installed from git updates to releases, never to main."""
     found = []
     for line in raw(["git", "ls-remote", "--tags", "--refs", url, "v*"], timeout=60).splitlines():
         tag = line.rsplit("refs/tags/", 1)[-1]
-        if re.fullmatch(r"v\d+(?:\.\d+)*", tag):
-            found.append((tuple(int(part) for part in tag[1:].split(".")), tag))
+        if tag.startswith("v") and (number := release_number(tag[1:])) is not None:
+            found.append((number, tag))
     return max(found)[1] if found else None
 
 
@@ -471,8 +482,11 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
         if tag is None:
             log("skip", f"agent-sync found no release in {where}; it only updates to a release")
             return False
-        if tag == f"v{before}":
-            log("ok", f"agent-sync {before} is the latest release")
+        # never down to an older release: a copy from main, or a development build, can be newer than every tag
+        running = release_number(before)
+        if running is not None and running >= release_number(tag[1:]):
+            log("ok", f"agent-sync {before} is the latest release" if running == release_number(tag[1:])
+                else f"agent-sync {before} is newer than the newest release, {tag}; it stays")
             return False
         args = {"pipx": ["pipx", "install", "--force", f"git+{where}@{tag}"],
                 "uv": ["uv", "tool", "install", "--force", f"git+{where}@{tag}"],

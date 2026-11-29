@@ -133,6 +133,23 @@ def test_update_self_other_installs(monkeypatch):
     assert lines == ["skip agent-sync can't update itself: it runs from a source checkout"]
 
 
+@pytest.mark.parametrize(("running", "installs", "line"), [
+    ("0.9.0", True, None),
+    ("1.2", False, "ok agent-sync 1.2 is the latest release"),                  # v1.2.0, spelled shorter
+    ("1.3.0", False, "ok agent-sync 1.3.0 is newer than the newest release, v1.2.0; it stays"),
+    ("1.3.0.dev1", True, None),                                                 # not a release number: update
+])
+def test_a_copy_from_git_never_updates_down_to_an_older_release(monkeypatch, running, installs, line):
+    """A copy installed from main after a release raised the version, but before its tag was pushed, is newer than
+    every tag, and installing the newest tag would take it back."""
+    monkeypatch.setattr(tools, "__version__", running)
+    monkeypatch.setattr(tools, "raw", lambda args, timeout=120: "a\trefs/tags/v1.1.0\nb\trefs/tags/v1.2.0\n")
+    upgraded, calls, lines = run_update_self(monkeypatch, "uv", "https://github.com/o/agent-sync.git")
+    assert any(call[-1] == "git+https://github.com/o/agent-sync.git@v1.2.0" for call in calls) == installs
+    if line:
+        assert lines == [line] and not upgraded
+
+
 def test_a_uv_tool_install_is_known_by_the_receipt_uv_keeps_in_it(tmp_path):
     """uv's tools folder is %APPDATA%\\uv\\tools on Windows, ~/.local/share/uv/tools elsewhere, or what UV_TOOL_DIR
     names; every tool's folder holds uv's receipt."""
