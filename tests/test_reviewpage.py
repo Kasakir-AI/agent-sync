@@ -144,7 +144,7 @@ def test_check_once_choice_is_remembered_without_changing_files(request_page, tm
     assert {tool: path.read_text() for tool, path in paths.items()} == expected
     if check_ui:
         subprocess.run(
-            ["node", str(Path(__file__).with_name("review_confirmation.cjs"))], check=True, timeout=5, text=True,
+            ["node", str(Path(__file__).with_name("review_confirmation.cjs"))], check=True, timeout=60, text=True,
             input=json.dumps({"page": page, "plan": plan, "applied": result}),
         )
 

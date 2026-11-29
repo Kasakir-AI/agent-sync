@@ -34,56 +34,6 @@ jobs:
           Get-Content -Raw .\install.ps1 | Invoke-Expression
           agent-sync --version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: agent-sync updates itself with uv's newest release while it runs
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # agent-sync updates itself with uv's newest release while a program from the install runs, as a status line or a
-          # long `review` does: two releases of this checkout in a local repository, the first installed as a uv tool.
-          $work = Join-Path $env:RUNNER_TEMP 'self-update'
-          Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force "$work\repo", "$work\home" | Out-Null
-          $env:UV_INSTALL_DIR = "$work\uv"; $env:UV_NO_MODIFY_PATH = '1'
-          Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
-          $env:Path = "$work\uv;$work\bin;$env:Path"
-          uv --version
-          git archive -o "$work\checkout.tar" HEAD
-          tar -xf "$work\checkout.tar" -C "$work\repo"
-          git -C "$work\repo" init -q
-          foreach ($version in '99.0.0', '99.0.1') {
-              $init = "$work\repo\agent_sync\__init__.py"
-              (Get-Content -Raw $init) -replace '__version__ = ".*"', "__version__ = `"$version`"" |
-                  Set-Content -NoNewline $init
-              git -C "$work\repo" add -A
-              git -C "$work\repo" -c user.name=ci -c user.email=ci@example.invalid commit -q -m $version
-              git -C "$work\repo" tag "v$version"
-          }
-          $env:UV_TOOL_DIR = "$work\tools"; $env:UV_TOOL_BIN_DIR = "$work\bin"
-          uv tool install --quiet "git+file:///$("$work\repo" -replace '\\', '/')@v99.0.0"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$work\bin\agent-sync.exe" --version
-          $env:USERPROFILE, $env:HOME, $profileWas, $homeWas = "$work\home", "$work\home", $env:USERPROFILE, $env:HOME
-          $review = Start-Process "$work\bin\agent-sync.exe" -ArgumentList 'review', '--no-open' -PassThru -WindowStyle Hidden `
-              -RedirectStandardOutput "$work\review.out" -RedirectStandardError "$work\review.err"
-          $env:USERPROFILE, $env:HOME = $profileWas, $homeWas
-          foreach ($second in 1..60) {
-              if ((Test-Path "$work\review.out") -and (Get-Content "$work\review.out")) { break }
-              Start-Sleep -Seconds 1
-          }
-          "review serves " + (Get-Content "$work\review.out" -TotalCount 1)
-          # the update path a scheduled run takes, from the installed copy's own Python (-I: not the checkout in this folder)
-          & "$work\tools\agent-sync\Scripts\python.exe" -I -c @'
-          import sys
-          from agent_sync import tools
-          sys.exit(0 if tools.update_self(lambda kind, text: print(kind, text)) else 1)
-          '@
-          $updated = $LASTEXITCODE
-          $running = -not $review.HasExited
-          Stop-Process -Id $review.Id -Force -ErrorAction SilentlyContinue
-          $version = & "$work\bin\agent-sync.exe" --version
-          "after the update: $version; review still running: $running; update_self exit: $updated"
-          if ($version -ne 'agent-sync 99.0.1' -or -not $running -or $updated) { exit 1 }
       - name: the installed package serves the review page
         shell: python
         run: |
@@ -101,11 +51,71 @@ jobs:
           page = urllib.request.urlopen(url).read().decode()
           review.terminate()
           sys.exit(0 if 'id="scan"' in page else "the page is missing from the installed package")
+  package:
+    # release.yml's build and checks, with the tag a release of this version would have, so a package that
+    # wouldn't publish fails here and not on the tag. The wheel is installed on the oldest Python it supports.
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0    # v7.1.0
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d    # v10.4.0
+      - run: uv build
+      - name: the tag is v + agent_sync.__version__, and dist holds its sdist and wheel
+        run: python scripts/release.py check "v$(python -c 'import agent_sync; print(agent_sync.__version__)')" dist
+      - name: the wheel installs into a new environment and runs
+        run: python scripts/release.py smoke dist
+      - name: the version's changelog section, for the GitHub release
+        run: python scripts/release.py notes "v$(python -c 'import agent_sync; print(agent_sync.__version__)')"
+  crossover:
+    # A copy from git before 0.11 crosses over to this release with uv's newest release (or pipx), through its own
+    # programs as the schedule runs them, while a `review` from the install keeps running: scripts/crossover.py.
+    # The old copy is main before the rename and, for pipx, the 0.10.1 release (it knows no uv). No pipx on
+    # Windows: there `pipx install --force`, which every git copy updates with, can't rebuild a venv whose Python runs.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        manager: [uv, pipx]
+        old: [main, v0.10.1]
+        exclude:
+          - os: windows-latest
+            manager: pipx
+          - manager: uv
+            old: v0.10.1
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0    # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d    # v10.4.0
+      - if: matrix.manager == 'pipx'
+        run: python -m pip install pipx
+      - name: the old copies' code, main before the rename and v0.10.1
+        run: git fetch --no-tags --depth=1 origin a7db962fe29148041f5104819f0a06f7633f0ac4 +refs/tags/v0.10.1:refs/tags/v0.10.1
+      - run: python scripts/crossover.py ${{ matrix.manager }} ${{ matrix.old == 'v0.10.1' && '--old v0.10.1' || '' }}
   tests-pass:
-    # The one check main's ruleset requires. It passes only when every test job above passed,
+    # The one check main's ruleset requires. It passes only when every test, package and crossover job above passed,
     # so the matrix can change without touching the ruleset.
     if: always()
-    needs: test
+    needs: [test, package, crossover]
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.test.result }}" = success
+      - run: test "${{ needs.test.result }}" = success && test "${{ needs.package.result }}" = success &&
+          test "${{ needs.crossover.result }}" = success

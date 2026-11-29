@@ -1,10 +1,12 @@
 import json
 import os
 import sys
+import tomllib
+from pathlib import Path
 
 import pytest
 
-from agent_sync import pending, tools
+from agent_sync import DISTRIBUTION, pending, tools
 from agent_sync.config import Config
 
 
@@ -85,9 +87,19 @@ def test_how_agent_sync_was_installed(tmp_path):
     cellar = tmp_path / "opt/homebrew/Cellar/agent-sync/0.3.0/libexec"
     cellar.mkdir(parents=True)
     assert tools.how_installed(str(cellar)) == ("homebrew", os.path.realpath(tmp_path / "opt/homebrew"))
-    pipx = tmp_path / ".local/pipx/venvs/agent-sync"
+
+
+def test_agent_sync_updates_itself_by_the_name_it_is_published_under():
+    project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["name"] == DISTRIBUTION == "kasakir-agent-sync"
+    assert set(project["scripts"]) == {"agent-sync", "agent-sync-statusline"}      # the commands keep their names
+
+
+def test_a_pipx_install_is_known_by_its_folder_named_after_the_package(tmp_path):
+    """pipx names the folder after the package, kasakir-agent-sync, whether it came from PyPI or from git."""
+    pipx = tmp_path / ".local/pipx/venvs/kasakir-agent-sync"
     pipx.mkdir(parents=True)
-    assert tools.how_installed(str(pipx))[0] == "pipx"
+    assert tools.how_installed(str(pipx)) == ("pipx", "")
 
 
 def run_update_self(monkeypatch, kind, where, outdated=""):
@@ -118,7 +130,7 @@ def test_update_self_homebrew(monkeypatch):
 
 def test_update_self_other_installs(monkeypatch):
     _, calls, _ = run_update_self(monkeypatch, "pipx", "")
-    assert ["pipx", "upgrade", "agent-sync"] in calls
+    assert ["pipx", "upgrade", "kasakir-agent-sync"] in calls       # from PyPI, by its name there
     tags = "a\trefs/tags/v0.9.0\nb\trefs/tags/v99.0.0\nc\trefs/tags/v99.0.0-rc1\n"
     monkeypatch.setattr(tools, "raw", lambda args, timeout=120: tags)
     _, calls, _ = run_update_self(monkeypatch, "git", "https://github.com/o/agent-sync.git")
@@ -153,11 +165,26 @@ def test_a_copy_from_git_never_updates_down_to_an_older_release(monkeypatch, run
 def test_a_uv_tool_install_is_known_by_the_receipt_uv_keeps_in_it(tmp_path):
     """uv's tools folder is %APPDATA%\\uv\\tools on Windows, ~/.local/share/uv/tools elsewhere, or what UV_TOOL_DIR
     names; every tool's folder holds uv's receipt."""
-    for folder in ("AppData/Roaming/uv/tools/agent-sync", ".local/share/uv/tools/agent-sync", "uv-dir/agent-sync"):
+    for folder in ("AppData/Roaming/uv/tools/kasakir-agent-sync", ".local/share/uv/tools/kasakir-agent-sync",
+                   "uv-dir/kasakir-agent-sync", "uv-dir/agent-sync"):    # by its receipt, whatever the tool is called
         (tmp_path / folder).mkdir(parents=True)
         assert tools.how_installed(str(tmp_path / folder))[0] == "other"
-        (tmp_path / folder / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "agent-sync" }]\n')
-        assert tools.how_installed(str(tmp_path / folder))[0] == "uv"
+        (tmp_path / folder / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "kasakir-agent-sync" }]\n')
+        assert tools.how_installed(str(tmp_path / folder)) == ("uv", "")
+
+
+@pytest.mark.windows("Windows can't rename a file a program holds open")
+def test_asking_how_it_was_installed_leaves_the_uv_launcher_free_to_set_aside(tmp_path, monkeypatch):
+    """A uv launcher, agent-sync.exe, runs agent-sync with itself on sys.path as a zip. update_self renames it aside
+    after how_installed, so how_installed must not leave it open."""
+    import zipfile
+
+    launcher = tmp_path / "agent-sync.exe"
+    with zipfile.ZipFile(launcher, "w") as archive:
+        archive.writestr("__main__.py", "")
+    monkeypatch.syspath_prepend(str(launcher))
+    tools.how_installed()
+    launcher.rename(tmp_path / "agent-sync.exe.old.1")
 
 
 @pytest.mark.parametrize("outcome", ["installs", "fails", "has nothing to do"])
@@ -165,7 +192,7 @@ def test_a_uv_install_updates_to_the_newest_release_and_a_failure_keeps_it_worki
     """`uv tool install --upgrade` to the newest release. On Windows the running agent-sync.exe is renamed aside
     first, since Windows won't overwrite it; when uv fails or writes no program, the program is where it was."""
     _, calls, _ = run_update_self(monkeypatch, "uv", "")
-    assert ["uv", "tool", "upgrade", "agent-sync"] in calls
+    assert ["uv", "tool", "upgrade", "kasakir-agent-sync"] in calls        # from PyPI, by its name there
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     program = bin_dir / ("agent-sync.exe" if sys.platform == "win32" else "agent-sync")

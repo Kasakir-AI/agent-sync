@@ -3,7 +3,7 @@ requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agent-sync"
+name = "kasakir-agent-sync"     # on PyPI; agent-sync there is another project. The commands stay agent-sync.
 dynamic = ["version"]
 description = "Keep AI coding agents in step (Claude Code, Codex, Cursor, Gemini CLI, Antigravity): skill packages, agents, model roles, MCP servers and CLI updates."
 readme = "README.md"
@@ -11,6 +11,29 @@ license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
 requires-python = ">=3.11"
 dependencies = []
+keywords = ["claude-code", "codex", "cursor", "gemini-cli", "antigravity", "mcp", "skills", "ai-agents"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows :: Windows 10",
+    "Operating System :: Microsoft :: Windows :: Windows 11",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/Kasakir-AI/agent-sync"
+Documentation = "https://github.com/Kasakir-AI/agent-sync/tree/main/docs"
+Changelog = "https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Kasakir-AI/agent-sync/issues"
 
 [project.scripts]
 agent-sync = "agent_sync.cli:main"
