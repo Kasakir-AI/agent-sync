@@ -7,27 +7,30 @@ macOS and Linux.
 ## Where things stand (2026-11-29)
 
 - PR 1 is merged (#29): agent-sync starts on Windows, and CI runs the suite there.
-- PR 2 carries what was planned as PRs 2 and 3: files, links, paths, the agents' folders and `setup`.
-  `agent-sync run --dry-run` works on Windows. A real `run`, `install` and the schedule wait for PR 4.
-- The suite on Windows 11 (Python 3.11 and 3.13): 737 passed, 78 skipped, all `posix_only`. On Linux: 806
-  passed, 9 skipped (the Windows-only tests in `tests/test_system.py`).
-- 63 test functions are still marked `posix_only` (171 after PR 1). What owns them is under "What is left".
+- PR 2 is merged (#30). It carries what was planned as PRs 2 and 3: files, links, paths, the agents' folders and
+  `setup`.
+- PR 4 is this branch: a real `run`, `install` and `uninstall` with Task Scheduler, and the run's questions in the
+  terminal or a desktop dialog.
+- The suite on Windows 11 (Python 3.11 and 3.13): 786 passed, 38 skipped, all `posix_only`. On Linux (WSL
+  Ubuntu, Python 3.14): 815 passed, 9 skipped (the Windows-only tests in `tests/test_system.py`).
+- 33 test functions are still marked `posix_only` (63 after PR 2, 171 after PR 1). What owns them is under "What
+  is left".
 
 ## Landing order
 
 | PR | Change | Depends on | State |
 | --- | --- | --- | --- |
 | 1 | The base: `agent_sync/system.py`, locking and private files, UTF-8 subprocess output, a Windows CI job | main | merged |
-| 2 | Files: atomic writes, backups and restore, links and junctions, UTF-8 file text, how paths are shown; `run --dry-run` works. Agents: each agent's folders on Windows, and `setup` with the PowerShell installers (was PR 3) | 1 | this one |
+| 2 | Files: atomic writes, backups and restore, links and junctions, UTF-8 file text, how paths are shown; `run --dry-run` works. Agents: each agent's folders on Windows, and `setup` with the PowerShell installers (was PR 3) | 1 | merged |
 | 3 | Folded into 2 | | |
-| 4 | Schedule and prompts: Task Scheduler, a desktop prompt or the terminal, and a real `run` | 2 | |
+| 4 | Schedule and prompts: Task Scheduler, a desktop prompt or the terminal, and a real `run` | 2 | this one |
 | 5 | Release: `install.ps1`, `update_self` on Windows, docs, and the README platform line | 2, 4 | |
 
 ## Rules for every PR
 
 - OS differences live in `agent_sync/system.py`. New code asks it and doesn't test `sys.platform` itself. A module
-  a PR ports moves its own `sys.platform` checks there in the same PR (PR 2 moved `setup.py`'s and `config.py`'s;
-  `schedule.py` and `notify.py` keep theirs until PR 4).
+  a PR ports moves its own `sys.platform` checks there in the same PR (PR 2 moved `setup.py`'s and `config.py`'s,
+  PR 4 `schedule.py`'s and `notify.py`'s).
 - A test that can't pass on Windows yet is marked `@pytest.mark.posix_only`. The marker is the burn-down list:
   each PR removes the marks for what it ported. The cases that check POSIX permission bits can never pass on
   Windows, where files keep the profile folder's permissions. PR 5 moves them to a permanent POSIX-only skip and
@@ -57,7 +60,7 @@ macOS and Linux.
       `skill list|suggest|install` exit 0 (`audit` 0 or 1), each `--json` parses, and a held run lock stops
       `pending --ack` in another process.
 
-## PR 2: files and agents (PRs 2 and 3)
+## PR 2: files and agents (PRs 2 and 3, merged, #30)
 
 - [x] Depends on: PR 1.
 - [x] Text files: 59 reads and writes in `agent_sync` and `scripts` name UTF-8, and the writes name `\n`.
@@ -100,19 +103,49 @@ macOS and Linux.
       `run --dry-run` plans the whole run with npm's answers and leaves every agent's settings file unchanged.
 - [x] Perf: n/a. `system.tree` replaces `rglob` with one `scandir` per folder.
 
+## PR 4: schedule, prompts and a real run
+
+- [x] Depends on: PR 2.
+- [x] A real `run` on Windows: `system.UPKEEP`, `cli.NO_RUN` and `cli.NO_UPKEEP` are gone, with the checks that
+      used them.
+- [x] The schedule: `schedule.py` keeps one backend per scheduler (`launchd`, `systemd`, `task-scheduler`),
+      picked by `system.SCHEDULER`, and tests no `sys.platform` itself. launchd's and systemd's steps are
+      unchanged.
+- [x] Task Scheduler: `install` writes `~/AppData/Local/agent-sync/task.xml` (UTF-16; `schtasks` refuses UTF-8)
+      and registers it as the task `agent-sync` with `schtasks /Create /XML ... /F`, so installing again
+      converges. It runs two minutes after login, then hourly, with the user's own rights, one run at a time, for
+      at most two hours. `uninstall` deletes the task and the file. A standard account can register it.
+- [x] No window: the task runs `conhost.exe --headless agent-sync run --scheduled`. The run and every program it
+      starts (npm, git) share that hidden console. The console looks like a terminal, so `--scheduled` (hidden
+      from `--help`) marks the run as started by the schedule, and it never waits on `input()`.
+- [x] Prompts: when nobody is at a terminal, the removal choices, the warnings and the memory question open a
+      Windows PowerShell dialog: a checked list with "Approve selected" and "Keep all for now", the first 15
+      warnings and OK, "Share" and "Don't share". The script goes in `-EncodedCommand` and the dialog's text in
+      the `AGENT_SYNC_DIALOG` environment variable, never on the command line. `notify.CHANNELS` is a tuple of
+      records (available, deliver, memory), so the memory question goes to the first channel that can reach the
+      user.
+- [x] Tests may never start `schtasks` or `powershell`, as with `osascript` and `zenity`. The Task Scheduler and
+      dialog tests fake them, so they run on macOS and Linux too.
+- [x] Unit: the suite passes on Windows (3.11 and 3.13) and Linux. 30 test functions lost their `posix_only`.
+- [x] Task Scheduler on Windows 11 accepts the definition `install` writes (registered disabled under another
+      name, read back, deleted). The real PowerShell dialogs return the button clicked and the items checked.
+- [ ] Live on Windows 11: `install`, a scheduled run at login and on the hour, a dialog from it, `uninstall`.
+- [x] Perf: n/a.
+
 ## What is left
 
-The 63 functions still marked, by what they need:
+The 33 functions still marked, by what they need:
 
-- A real `run` (PR 4): the upkeep and memory tests that run upkeep for real (`test_pending_cli`, `test_review_cli`,
-  `test_memory`, `test_cleanup`, `test_run_order`, `test_pending`, most of `test_upkeep_updates`, one of
-  `test_backups`, `test_membership` and `test_statuslines`).
-- The scheduler and the launcher (PR 4): `test_schedule`.
 - POSIX permission bits, never on Windows (PR 5 makes the skip permanent): `test_log`, `test_writes`,
-  `test_review_skills_regressions`, `test_reviewpage`, `test_mcp`, `test_catalog`, and the permission checks in
-  `test_pending_cli`.
-- Homebrew, which is macOS and Linux only: `test_setup`'s Mac cases, `test_tools`, `test_google_agents` and the
-  `brew` cases of `test_upkeep_updates`.
+  `test_review_skills_regressions`, `test_reviewpage`, `test_mcp`, `test_catalog`, `test_pending`'s private state
+  records, `test_pending_cli`'s run lock, and `test_schedule`'s private launchd output.
+- Homebrew, which is macOS and Linux only: `test_setup`'s Mac cases, `test_tools`, `test_google_agents`,
+  `test_statuslines`' Homebrew link and the `brew` cases of `test_upkeep_updates`.
+- The macOS Desktop launcher, a bash script: two `test_schedule` cases.
+- Tests that fake a program by its POSIX name or start it with `/bin/sh`: `test_schedule`'s installed command (a
+  script named `agent-sync`, where Windows looks for `agent-sync.exe`), `test_statuslines`' approval at the next
+  run (it runs the status line with `/bin/sh`) and `test_upkeep_updates`' npm cases, whose fakes expect `npm`
+  where Windows starts `C:\...\npm.cmd`.
 - A file name Windows can't hold (`*`, `?`, `:`): `test_inventory`'s literal path characters case.
 
 Found on the way, for later PRs:
