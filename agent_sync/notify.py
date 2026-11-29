@@ -91,8 +91,9 @@ def _warning_title(count: int) -> str:
 def _dialog(log: Log, args: list[str]) -> str | None:
     try:
         executable = find_command(args[0]) or args[0]
-        result = subprocess.run([executable, *args[1:]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                timeout=DIALOG_TIMEOUT, env={**os.environ, "PATH": tools.PATH})
+        result = subprocess.run([executable, *args[1:]], stdin=subprocess.DEVNULL, capture_output=True,
+                                encoding="utf-8", errors="replace", timeout=DIALOG_TIMEOUT,
+                                env={**os.environ, "PATH": tools.PATH})
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         log("info", f"{args[0]} dialog unavailable: {exc}")
         return None
