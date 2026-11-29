@@ -2,25 +2,33 @@
 
 - macOS: a launchd agent, ~/Library/LaunchAgents/io.github.agent-sync.plist
 - Linux: a systemd user timer, ~/.config/systemd/user/agent-sync.{service,timer}
+- Windows: a Task Scheduler task, agent-sync, defined by ~/AppData/Local/agent-sync/task.xml. It runs
+  `conhost.exe --headless agent-sync run --scheduled`, so no window opens for the run or for the programs it starts.
 - Launcher (macOS): ~/Desktop/Agent Upkeep.command, which runs the upkeep now with every step on screen. With
   `launcher = true` in the config, every run puts it back when it is missing and rewrites it when a new version
   writes it differently.
 """
 from __future__ import annotations
 
+import getpass
 import os
+import platform
 import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 from xml.sax.saxutils import escape
 
-from . import __version__, backups
+from . import __version__, backups, system
 
 LABEL = "io.github.agent-sync"
 OUTPUT_FILE = "launchd.out"   # where launchd sends the scheduled run's stdout and stderr
 LAUNCHER_MARK = "# made by agent-sync install --launcher"
+TASK = "agent-sync"           # the Task Scheduler task's name
+SCHEDULED = False             # set by `agent-sync run --scheduled`, the command the Task Scheduler task runs
 
 
 def command(path: str | None = None) -> tuple[list[str], str | None]:
@@ -44,9 +52,14 @@ def systemd_dir(home: Path) -> Path:
     return (Path(xdg) if xdg else home / ".config") / "systemd/user"
 
 
+def task_path(home: Path) -> Path:
+    return home / "AppData/Local/agent-sync/task.xml"
+
+
 def started_this_run() -> bool:
-    """True inside the launchd job (launchd names it in XPC_SERVICE_NAME) or a systemd service."""
-    return os.environ.get("XPC_SERVICE_NAME") == LABEL or "INVOCATION_ID" in os.environ
+    """True inside the launchd job (launchd names it in XPC_SERVICE_NAME), a systemd service, or the Task Scheduler
+    task (`run --scheduled`)."""
+    return SCHEDULED or os.environ.get("XPC_SERVICE_NAME") == LABEL or "INVOCATION_ID" in os.environ
 
 
 def launcher_path(home: Path) -> Path:
@@ -101,6 +114,59 @@ WantedBy=timers.target
     }
 
 
+def task() -> str:
+    """The Task Scheduler task's definition. The run starts under `conhost.exe --headless`: it has a console, so the
+    programs it starts open no window of their own, and nobody sees it. Its console looks like a terminal, so the
+    run is told it was started by the schedule and never waits for an answer typed there. A source checkout runs
+    with this Python's `-m`, which needs the checkout installed (`pip install -e`)."""
+    cmd, _pythonpath = command()
+    arguments = subprocess.list2cmdline(["--headless", *cmd, "run", "--scheduled"])
+    user = escape(f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}"
+                  if os.environ.get("USERDOMAIN") and os.environ.get("USERNAME") else getpass.getuser())
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Run agent-sync hourly and soon after login (it works once every 20 hours)</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{user}</UserId>
+      <Delay>PT2M</Delay>
+    </LogonTrigger>
+    <TimeTrigger>
+      <Enabled>true</Enabled>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Repetition>
+        <Interval>PT1H</Interval>
+      </Repetition>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{user}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>conhost.exe</Command>
+      <Arguments>{escape(arguments)}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"""
+
+
 def launcher(path: str | None = None) -> str:
     cmd, pythonpath = command(path)
     start = " ".join(shlex.quote(a) for a in cmd)
@@ -145,33 +211,93 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
     return f"{verb} the Desktop launcher {p}"
 
 
-def install(home: Path, state_dir: Path, with_launcher: bool = False) -> list[str]:
+class Backend(NamedTuple):
+    """One scheduler: put the schedule in place (returning what to tell the user), remove it, and whether it is in
+    place."""
+    install: Callable[[Path, Path], list[str]]
+    uninstall: Callable[[Path], list[str]]
+    installed: Callable[[Path], bool]
+
+
+def _launchd_install(home: Path, state_dir: Path) -> list[str]:
+    p = plist_path(home)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    state_dir.chmod(0o700)
+    (state_dir / OUTPUT_FILE).touch(mode=0o600)    # launchd creates it world-readable otherwise
+    (state_dir / OUTPUT_FILE).chmod(0o600)
+    p.write_text(plist(state_dir / OUTPUT_FILE), encoding="utf-8", newline="\n")
+    domain = f"gui/{os.getuid()}"
+    subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
+    subprocess.run(["launchctl", "bootstrap", domain, str(p)], check=True)
+    return [f"Scheduled: {p} (hourly and at login)"]
+
+
+def _launchd_uninstall(home: Path) -> list[str]:
+    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+    if plist_path(home).exists():
+        plist_path(home).unlink()
+        return ["Schedule removed."]
+    return []
+
+
+def _systemd_install(home: Path, _state_dir: Path) -> list[str]:
+    d = systemd_dir(home)
+    d.mkdir(parents=True, exist_ok=True)
+    for name, text in systemd_units().items():
+        (d / name).write_text(text, encoding="utf-8", newline="\n")
+    subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "--user", "enable", "--now", "agent-sync.timer"], check=True)
+    return [f"Scheduled: {d}/agent-sync.timer (hourly and after login). "
+            "To keep it running while you are logged out: loginctl enable-linger"]
+
+
+def _systemd_uninstall(home: Path) -> list[str]:
     done = []
-    if sys.platform == "darwin":
-        p = plist_path(home)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        state_dir.chmod(0o700)
-        (state_dir / OUTPUT_FILE).touch(mode=0o600)    # launchd creates it world-readable otherwise
-        (state_dir / OUTPUT_FILE).chmod(0o600)
-        p.write_text(plist(state_dir / OUTPUT_FILE), encoding="utf-8", newline="\n")
-        domain = f"gui/{os.getuid()}"
-        subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
-        subprocess.run(["launchctl", "bootstrap", domain, str(p)], check=True)
-        done.append(f"Scheduled: {p} (hourly and at login)")
-    elif sys.platform.startswith("linux"):
-        d = systemd_dir(home)
-        d.mkdir(parents=True, exist_ok=True)
-        for name, text in systemd_units().items():
-            (d / name).write_text(text, encoding="utf-8", newline="\n")
-        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-        subprocess.run(["systemctl", "--user", "enable", "--now", "agent-sync.timer"], check=True)
-        done.append(f"Scheduled: {d}/agent-sync.timer (hourly and after login). "
-                    "To keep it running while you are logged out: loginctl enable-linger")
-    else:
-        raise SystemExit(f"No scheduler support for {sys.platform}; run `agent-sync run` from your own scheduler.")
+    subprocess.run(["systemctl", "--user", "disable", "--now", "agent-sync.timer"], capture_output=True)
+    for name in systemd_units():
+        if (systemd_dir(home) / name).exists():
+            (systemd_dir(home) / name).unlink()
+            done.append(f"Removed {systemd_dir(home) / name}")
+    subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+    return done
+
+
+def _task_install(home: Path, _state_dir: Path) -> list[str]:
+    p = task_path(home)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(task(), encoding="utf-16", newline="\n")       # schtasks refuses a UTF-8 file
+    made = subprocess.run(["schtasks", "/Create", "/TN", TASK, "/XML", str(p), "/F"], capture_output=True,
+                          encoding="utf-8", errors="replace")
+    if made.returncode:
+        raise SystemExit(f"Task Scheduler refused the task: {(made.stderr or made.stdout).strip()}")
+    return [f"Scheduled: Task Scheduler task {TASK} (hourly and at login)"]
+
+
+def _task_uninstall(home: Path) -> list[str]:
+    # schtasks fails when there is no such task, which leaves nothing to remove
+    subprocess.run(["schtasks", "/Delete", "/TN", TASK, "/F"], capture_output=True)
+    if task_path(home).exists():
+        task_path(home).unlink()
+        return ["Schedule removed."]
+    return []
+
+
+BACKENDS = {
+    "launchd": Backend(_launchd_install, _launchd_uninstall, lambda home: plist_path(home).exists()),
+    "systemd": Backend(_systemd_install, _systemd_uninstall,
+                       lambda home: (systemd_dir(home) / "agent-sync.timer").exists()),
+    "task-scheduler": Backend(_task_install, _task_uninstall, lambda home: task_path(home).exists()),
+}
+
+
+def install(home: Path, state_dir: Path, with_launcher: bool = False) -> list[str]:
+    if system.SCHEDULER is None:
+        raise SystemExit(f"No scheduler support for {platform.system()}; run `agent-sync run` from your own "
+                         "scheduler.")
+    done = BACKENDS[system.SCHEDULER].install(home, state_dir)
     if with_launcher:
-        if sys.platform != "darwin":
+        if not system.MACOS:
             done.append("The Desktop launcher is macOS-only; run `agent-sync run --force --echo` instead.")
         else:
             line = refresh_launcher(home)
@@ -183,19 +309,7 @@ def install(home: Path, state_dir: Path, with_launcher: bool = False) -> list[st
 
 
 def uninstall(home: Path) -> list[str]:
-    done = []
-    if sys.platform == "darwin":
-        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
-        if plist_path(home).exists():
-            plist_path(home).unlink()
-            done.append("Schedule removed.")
-    elif sys.platform.startswith("linux"):
-        subprocess.run(["systemctl", "--user", "disable", "--now", "agent-sync.timer"], capture_output=True)
-        for name in systemd_units():
-            if (systemd_dir(home) / name).exists():
-                (systemd_dir(home) / name).unlink()
-                done.append(f"Removed {systemd_dir(home) / name}")
-        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+    done = BACKENDS[system.SCHEDULER].uninstall(home) if system.SCHEDULER else []
     p = launcher_path(home)
     if p.exists() and LAUNCHER_MARK in p.read_text(encoding="utf-8"):
         p.unlink()
@@ -204,6 +318,4 @@ def uninstall(home: Path) -> list[str]:
 
 
 def installed(home: Path) -> bool:
-    if sys.platform == "darwin":
-        return plist_path(home).exists()
-    return (systemd_dir(home) / "agent-sync.timer").exists()
+    return bool(system.SCHEDULER) and BACKENDS[system.SCHEDULER].installed(home)
