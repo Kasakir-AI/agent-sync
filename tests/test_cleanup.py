@@ -129,7 +129,23 @@ def test_status_reports_backup_size_folder_count_and_limits(state, monkeypatch, 
     (root / "link").symlink_to(root / "manual")
     monkeypatch.setattr(cli.tools, "version", lambda *_: "test")
     assert cli.main(["status"]) == 0
-    assert "backups: 2.00 MiB in 2 folders (limits: 500 MiB and 30 days)" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "backups: 2.00 MiB in 2 folders (limits: 500 MiB and 30 days)" in output
+    assert f"WARN  skipped symlink {root / 'link'}\nbackups:" in output
+
+    assert cli.main(["status", "--json"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["backups"] == {"mib": 2.0, "folders": 2, "limit_mib": 500, "limit_days": 30}
+    assert status["warnings"] == [f"skipped symlink {root / 'link'}"]
+    assert status["skill_packages"] == ["owner/active"] and status["last_run"] is None
+    assert status["agents"][0] == {"id": "claude", "command": "claude", "version": "test"}
+    assert set(status) == {"version", "source", "skill_packages", "last_run", "log", "backups",
+                           "schedule_installed", "agents", "warnings"}
+
+    (state.state_dir / "last-run").touch()
+    assert cli.main(["status", "--json"]) == 0
+    last_run = datetime.fromisoformat(json.loads(capsys.readouterr().out)["last_run"])
+    assert abs(last_run.timestamp() - time.time()) < 60 and last_run.tzinfo is not None
 
 
 @pytest.mark.parametrize("value", ["true", "-1", "1.5"])
