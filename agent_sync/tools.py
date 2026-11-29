@@ -11,7 +11,7 @@ from functools import cache
 from importlib import metadata
 from pathlib import Path
 
-from . import __version__, backups, mcp, pending, system, upgrades
+from . import DISTRIBUTION, __version__, backups, mcp, pending, system, upgrades
 from .registry import DEFAULT_AGENTS, TOOLS, Tool, inside
 from .upgrades import UpdateState
 
@@ -421,16 +421,17 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
 
 def how_installed(prefix: str | None = None) -> tuple[str, str]:
     """How this copy of agent-sync was installed: ("homebrew", brew prefix), ("pipx" or "uv", repo URL when that
-    tool installed it from git, else ""), ("git", repo URL), or ("other", why it can't update itself)."""
+    tool installed it from git, else "" for PyPI), ("git", repo URL), or ("other", why it can't update itself).
+    pipx and uv name the install after the package: kasakir-agent-sync, from PyPI or from git."""
     real = system.path_text(os.path.realpath(prefix or sys.prefix))
     if "/Cellar/agent-sync/" in real + "/":
         return "homebrew", real.split("/Cellar/")[0]
     try:
-        direct = json.loads(metadata.distribution("agent-sync").read_text("direct_url.json") or "{}")
+        direct = json.loads(metadata.distribution(DISTRIBUTION).read_text("direct_url.json") or "{}")
     except (metadata.PackageNotFoundError, ValueError):
         direct = {}
     url = direct.get("url", "") if direct.get("vcs_info", {}).get("vcs") == "git" else ""
-    if "/pipx/venvs/agent-sync" in real:
+    if f"/pipx/venvs/{DISTRIBUTION}" in real:
         return "pipx", url
     if (Path(real) / "uv-receipt.toml").is_file():     # `uv tool install`, as install.ps1 does, in any UV_TOOL_DIR
         return "uv", url
@@ -474,9 +475,9 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
             return False
         args = ["brew", "upgrade", "--formula", "agent-sync"]
     elif kind == "pipx" and not where:
-        args = ["pipx", "upgrade", "agent-sync"]
+        args = ["pipx", "upgrade", DISTRIBUTION]          # from PyPI
     elif kind == "uv" and not where:
-        args = ["uv", "tool", "upgrade", "agent-sync"]
+        args = ["uv", "tool", "upgrade", DISTRIBUTION]
     elif kind in ("pipx", "uv", "git"):        # from a git repository: to its newest release, never to main
         tag = latest_release(where)
         if tag is None:
