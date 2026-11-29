@@ -173,6 +173,20 @@ def test_a_uv_tool_install_is_known_by_the_receipt_uv_keeps_in_it(tmp_path):
         assert tools.how_installed(str(tmp_path / folder)) == ("uv", "")
 
 
+@pytest.mark.windows("Windows can't rename a file a program holds open")
+def test_asking_how_it_was_installed_leaves_the_uv_launcher_free_to_set_aside(tmp_path, monkeypatch):
+    """A uv launcher, agent-sync.exe, runs agent-sync with itself on sys.path as a zip. update_self renames it aside
+    after how_installed, so how_installed must not leave it open."""
+    import zipfile
+
+    launcher = tmp_path / "agent-sync.exe"
+    with zipfile.ZipFile(launcher, "w") as archive:
+        archive.writestr("__main__.py", "")
+    monkeypatch.syspath_prepend(str(launcher))
+    tools.how_installed()
+    launcher.rename(tmp_path / "agent-sync.exe.old.1")
+
+
 @pytest.mark.parametrize("outcome", ["installs", "fails", "has nothing to do"])
 def test_a_uv_install_updates_to_the_newest_release_and_a_failure_keeps_it_working(monkeypatch, tmp_path, outcome):
     """`uv tool install --upgrade` to the newest release. On Windows the running agent-sync.exe is renamed aside
