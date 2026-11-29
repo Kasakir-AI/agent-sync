@@ -21,6 +21,7 @@ def review_home(home, **settings):
     return review.scan(home, Config(home=home, **settings))
 
 
+@pytest.mark.posix_only
 def test_instructions_keep_own_text_and_label_the_cursor_copy(tmp_path):
     paths = instructions.files(tmp_path)
     write(tmp_path, paths["claude"], "Make replies concise.\n")
@@ -244,6 +245,7 @@ def test_copy_skill_to_one_shared_target_with_marker(tmp_path):
     assert review_home(tmp_path).groups[0].status == "same"
 
 
+@pytest.mark.posix_only
 def test_replace_real_skill_folder_without_touching_link_or_marker(tmp_path):
     shared = write(tmp_path, ".agents/skills/example/SKILL.md", "Old instructions.\n")
     marker = write(tmp_path, ".agents/skills/example/.agent-sync", "Original marker\n")
@@ -332,6 +334,7 @@ def test_merge_keeps_target_lines_and_is_idempotent():
     assert textmerge.merge(merged + "More notes.\n", winner) == merged + "More notes.\n"
 
 
+@pytest.mark.posix_only
 def test_picking_the_shorter_instructions_leaves_a_longer_copy_alone(tmp_path):
     paths = instructions.files(tmp_path)
     shared = "".join(f"Rule {n}: keep step {n} small.\n" for n in range(1, 21))
@@ -351,6 +354,7 @@ def test_picking_the_shorter_instructions_leaves_a_longer_copy_alone(tmp_path):
     assert group.status == "same" and group.note == "Codex keeps 67 lines of its own"      # checked once, then quiet
 
 
+@pytest.mark.posix_only
 def test_one_edited_line_changes_only_that_line_in_the_other_tool(tmp_path):
     paths = instructions.files(tmp_path)
     write(tmp_path, paths["claude"], "Keep replies short.\nAsk before pushing to main.\nRun the tests.\n")
@@ -369,6 +373,7 @@ def test_one_edited_line_changes_only_that_line_in_the_other_tool(tmp_path):
     assert group.status == "same" and group.note == "Codex keeps 2 lines of its own"
 
 
+@pytest.mark.posix_only
 def test_codex_block_is_dropped_once_its_lines_are_in_the_file(tmp_path):
     paths = instructions.files(tmp_path)
     write(tmp_path, paths["claude"], "Keep replies short.\nRun the tests.\n")
@@ -378,6 +383,7 @@ def test_codex_block_is_dropped_once_its_lines_are_in_the_file(tmp_path):
     assert codex.read_text() == "Codex sandbox notes.\nKeep replies short.\nRun the tests.\n"
 
 
+@pytest.mark.posix_only
 def test_skill_merge_keeps_target_only_files_and_lines(tmp_path):
     write(tmp_path, ".claude/skills/notes/SKILL.md", "---\nname: notes\n---\nWrite notes daily.\nFile them.\n")
     (tmp_path / ".claude/skills/notes/logo.bin").write_bytes(b"\0new")
@@ -550,6 +556,7 @@ def deleted_rule_home(home):
     return paths
 
 
+@pytest.mark.posix_only
 def test_a_line_deleted_from_the_kept_version_goes_from_the_others(tmp_path):
     paths = deleted_rule_home(tmp_path)
     group, = review_home(tmp_path).groups
@@ -569,6 +576,7 @@ def test_a_line_deleted_from_the_kept_version_goes_from_the_others(tmp_path):
     assert group.status == "same" and group.note == "Codex keeps 1 line of its own"
 
 
+@pytest.mark.posix_only
 def test_the_user_decides_which_lines_only_a_target_has_go(tmp_path):
     paths = deleted_rule_home(tmp_path)
     remove = {"~/.codex/AGENTS.md": ["Codex sandbox notes."]}     # keep the deleted rule, drop the note
@@ -596,6 +604,7 @@ def test_agent_syncs_copy_only_vouches_for_the_source_tool(tmp_path):
     assert claude.read_text() == "Keep replies short.\nAsk before pushing.\n"   # Codex never had the line
 
 
+@pytest.mark.posix_only
 def test_apply_remembers_the_kept_version_for_the_next_review(tmp_path):
     claude = write(tmp_path, ".claude/rules/style.md", "Use tabs.\nWrap at 100.\n")
     cursor = write(tmp_path, ".cursor/rules/style.mdc", "---\nalwaysApply: true\n---\nUse tabs.\nFormat on save.\n")
@@ -632,6 +641,7 @@ def test_a_skill_copy_loses_deleted_lines_and_keeps_its_own_files(tmp_path):
     assert copy.read_text() == "Write notes daily.\n" and extra.read_text() == "Codex only.\n"
 
 
+@pytest.mark.posix_only
 def test_a_line_new_in_the_source_is_not_called_its_own_note_by_a_stale_copy(tmp_path):
     paths = instructions.files(tmp_path)
     write(tmp_path, paths["cursor"], "---\nalwaysApply: true\n---\n# Preferences\n\nBe brief.\n")   # last mirrored
@@ -645,6 +655,7 @@ def test_a_line_new_in_the_source_is_not_called_its_own_note_by_a_stale_copy(tmp
     assert paths["codex"].read_text() == "Codex-only note.\n# Preferences\n\nBe brief.\nUse tabs.\n"
 
 
+@pytest.mark.posix_only
 def test_lines_only_one_tool_has_are_checked_once_and_a_new_one_asks_again(tmp_path):
     paths = instructions.files(tmp_path)
     write(tmp_path, paths["claude"], "Be brief.\n")

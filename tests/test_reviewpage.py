@@ -93,6 +93,7 @@ def test_only_the_local_token_url_can_get_or_change_settings(request_page, tmp_p
     assert not load(home=tmp_path).plugin_skills
 
 
+@pytest.mark.posix_only
 def test_preview_is_read_only_and_apply_returns_backups_and_the_fresh_scan(request_page, tmp_path):
     paths = instructions.files(tmp_path)
     choice = make_choice(request_page, paths)
@@ -182,6 +183,7 @@ def test_scan_text_cannot_close_the_embedded_json_script(request_page, tmp_path)
     assert any(line.endswith(text) for version in scan["groups"][0]["versions"] for line in version["diff"])
 
 
+@pytest.mark.posix_only
 def test_page_offers_each_target_only_line_and_refuses_other_removals(request_page, tmp_path):
     paths = instructions.files(tmp_path)
     write(paths["claude"], "Keep replies short.\nRun the tests.\n")

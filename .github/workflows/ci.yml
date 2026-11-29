@@ -7,7 +7,7 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, ubuntu-latest, windows-latest]
         python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -19,15 +19,22 @@ jobs:
       - run: ruff check agent_sync tests
       - run: python -m pytest -q
       - name: the installed package serves the review page
+        shell: python
         run: |
-          python -m venv /tmp/installed && /tmp/installed/bin/pip install -q .
-          cd /tmp && HOME=$(mktemp -d) /tmp/installed/bin/python -c "
-          import subprocess, sys, urllib.request
-          p = subprocess.Popen(['/tmp/installed/bin/agent-sync', 'review', '--no-open'], stdout=subprocess.PIPE, text=True)
-          url = p.stdout.readline().strip()
+          import os, subprocess, sys, tempfile, urllib.request
+          from pathlib import Path
+
+          venv = Path(os.environ["RUNNER_TEMP"], "installed")
+          subprocess.run([sys.executable, "-m", "venv", venv], check=True)
+          scripts = venv / ("Scripts" if os.name == "nt" else "bin")
+          subprocess.run([scripts / "python", "-m", "pip", "install", "-q", "."], check=True)
+          home = tempfile.mkdtemp()
+          review = subprocess.Popen([scripts / "agent-sync", "review", "--no-open"], stdout=subprocess.PIPE,
+                                    encoding="utf-8", cwd=home, env={**os.environ, "HOME": home, "USERPROFILE": home})
+          url = review.stdout.readline().strip()
           page = urllib.request.urlopen(url).read().decode()
-          p.terminate()
-          sys.exit(0 if 'id=\"scan\"' in page else 'the page is missing from the installed package')"
+          review.terminate()
+          sys.exit(0 if 'id="scan"' in page else "the page is missing from the installed package")
   tests-pass:
     # The one check main's ruleset requires. It passes only when every test job above passed,
     # so the matrix can change without touching the ruleset.

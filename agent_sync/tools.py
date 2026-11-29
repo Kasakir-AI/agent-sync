@@ -11,7 +11,7 @@ from functools import cache
 from importlib import metadata
 from pathlib import Path
 
-from . import __version__, backups, mcp, pending, upgrades
+from . import __version__, backups, mcp, pending, system, upgrades
 from .registry import DEFAULT_AGENTS, TOOLS, Tool, inside
 from .upgrades import UpdateState
 
@@ -26,8 +26,8 @@ def sh(args: list[str], timeout: int = 900, cwd: Path | None = None) -> tuple[in
     env = {**os.environ, "PATH": PATH, "HOMEBREW_NO_ENV_HINTS": "1",
            "HOMEBREW_NO_AUTO_UPDATE": "1"}
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=env,
-                           stdin=subprocess.DEVNULL)
+        p = subprocess.run(system.command(args, PATH), capture_output=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, cwd=cwd, env=env, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
     out = ANSI.sub("", (p.stdout or "") + (p.stderr or ""))
@@ -38,7 +38,8 @@ def sh(args: list[str], timeout: int = 900, cwd: Path | None = None) -> tuple[in
 def raw(args: list[str], timeout: int = 120, *, ok_codes: tuple[int, ...] = (0,), failure: str = "") -> str:
     """Return stdout for accepted exit codes and `failure` otherwise."""
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+        p = subprocess.run(system.command(args, PATH), capture_output=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, stdin=subprocess.DEVNULL,
                            env={**os.environ, "PATH": PATH, "HOMEBREW_NO_AUTO_UPDATE": "1"})
     except (OSError, subprocess.TimeoutExpired):
         return failure

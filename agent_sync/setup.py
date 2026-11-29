@@ -39,7 +39,7 @@ def brew_prefix() -> Path | None:
 
 def is_admin() -> bool:
     return sys.platform != "darwin" or "admin" in subprocess.run(
-        ["id", "-Gn"], capture_output=True, text=True, check=False).stdout.split()
+        ["id", "-Gn"], capture_output=True, encoding="utf-8", errors="replace", check=False).stdout.split()
 
 
 def has_git() -> bool:

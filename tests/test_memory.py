@@ -22,6 +22,7 @@ def setup(home):
     return source, files, home / ".agents/memory"
 
 
+@pytest.mark.posix_only
 def test_dry_run_and_copy_index_for_each_distinct_enabled_tool(tmp_path):
     source, files, dest = setup(tmp_path)
     paths = [files[tool] for tool in ("codex", "cursor", "gemini")]
@@ -59,6 +60,7 @@ def test_an_unowned_folder_is_left_alone(tmp_path):
         assert not files["codex"].exists()
 
 
+@pytest.mark.posix_only
 def test_refresh_removes_stale_copies_and_replaces_the_index_in_place(tmp_path):
     source, files, dest = setup(tmp_path)
     memory.mirror(tmp_path, False, enabled=TOOLS)
@@ -84,6 +86,7 @@ def test_refresh_removes_stale_copies_and_replaces_the_index_in_place(tmp_path):
     assert memory.mirror(tmp_path, False, enabled=TOOLS) == []
 
 
+@pytest.mark.posix_only
 def test_memory_is_local_when_instructions_sync_runs_after_it(tmp_path):
     _, files, _ = setup(tmp_path)
     baselines = tmp_path / "state/baselines.json"
@@ -98,6 +101,7 @@ def test_memory_is_local_when_instructions_sync_runs_after_it(tmp_path):
     assert memory.mirror(tmp_path, False, enabled=TOOLS) == []
 
 
+@pytest.mark.posix_only
 def test_claude_home_project_memory_is_used_when_claude_is_disabled(tmp_path):
     _, files, dest = setup(tmp_path)
     memory.mirror(tmp_path, False, enabled=("codex",))
@@ -111,6 +115,7 @@ def test_without_claude_home_project_memory_nothing_is_shared(tmp_path):
     assert not other_home.exists()
 
 
+@pytest.mark.posix_only
 def test_private_notes_are_removed_from_the_copy_and_indexes(tmp_path):
     source, files, dest = setup(tmp_path)
     notes = {
@@ -155,6 +160,7 @@ def test_private_notes_are_removed_from_the_copy_and_indexes(tmp_path):
     assert memory.mirror(tmp_path, False, **settings) == [info, warning]
 
 
+@pytest.mark.posix_only
 def test_cli_upkeep_shares_instructions_then_memory(tmp_path, monkeypatch, capsys):
     from agent_sync import cli
     from agent_sync.config import config_path
@@ -183,6 +189,7 @@ def test_cli_upkeep_shares_instructions_then_memory(tmp_path, monkeypatch, capsy
     assert "[Workspace preferences](~/.agents/memory/workspace.md)" in codex
 
 
+@pytest.mark.posix_only
 def test_only_copies_agent_sync_wrote_are_replaced_or_removed(tmp_path):
     source, files, dest = setup(tmp_path)
     (source / "gone.md").write_text("Old note.\n")
@@ -203,6 +210,7 @@ def test_only_copies_agent_sync_wrote_are_replaced_or_removed(tmp_path):
     assert not (dest / "gone.md").exists() and (dest / "mine.md").exists()
 
 
+@pytest.mark.posix_only
 def test_an_empty_memory_index_removes_the_memory_section(tmp_path):
     source, files, _ = setup(tmp_path)
     memory.mirror(tmp_path, False, enabled=("claude", "codex"))
@@ -214,6 +222,7 @@ def test_an_empty_memory_index_removes_the_memory_section(tmp_path):
     assert memory.mirror(tmp_path, False, enabled=("claude", "codex")) == []
 
 
+@pytest.mark.posix_only
 def test_a_codex_file_linked_to_claude_md_gets_no_memory_section(tmp_path):
     _, files, _ = setup(tmp_path)
     files["codex"].parent.mkdir(parents=True, exist_ok=True)
@@ -222,6 +231,7 @@ def test_a_codex_file_linked_to_claude_md_gets_no_memory_section(tmp_path):
     assert files["claude"].read_text() == "Keep replies brief.\n"
 
 
+@pytest.mark.posix_only
 def test_the_project_folder_name_replaces_every_non_ascii_character(tmp_path):
     home = tmp_path / "café user"
     home.mkdir()
@@ -254,6 +264,7 @@ def memory_upkeep(tmp_path, monkeypatch):
     return cli.main, config, dest
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize(("reply", "shared"), [("y", True), ("", False)])
 def test_terminal_memory_choice_is_saved_once(memory_upkeep, monkeypatch, reply, shared):
     main, config, dest = memory_upkeep
@@ -269,6 +280,7 @@ def test_terminal_memory_choice_is_saved_once(memory_upkeep, monkeypatch, reply,
     assert [path.read_bytes() for path in root.glob("*/.config/agent-sync/config.toml")] == [before]
 
 
+@pytest.mark.posix_only
 def test_dry_run_does_not_ask_and_eof_asks_again(memory_upkeep, monkeypatch, capsys):
     main, _, dest = memory_upkeep
     prompts = tty(monkeypatch, [EOFError(), "no"])
@@ -282,6 +294,7 @@ def test_dry_run_does_not_ask_and_eof_asks_again(memory_upkeep, monkeypatch, cap
     assert len(prompts) == 2 and load().mirror_memory is False
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize("shared", [True, False])
 def test_inbox_buttons_save_memory_choice(memory_upkeep, monkeypatch, shared):
     from agent_sync import notify
@@ -304,6 +317,7 @@ def test_inbox_buttons_save_memory_choice(memory_upkeep, monkeypatch, shared):
     assert dest.exists() is shared and len(processes) == 2
 
 
+@pytest.mark.posix_only
 def test_macos_memory_window_retries_after_dismissal(memory_upkeep, monkeypatch):
     from agent_sync import notify
 
@@ -321,6 +335,7 @@ def test_macos_memory_window_retries_after_dismissal(memory_upkeep, monkeypatch)
     assert all('buttons {"Don\'t share", "Share"}' in args[2] for args, _ in calls)
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize("marker", ["", "[]", '{"files":{"workspace.md":"bad"}}'])
 def test_malformed_manifest_owns_no_notes_even_if_bytes_match(tmp_path, marker):
     import json
@@ -338,6 +353,7 @@ def test_malformed_manifest_owns_no_notes_even_if_bytes_match(tmp_path, marker):
     assert note.read_text() == "Prefer local worktrees.\n"
 
 
+@pytest.mark.posix_only
 def test_a_byte_identical_note_in_a_valid_manifest_folder_is_never_claimed(tmp_path):
     import json
 
@@ -350,6 +366,7 @@ def test_a_byte_identical_note_in_a_valid_manifest_folder_is_never_claimed(tmp_p
     assert note.name not in json.loads((dest / memory.MARKER).read_text())["files"]
 
 
+@pytest.mark.posix_only
 def test_removing_claudes_memory_folder_clears_and_backs_up_the_managed_index(tmp_path):
     source, files, _ = setup(tmp_path)
     codex = files["codex"]
@@ -367,6 +384,7 @@ def test_removing_claudes_memory_folder_clears_and_backs_up_the_managed_index(tm
     assert (run.folder / ".codex/AGENTS.md").read_bytes() == before
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize("removed_at_source", [False, True])
 def test_managed_memory_symlink_is_left_alone_during_updates_and_removals(tmp_path, removed_at_source):
     source, _, dest = setup(tmp_path)
@@ -390,6 +408,7 @@ def test_managed_memory_symlink_is_left_alone_during_updates_and_removals(tmp_pa
     assert any(line.startswith("WARN") and "symlink" in line for line in lines)
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize("when", ["before_read", "during_stage"])
 def test_memory_preserves_an_edit_arriving_before_each_write_attempt(tmp_path, monkeypatch, when):
     from agent_sync import writes
@@ -419,6 +438,7 @@ def test_memory_preserves_an_edit_arriving_before_each_write_attempt(tmp_path, m
     assert any(line.startswith("WARN") and "changed while" in line for line in lines)
 
 
+@pytest.mark.posix_only
 def test_shared_index_uses_only_links_to_shareable_notes(tmp_path):
     source, files, dest = setup(tmp_path)
     (source / "private.md").write_text("---\nprivate: true\n---\nPrivate.\n")
@@ -437,6 +457,7 @@ def test_shared_index_uses_only_links_to_shareable_notes(tmp_path):
     assert (source / "MEMORY.md").read_text() == index
 
 
+@pytest.mark.posix_only
 def test_cli_memory_opt_out_removes_managed_sharing_and_keeps_backups(tmp_path, monkeypatch):
     """Turning sharing off removes the index blocks and untouched copies (backed up); edited copies wait for an OK."""
     from agent_sync import cli
@@ -474,6 +495,7 @@ def test_cli_memory_opt_out_removes_managed_sharing_and_keeps_backups(tmp_path, 
     assert (backup / ".codex/AGENTS.md").read_text() == "Local setting.\n\n" + before["codex"]
 
 
+@pytest.mark.posix_only
 def test_a_note_you_chose_to_share_keeps_its_index_line(tmp_path):
     """share_memory overrides the privacy screen for a note; its index line must come along, or no agent finds it."""
     source, files, dest = setup(tmp_path)
@@ -485,6 +507,7 @@ def test_a_note_you_chose_to_share_keeps_its_index_line(tmp_path):
     assert "trip.md" in (dest / "MEMORY.md").read_text()
 
 
+@pytest.mark.posix_only
 def test_share_memory_by_the_notes_own_name_keeps_its_index_line(tmp_path):
     """share_memory may name a note by its front-matter name, not its file name; its index line still comes along."""
     source, files, dest = setup(tmp_path)

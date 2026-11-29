@@ -60,6 +60,7 @@ from . import (
     schedule,
     skills,
     statuslines,
+    system,
     tools,
     writes,
 )
@@ -70,6 +71,7 @@ from .registry import TOOLS
 from .textmerge import save_baselines
 
 DUE_HOURS = 20
+NO_UPKEEP = "Upkeep and scheduling aren't supported on Windows yet."
 
 
 def online() -> bool:
@@ -85,6 +87,9 @@ def hours(n: float) -> str:
 
 
 def run(force: bool, echo: bool, dry: bool = False) -> int:
+    if not system.UPKEEP:
+        print(NO_UPKEEP, file=sys.stderr)
+        return 1
     cfg = load()
     echo = echo or sys.stdout.isatty()
     with ExitStack() as stack:
@@ -495,6 +500,9 @@ def review_settings(list_only: bool, no_open: bool) -> int:
 
 
 def install(launcher: bool) -> int:
+    if not system.UPKEEP:
+        print(NO_UPKEEP, file=sys.stderr)
+        return 1
     cfg = load()
     for line in schedule.install(cfg.home, cfg.state_dir, launcher):
         print(line)
