@@ -140,3 +140,20 @@ def test_program_names(name, windows_name):
     ("relative/path", False, False), ("~/x", False, False)])
 def test_absolute_paths(text, posix, win):
     assert system.absolute(text) == (win if sys.platform == "win32" else posix)
+
+
+@pytest.mark.windows("Windows refuses to overwrite or delete a running program, but lets it be renamed")
+def test_a_program_is_set_aside_beside_an_old_copy_that_still_runs(tmp_path):
+    program = tmp_path / "agent-sync.exe"
+    program.write_text("running")
+    (tmp_path / "agent-sync.exe.old").write_text("left by agent-sync 0.10.1")
+    running = tmp_path / "agent-sync.exe.old.1"
+    running.write_text("still runs a status line")
+    with running.open("rb"):                    # an open file can't be deleted, as a running program can't
+        moved = system.set_aside([program])
+    assert moved == [(program, tmp_path / "agent-sync.exe.old.2")]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["agent-sync.exe.old.1", "agent-sync.exe.old.2"]
+    system.put_back(moved)                      # the install failed
+    assert program.read_text() == "running"
+    assert system.set_aside([program]) == [(program, tmp_path / "agent-sync.exe.old.1")]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["agent-sync.exe.old.1"]

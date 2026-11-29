@@ -317,7 +317,7 @@ def mcp_commands(cfg, log):
             found = shutil.which(cmd, path=PATH)
             if not found:
                 continue
-            executable, real = Path(found), Path(os.path.realpath(found))
+            executable, real = Path(found), Path(system.program_file(found))
             if runs_code(real.name, clis) or any(
                     part.lower().endswith(".app") for part in (*executable.parts[:-1], *real.parts[:-1])):
                 continue
@@ -360,7 +360,6 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
     guard, or a program listed in `program_updates` with its own command. A dry run runs nothing."""
     state = state or UpdateState()
     pipx = (Path(os.environ.get("PIPX_HOME") or cfg.home / ".local/pipx") / "venvs").resolve()
-    uv = (cfg.home / ".local/share/uv/tools").resolve()
 
     @cache
     def npm_root() -> Path | None:
@@ -369,11 +368,23 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
         root = raw(["npm", "root", "-g"]).strip()
         return Path(os.path.realpath(root)) if root else None
 
+    def uv_tool(cmd: Path, real: Path) -> tuple[str, str, None] | None:
+        """The uv tool that installed the program, by uv's own listing: a link into the tool's folder on macOS and
+        Linux, a copy in ~/.local/bin on Windows, in the folders UV_TOOL_DIR and XDG_DATA_HOME choose."""
+        if not shutil.which("uv", path=PATH):
+            return None
+        for package in upgrades.installed(state, "uv").values():
+            folder = Path(os.path.realpath(package.uv_directory)) if package.uv_directory else None
+            if (folder and real.is_relative_to(folder)
+                    or any(system.same_file(str(program), str(cmd)) for program in package.uv_programs)):
+                return "uv", package.name, None
+        return None
+
     package_resolvers = (
-        brew_package,
-        lambda real: package_under(real, npm_root(), "npm"),
-        lambda real: package_under(real, pipx, "pipx"),
-        lambda real: package_under(real, uv, "uv"),
+        lambda cmd, real: brew_package(real),
+        lambda cmd, real: package_under(real, npm_root(), "npm"),
+        lambda cmd, real: package_under(real, pipx, "pipx"),
+        uv_tool,
     )
     seen_paths: set[Path] = set()
     seen_packages: set[tuple[str, str]] = set()
@@ -390,7 +401,7 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
                 backups.save(real)
             act(log, dry, f"{cmd.name} update (MCP server {name})", list(own))
             continue
-        managed = next((match for resolve in package_resolvers if (match := resolve(real))), None)
+        managed = next((match for resolve in package_resolvers if (match := resolve(cmd, real))), None)
         if managed is None:
             continue
         kind, package, prefix = managed
@@ -421,11 +432,22 @@ def how_installed(prefix: str | None = None) -> tuple[str, str]:
     url = direct.get("url", "") if direct.get("vcs_info", {}).get("vcs") == "git" else ""
     if "/pipx/venvs/agent-sync" in real:
         return "pipx", url
-    if "/uv/tools/agent-sync" in real:          # `uv tool install`, as install.ps1 does
+    if (Path(real) / "uv-receipt.toml").is_file():     # `uv tool install`, as install.ps1 does, in any UV_TOOL_DIR
         return "uv", url
     if url:
         return "git", url
     return "other", "it runs from a source checkout or a plain pip install"
+
+
+def release_number(version: str) -> tuple[int, ...] | None:
+    """A release's version as numbers to compare, without trailing zeros (0.10 is 0.10.0); None for anything else,
+    such as a development build."""
+    if not re.fullmatch(r"\d+(?:\.\d+)*", version):
+        return None
+    parts = [int(part) for part in version.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
 
 
 def latest_release(url: str) -> str | None:
@@ -433,8 +455,8 @@ def latest_release(url: str) -> str | None:
     found = []
     for line in raw(["git", "ls-remote", "--tags", "--refs", url, "v*"], timeout=60).splitlines():
         tag = line.rsplit("refs/tags/", 1)[-1]
-        if re.fullmatch(r"v\d+(?:\.\d+)*", tag):
-            found.append((tuple(int(part) for part in tag[1:].split(".")), tag))
+        if tag.startswith("v") and (number := release_number(tag[1:])) is not None:
+            found.append((number, tag))
     return max(found)[1] if found else None
 
 
@@ -460,11 +482,14 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
         if tag is None:
             log("skip", f"agent-sync found no release in {where}; it only updates to a release")
             return False
-        if tag == f"v{before}":
-            log("ok", f"agent-sync {before} is the latest release")
+        # never down to an older release: a copy from main, or a development build, can be newer than every tag
+        running = release_number(before)
+        if running is not None and running >= release_number(tag[1:]):
+            log("ok", f"agent-sync {before} is the latest release" if running == release_number(tag[1:])
+                else f"agent-sync {before} is newer than the newest release, {tag}; it stays")
             return False
         args = {"pipx": ["pipx", "install", "--force", f"git+{where}@{tag}"],
-                "uv": ["uv", "tool", "install", "--force", f"git+{where}@{tag}"],
+                "uv": ["uv", "tool", "install", "--upgrade", f"git+{where}@{tag}"],
                 "git": [sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", f"git+{where}@{tag}"]}[kind]
     else:
         log("skip", f"agent-sync can't update itself: {where}")
@@ -472,8 +497,9 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
     # On Windows the running agent-sync.exe (and a status line Claude Code is running) can't be overwritten
     found = [Path(p) for name in ("agent-sync", "agent-sync-statusline") if (p := shutil.which(name, path=PATH))]
     moved = system.set_aside([Path(system.disk_name(str(p))) for p in found]) if not dry else []
-    if not act(log, dry, "agent-sync upgrade", args):
-        system.put_back(moved)
+    act(log, dry, "agent-sync upgrade", args)
+    # what the installer didn't replace: a failed install, or one with nothing to do (`uv tool upgrade` of a pin)
+    system.put_back(moved)
     if dry:
         return False
     after = sh([shutil.which("agent-sync", path=PATH) or "agent-sync", "--version"], timeout=60)[1]
@@ -485,7 +511,7 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
 
 def read_json_object(path: Path) -> dict:
     try:
-        return json_object(path.read_text(encoding="utf-8"))
+        return json_object(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
 

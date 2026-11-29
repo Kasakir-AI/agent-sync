@@ -18,6 +18,7 @@ LINUX = sys.platform.startswith("linux")
 SCHEDULER = "task-scheduler" if WINDOWS else "launchd" if MACOS else "systemd" if LINUX else None
 
 if sys.platform == "win32":
+    import glob
     import msvcrt
     import shutil
 
@@ -140,19 +141,26 @@ if sys.platform == "win32":
                 time.sleep(wait)
 
     def set_aside(programs: list[Path]) -> list[tuple[Path, Path]]:
-        """Rename each existing program to `<name>.old`, so an installer can put a new one in its place: Windows
-        refuses to overwrite a running program (agent-sync updating itself), but lets it be renamed. A `.old` from an
-        earlier update is deleted first, once nothing runs it. Returns the renames, for `put_back`."""
+        """Rename each existing program to `<name>.old.<n>`, so an installer can put a new one in its place: Windows
+        refuses to overwrite a running program (agent-sync updating itself), but lets it be renamed. Every `.old`
+        from an earlier update is deleted first, once nothing runs it; one that still runs (a status line, a long
+        `review`) keeps its name, and this one takes the next free number. Returns the renames, for `put_back`."""
         moved = []
         for program in programs:
-            aside = program.with_name(program.name + ".old")
+            for old in program.parent.glob(f"{glob.escape(program.name)}.old*"):
+                try:
+                    old.unlink()
+                except OSError:
+                    pass            # still running
+            number = 1
+            while (aside := program.with_name(f"{program.name}.old.{number}")).exists():
+                number += 1
             try:
-                aside.unlink(missing_ok=True)
                 if program.exists():
                     program.rename(aside)
                     moved.append((program, aside))
             except OSError:
-                continue            # a .old still running, or no rights: the installer reports what it can't do
+                continue            # no rights: the installer reports what it can't do
         return moved
 
     def put_back(moved: list[tuple[Path, Path]]) -> None:
@@ -173,6 +181,21 @@ if sys.platform == "win32":
                          if entry.lower() == name.lower()), path)
         except OSError:
             return path
+
+    STARTS = re.compile(r'"%dp0%\\([^"%]+)"')      # a file a .cmd from npm starts from its own folder
+
+    def program_file(path: str) -> str:
+        """The file a program runs, through links. A .cmd is followed to the last file it starts from its own folder:
+        npm writes `cf.cmd` beside `node_modules` for a global package's program, and it runs
+        `node_modules\\cf\\bin\\cf` with node, so the program is known by its package."""
+        real = os.path.realpath(path)
+        if Path(real).suffix.lower() != ".cmd":
+            return real
+        try:
+            started = STARTS.findall(Path(real).read_text(encoding="utf-8-sig", errors="replace"))
+        except OSError:
+            return real
+        return os.path.realpath(os.path.join(os.path.dirname(real), started[-1])) if started else real
 
     def command(args: list[str], path: str) -> list[str]:
         """`args` with the program named in full, as Windows starts it: `npx` is the `npx.cmd` a shell finds on
@@ -284,6 +307,10 @@ else:
     def disk_name(path: str) -> str:
         """`path`: names are spelled as found."""
         return path
+
+    def program_file(path: str) -> str:
+        """The file a program runs, through links: npm's global programs are links into `node_modules`."""
+        return os.path.realpath(path)
 
     def command(args: list[str], path: str) -> list[str]:
         """`args` as given: the system finds the program on the PATH the command runs with."""

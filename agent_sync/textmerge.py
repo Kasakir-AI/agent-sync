@@ -121,7 +121,7 @@ def removed_lines(target: str, winner: str, baseline: Iterable[str]) -> set[str]
 
 def load_baselines(path: Path) -> dict:
     try:
-        data = json.loads(path.read_bytes().decode("utf-8"))
+        data = json.loads(path.read_bytes().decode("utf-8-sig"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}

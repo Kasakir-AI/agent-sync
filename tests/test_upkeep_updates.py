@@ -20,8 +20,7 @@ BREW_JSON = ("brew", "outdated", "--json=v2")
 NPM_ROOT = ("npm", "root", "-g")
 NPM_OUTDATED = ("npm", "outdated", "-g", "--json")
 PIPX_LIST = ("pipx", "list", "--json")
-UV_LIST = ("uv", "tool", "list")
-UV_DIR = ("uv", "tool", "dir")
+UV_LIST = ("uv", "tool", "list", "--show-paths")
 SETTLED = "2020-01-01T00:00:00.000Z"
 
 
@@ -38,8 +37,13 @@ def npm_releases(output, packages):
     output[NPM_OUTDATED] = json.dumps(report)
 
 
+def uv_tools(home, commands, **versions):
+    """Fake `uv tool list --show-paths`: each tool in `home/uv tools`, with a program of its name in `home/bin`."""
+    commands.output[UV_LIST] = "".join(f"{name} v{version} ({home / 'uv tools' / name})\n"
+                                       f"- {name} ({home / 'bin' / name})\n" for name, version in versions.items())
+
+
 def uv_receipt(tmp_path, commands, name):
-    commands.output[UV_DIR] = str(tmp_path / "uv tools")
     write(tmp_path, f"uv tools/{name}/uv-receipt.toml", f'[tool]\nrequirements = [{{ name = "{name}" }}]\n')
 
 
@@ -115,6 +119,38 @@ def program(home, name, actual=None):
         link.parent.mkdir(exist_ok=True)
         link.symlink_to(target)
     return home / "bin" / f"{name}{suffix}"
+
+
+# The .cmd npm 10 writes on Windows for a global package's program, as in %APPDATA%\npm\cf.cmd
+NPM_CMD = """@ECHO off
+GOTO start
+:find_dp0
+SET dp0=%~dp0
+EXIT /b
+:start
+SETLOCAL
+CALL :find_dp0
+
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+)
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\{file}" %*
+"""
+# npm's global node_modules (`npm root -g`). On Windows npm keeps it beside the programs, on the PATH.
+NPM_GLOBAL = "bin/node_modules" if sys.platform == "win32" else "global"
+
+
+def npm_program(home, name, package):
+    """A global npm package's program: on macOS and Linux a link into node_modules, on Windows a .cmd beside
+    node_modules that runs the package's file."""
+    file = f"{NPM_GLOBAL}/{package}/bin/{name}"
+    if sys.platform != "win32":
+        return program(home, name, file)
+    write(home, file, "")
+    return write(home, f"bin/{name}.cmd", NPM_CMD.replace("{file}", file.removeprefix("bin/").replace("/", "\\")))
 
 
 def servers(home, path=".claude.json", **entries):
@@ -380,7 +416,6 @@ def test_mcp_program_updates_report_non_object_settings(tmp_path, commands):
     assert any(level == "WARN" and str(malformed) in message for level, message in commands.lines)
 
 
-@pytest.mark.posix("npm's programs are links into node_modules; on Windows they are .cmd files")
 @pytest.mark.parametrize("dry", [False, True])
 @pytest.mark.parametrize("custom_pipx_home", [False, True])
 def test_mcp_resolves_npm_pipx_uv_and_listed_own_updaters(tmp_path, monkeypatch, commands, pypi, dry,
@@ -389,21 +424,27 @@ def test_mcp_resolves_npm_pipx_uv_and_listed_own_updaters(tmp_path, monkeypatch,
     if custom_pipx_home:
         monkeypatch.setenv("PIPX_HOME", str(tmp_path / pipx))
     program(tmp_path, "npm")
-    program(tmp_path, "one", "global/one/bin/one")
-    program(tmp_path, "two", "global/@org/two/bin/two")
-    program(tmp_path, "current", "global/current/bin/current")
+    npm_program(tmp_path, "one", "one")
+    npm_program(tmp_path, "two", "@org/two")
+    npm_program(tmp_path, "current", "current")
     program(tmp_path, "pix", f"{pipx}/venvs/pix-package/bin/pix")
-    program(tmp_path, "tool-uv", ".local/share/uv/tools/tool-uv-package/bin/tool-uv")
+    program(tmp_path, "uv")
+    # uv's tools are where uv says (UV_TOOL_DIR here); on Windows a tool's program is a copy, not a link into it
+    if sys.platform == "win32":
+        uv_program = write(tmp_path, "bin/tool-uv.exe", "")
+    else:
+        uv_program = program(tmp_path, "tool-uv", "uv tools/tool-uv-package/bin/tool-uv")
     own = program(tmp_path, "plannotator", ".local/bin/plannotator").resolve()
     program(tmp_path, "standalone")
-    (tmp_path / "bin/alias").symlink_to(own)
+    (tmp_path / "bin" / f"alias{own.suffix}").symlink_to(own)
     servers(tmp_path, one="one", two="two", current="current", pipx="pix", uv="tool-uv", own="plannotator",
             repeated="alias", standalone="standalone")
-    commands.output[NPM_ROOT] = str(tmp_path / "global") + "\n"
+    commands.output[NPM_ROOT] = str(tmp_path / NPM_GLOBAL) + "\n"
     npm_releases(commands.output, {"one": ("1.0.0", {"1.0.0": SETTLED, "1.1.0": SETTLED}),
                                    "@org/two": ("2.0.0", {"2.0.0": SETTLED, "2.0.1": SETTLED})})
     commands.output[PIPX_LIST] = pipx_list(**{"pix-package": "3.0.0"})
-    commands.output[UV_LIST] = "tool-uv-package v0.4.0\n- tool-uv\n"
+    commands.output[UV_LIST] = (f"tool-uv-package v0.4.0 ({tmp_path / 'uv tools/tool-uv-package'})\n"
+                                f"- tool-uv ({uv_program})\n")
     uv_receipt(tmp_path, commands, "tool-uv-package")
     pypi.update({"pix-package": {"3.0.0": SETTLED, "3.1.0": SETTLED},
                  "tool-uv-package": {"0.4.0": SETTLED, "0.5.0": SETTLED}})
@@ -520,8 +561,8 @@ def test_global_tools_update_only_selected_managers(tmp_path, commands, pypi, se
         program(tmp_path, manager)
     npm_releases(commands.output, {"one": ("1.0.0", {"1.0.0": SETTLED, "1.1.0": SETTLED}),
                                    "already-updated": ("1.0.0", {"1.0.0": SETTLED, "1.1.0": SETTLED})})
-    commands.output.update({PIPX_LIST: pipx_list(pix="2.0.0"), UV_LIST: "tuv v0.2.0\n- tuv\n",
-                            BREW_JSON: brew_outdated([("wget", "1.24", "1.25")])})
+    commands.output.update({PIPX_LIST: pipx_list(pix="2.0.0"), BREW_JSON: brew_outdated([("wget", "1.24", "1.25")])})
+    uv_tools(tmp_path, commands, tuv="0.2.0")
     uv_receipt(tmp_path, commands, "tuv")
     pypi.update({"pix": {"2.0.0": SETTLED, "2.1.0": SETTLED}, "tuv": {"0.2.0": SETTLED, "0.3.0": SETTLED}})
     state = tools.UpdateState(handled={("npm", "already-updated")})
@@ -826,7 +867,7 @@ def test_one_run_shares_one_npm_cache_for_mcp_pins_and_tools(tmp_path, monkeypat
 
 def test_uv_upgrades_the_existing_tool_at_the_guarded_version(tmp_path, commands, pypi):
     program(tmp_path, "uv")
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
+    uv_tools(tmp_path, commands, demo="1.0.0")
     uv_receipt(tmp_path, commands, "demo")
     pypi["demo"] = {"1.1.0": SETTLED, "2.0.0": SETTLED}
     tools.update_global_tools(commands.log, Config(home=tmp_path, update_global_tools=["uv"]), False,
@@ -842,8 +883,7 @@ def test_uv_updates_a_pinned_tool_with_its_installation_requirements(tmp_path, c
     interpreter = tool_dir / "demo/bin/python"
     interpreter.parent.mkdir(parents=True)
     interpreter.symlink_to(python)
-    commands.output[UV_DIR] = str(tool_dir)
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
+    uv_tools(tmp_path, commands, demo="1.0.0")
     requirements = '{ name = "demo", specifier = "==1.0.0" }'
     if receipt_variant != "bare":
         requirements = """
@@ -923,7 +963,7 @@ def test_python_tool_upgrades_to_the_newest_compatible_release(tmp_path, command
         "source_interpreter": {"__type__": "Path", "__Path__": python},
         "main_package": {"package": "demo", "package_version": "1.0.0", "package_or_url": "demo"},
     }}}})
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
+    uv_tools(tmp_path, commands, demo="1.0.0")
     uv_receipt(tmp_path, commands, "demo")
     write(tmp_path, "uv tools/demo/pyvenv.cfg", "version_info = 3.10.9.final.0\n")
     pypi["demo"] = {
@@ -945,7 +985,7 @@ def test_python_tool_upgrades_to_the_newest_compatible_release(tmp_path, command
 
 def test_pypi_upgrade_waits_for_a_compatible_distribution_to_settle(tmp_path, commands, pypi):
     program(tmp_path, "uv")
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
+    uv_tools(tmp_path, commands, demo="1.0.0")
     uv_receipt(tmp_path, commands, "demo")
     write(tmp_path, "uv tools/demo/pyvenv.cfg", "version_info = 3.10.9.final.0\n")
     pypi["demo"] = {"1.1.0": [
@@ -974,7 +1014,7 @@ def test_pipx_never_reinstalls_the_same_or_an_older_release(tmp_path, commands, 
 
 def test_a_failed_pypi_lookup_skips_the_tool_with_information_only(tmp_path, commands, pypi):
     program(tmp_path, "uv")
-    commands.output[UV_LIST] = "tuv v0.2.0\n- tuv\n"
+    uv_tools(tmp_path, commands, tuv="0.2.0")
     tools.update_global_tools(commands.log, Config(home=tmp_path, update_global_tools=["uv"]), False,
                               state=tools.UpdateState())
     assert commands.ran == []
@@ -1017,8 +1057,7 @@ def test_uv_leaves_ranged_or_excluding_installs_to_a_manual_upgrade(tmp_path, co
     interpreter = tool_dir / "demo/bin/python"
     interpreter.parent.mkdir(parents=True)
     interpreter.symlink_to(python)
-    commands.output[UV_DIR] = str(tool_dir)
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
+    uv_tools(tmp_path, commands, demo="1.0.0")
     write(tmp_path, "uv tools/demo/uv-receipt.toml", receipt)
     pypi["demo"] = {"1.1.0": SETTLED}
     tools.update_global_tools(commands.log, Config(home=tmp_path, update_global_tools=["uv"]), False,
@@ -1039,8 +1078,7 @@ def test_uv_leaves_ranged_or_excluding_installs_to_a_manual_upgrade(tmp_path, co
 ])
 def test_uv_skips_unverified_or_custom_receipts(tmp_path, commands, pypi, receipt):
     program(tmp_path, "uv")
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
-    commands.output[UV_DIR] = str(tmp_path / "uv tools")
+    uv_tools(tmp_path, commands, demo="1.0.0")
     if receipt is not None:
         write(tmp_path, "uv tools/demo/uv-receipt.toml", receipt)
     pypi["demo"] = {"1.1.0": SETTLED}
@@ -1070,8 +1108,7 @@ def test_uv_does_not_ask_about_a_major_it_cannot_install(tmp_path, commands, pyp
     interpreter = tool_dir / "demo/bin/python"
     interpreter.parent.mkdir(parents=True)
     interpreter.symlink_to(python)
-    commands.output[UV_DIR] = str(tool_dir)
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
+    uv_tools(tmp_path, commands, demo="1.0.0")
     write(tmp_path, "uv tools/demo/uv-receipt.toml", '[tool]\nrequirements = [{ name = "demo", specifier = "<3" }]\n')
     pypi["demo"] = {"2.0.0": SETTLED}
     cfg = Config(home=tmp_path, update_global_tools=["uv"])
@@ -1084,9 +1121,7 @@ def test_uv_does_not_ask_about_a_major_it_cannot_install(tmp_path, commands, pyp
 
 def test_uv_keeps_the_python_request_and_says_nothing_when_current(tmp_path, commands, pypi):
     program(tmp_path, "uv")
-    tool_dir = tmp_path / "uv tools"
-    commands.output[UV_DIR] = str(tool_dir)
-    commands.output[UV_LIST] = "demo v1.0.0\n- demo\nranged v1.1.0\n- ranged\n"
+    uv_tools(tmp_path, commands, demo="1.0.0", ranged="1.1.0")
     write(tmp_path, "uv tools/demo/uv-receipt.toml",
           '[tool]\nrequirements = [{ name = "demo", specifier = "==1.0.0" }]\npython = "3.14"\n')
     write(tmp_path, "uv tools/ranged/uv-receipt.toml",

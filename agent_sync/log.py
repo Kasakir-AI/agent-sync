@@ -70,7 +70,7 @@ class Log:
         """Warnings from the latest finished run and anything logged since. A run repeats every warning that still
         holds, so an older run's warning that the latest run did not repeat has been resolved."""
         try:
-            text = self.path.read_text(encoding="utf-8")
+            text = self.path.read_text(encoding="utf-8-sig")
         except FileNotFoundError:
             return []
         # Start at the newest run without a failed check: a failed check may have missed repeating a warning.
@@ -112,7 +112,7 @@ class Log:
         if not self.path.is_file():
             return 0
         cutoff = ((now or datetime.now()) - timedelta(days=days)).strftime(STAMP)
-        lines = self.path.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines = self.path.read_text(encoding="utf-8-sig").splitlines(keepends=True)
         kept = []
         retain = True
         for line in lines:

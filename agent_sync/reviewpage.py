@@ -182,7 +182,7 @@ class _ReviewServer(ThreadingHTTPServer):
         self.last_request = time.monotonic()
         self.prefix = f"/{secrets.token_urlsafe(24)}/"
         self.nonce = secrets.token_urlsafe(24)
-        self.template = files("agent_sync").joinpath("review.html").read_text(encoding="utf-8")
+        self.template = files("agent_sync").joinpath("review.html").read_text(encoding="utf-8-sig")
         super().__init__(("127.0.0.1", 0), _Handler)
         self.host = f"127.0.0.1:{self.server_port}"
 

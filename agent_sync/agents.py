@@ -76,7 +76,7 @@ class Agent:
 
 def write_if_changed(path: Path, text: str, dry: bool = False) -> bool:
     if dry:
-        return not path.exists() or path.read_text(encoding="utf-8") != text
+        return not path.exists() or path.read_text(encoding="utf-8-sig") != text
     return writes.update_text(path, lambda _: text)
 
 
@@ -162,7 +162,7 @@ def mirror(package_dir: Path, package: str, home: Path, models: AgentModels, ver
     With dry=True nothing is written and the lines say "would ..."."""
     changes: list[str] = []
     verb = "would update" if dry else "updated"
-    agents = [Agent.parse(f.read_text(encoding="utf-8")) for f in sorted((package_dir / "agents").glob("*.md"))]
+    agents = [Agent.parse(f.read_text(encoding="utf-8-sig")) for f in sorted((package_dir / "agents").glob("*.md"))]
     slug = package.split("/")[-1]
     targets = grouped_paths({tool.id: home / tool.agents_dir.format(pkg=slug)
                              for tool in TOOLS.values() if tool.id in enabled and tool.agents_dir})

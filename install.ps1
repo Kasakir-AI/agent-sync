@@ -42,26 +42,34 @@ if (-not (Test-Program 'uv')) {
 Write-Host '== agent-sync'
 # Windows won't overwrite a running program (a status line Claude Code is running, or a scheduled run), but it lets
 # one be renamed: set the old ones aside, as agent-sync does when it updates itself.
+# A .old that still runs can't be deleted, so each one set aside takes the next free number.
 $bin = (& uv tool dir --bin).Trim()
+$aside = @{}
 foreach ($name in 'agent-sync.exe', 'agent-sync-statusline.exe') {
     $program = Join-Path $bin $name
-    Remove-Item "$program.old" -Force -ErrorAction SilentlyContinue
-    if (Test-Path $program) { Move-Item $program "$program.old" -Force -ErrorAction SilentlyContinue }
-}
-# No --python: asking for another Python than the installed copy has makes uv rebuild its folder, which fails while
-# a program from it runs. uv picks one that agent-sync accepts (3.11 or later), or downloads one.
-& uv tool install --force $source
-if ($LASTEXITCODE) {
-    foreach ($name in 'agent-sync.exe', 'agent-sync-statusline.exe') {
-        $program = Join-Path $bin $name
-        if (-not (Test-Path $program) -and (Test-Path "$program.old")) { Move-Item "$program.old" $program }
+    Get-ChildItem -Path $bin -Filter "$name.old*" -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    if (Test-Path $program) {
+        $number = 1
+        while (Test-Path "$program.old.$number") { $number++ }
+        Move-Item $program "$program.old.$number" -ErrorAction SilentlyContinue
+        if (-not (Test-Path $program)) { $aside[$program] = "$program.old.$number" }
     }
-    throw ("uv could not install agent-sync from $source (exit $LASTEXITCODE). If a program still runs it " +
-           '(Claude Code runs its status line), close that and run this again.')
 }
-foreach ($name in 'agent-sync.exe', 'agent-sync-statusline.exe') {
-    # one still running stays until the next install or update removes it
-    Remove-Item (Join-Path $bin "$name.old") -Force -ErrorAction SilentlyContinue
+# --upgrade, never --force: since uv 0.10.10 --force rebuilds the tool's folder, which fails on the running
+# Python and leaves the folder without agent-sync. No --python either: another Python than the installed copy's
+# makes uv rebuild the folder too. uv picks one that agent-sync accepts (3.11 or later), or downloads one.
+& uv tool install --upgrade $source
+$failed = $LASTEXITCODE
+foreach ($program in $aside.Keys) {
+    # a program uv didn't write (it failed, or had nothing to do) goes back; one still running stays aside until
+    # the next install or update removes it
+    if (-not (Test-Path $program)) { Move-Item $aside[$program] $program }
+    else { Remove-Item $aside[$program] -Force -ErrorAction SilentlyContinue }
+}
+if ($failed) {
+    throw ("uv could not install agent-sync from $source (exit $failed). If a program still runs it " +
+           '(Claude Code runs its status line), close that and run this again.')
 }
 & uv tool update-shell | Out-Null     # puts uv's program folder on your PATH, for new windows
 Update-SessionPath

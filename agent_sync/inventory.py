@@ -102,7 +102,7 @@ def endpoint(server: dict) -> Endpoint | None:
 
 
 def object_at(path: Path) -> dict:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict):
         raise ValueError(f"expected an object in {path}")
     return data

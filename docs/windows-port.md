@@ -12,10 +12,12 @@ macOS and Linux.
 - PR 4 is merged (#31): a real `run`, `install` and `uninstall` with Task Scheduler, and the run's questions in
   the terminal or a desktop dialog.
 - PR 5 is merged (#33): `install.ps1`, agent-sync updating itself with uv, and the README's platform line.
-- `posix_only` is gone. A test of what only some systems do carries the mark of those systems and its reason
+- `posix_only` is gone (#34). A test of what only some systems do carries the mark of those systems and its reason
   (`tests/conftest.py`), and runs only there.
-- The suite on Windows 11 (Python 3.11 and 3.13): 797 passed, 33 skipped. On Linux (WSL Ubuntu, Python 3.14):
-  815 passed, 15 skipped. Every skip names its system and why.
+- The gaps found on the way are closed before the first release with Windows (below): npm's `.cmd` programs,
+  uv's tools folder, files saved with a byte order mark, and updating agent-sync with uv while it runs.
+- The suite on Windows 11 (Python 3.11 and 3.13): 809 passed, 29 skipped. On Linux (WSL Ubuntu, Python 3.14):
+  822 passed, 16 skipped. Every skip names its system and why.
 
 ## Landing order
 
@@ -41,7 +43,9 @@ macOS and Linux.
   (PRs 1 to 4 used a temporary `posix_only` mark as a burn-down list. It ended at 33 functions, and PR 5's
   follow-up replaced it.)
 - Every text file agent-sync reads or writes names its encoding (UTF-8), and every one it writes names its line
-  ending (`\n`). `tests/test_text_encoding.py` reads the source and fails on a call that leaves either out.
+  ending (`\n`). A read accepts a UTF-8 byte order mark (`utf-8-sig`), and a write never adds one (`utf-8`).
+  `tests/test_text_encoding.py` reads the source and fails on a call that leaves either out, on a plain `utf-8`
+  read or `.decode()`, and on `tomllib.load`, which reads plain UTF-8.
 - The tests run in Python's UTF-8 mode on Windows (`PYTHONUTF8=1`; CI sets it, and `tests/conftest.py` stops with
   one line without it), so a test's own fixture files are UTF-8, as on macOS and Linux. On Windows the tests'
   `Path.write_text` writes `\n` too. Neither changes agent-sync, which names both itself.
@@ -151,17 +155,17 @@ macOS and Linux.
 ## PR 5: install script and the platform line
 
 - [x] `install.ps1` at the repository root, run as `irm .../install.ps1 | iex`. It installs git with winget and
-      uv with uv's installer when they are missing, then agent-sync with `uv tool install --force`, then runs
+      uv with uv's installer when they are missing, then agent-sync with `uv tool install --upgrade`, then runs
       `agent-sync setup`. `AGENT_SYNC_SOURCE` and `AGENT_SYNC_NO_SETUP=1` let CI install the checkout.
 - [x] Windows won't overwrite a running `agent-sync.exe` (a scheduled run, or the status line Claude Code runs):
       uv fails with "used by another process". The script and `update_self` rename the running programs to
-      `.old` first (`system.set_aside`), put them back when the install fails (`system.put_back`), and delete a
-      `.old` on the next try.
+      `.old.<n>` first (`system.set_aside`), put them back when the install fails (`system.put_back`), and
+      delete each `.old` nothing runs on the next try.
 - [x] The script asks uv for no Python version. Asking for another one than the installed copy has makes uv rebuild
       the copy's folder, which fails while a program from it runs and leaves the folder broken.
-- [x] `update_self`: `how_installed` knows a `uv tool install` (`/uv/tools/agent-sync`, with either separator), and
+- [x] `update_self`: `how_installed` knows a `uv tool install` (by uv's receipt in its folder since then), and
       updates it with `uv tool upgrade agent-sync`, or from git to the newest release with
-      `uv tool install --force git+<repo>@<tag>`. pipx installs are known on Windows too.
+      `uv tool install --upgrade git+<repo>@<tag>`. pipx installs are known on Windows too.
 - [x] The README says macOS, Linux and Windows 10 and 11, and `docs/install.md` has a Windows section.
 - [x] CI runs `install.ps1` on `windows-latest` against the checkout.
 - [x] Live on Windows 11, under Windows PowerShell 5.1 with `agent-sync.exe` running: the script installs over it
@@ -171,24 +175,45 @@ macOS and Linux.
       `test_upkeep_updates`' npm and standalone-updater cases, `test_setup`'s own install command).
 - [x] Found while porting those: a server program's own updater (`program_updates`) never matched on Windows,
       where the program is `standalone.cmd`. It matches by `system.program_name` now.
+
+## Before the first release with Windows
+
+- [x] npm's programs on Windows: a global package's program is a `.cmd` beside `node_modules` (`cf.cmd` runs
+      `node_modules\cf\bin\cf` with node), not a link into it. `system.program_file` follows the `.cmd` to the
+      file it starts, so an MCP server run from an npm package is updated on Windows too. The 4 cases of
+      `test_upkeep_updates`' npm programs run on every system, with a `.cmd` written as npm writes it on Windows.
+- [x] uv's tools: agent-sync asks uv where they are, as it asks npm for `npm root -g`. `uv tool list --show-paths`
+      names each tool's folder (`%APPDATA%\uv\tools\<tool>` on Windows, `~/.local/share/uv/tools/<tool>`
+      elsewhere, or under `UV_TOOL_DIR` or `XDG_DATA_HOME`) and each program it installed. On Windows a program in
+      `~/.local/bin` is a copied `.exe`, not a link into the folder, so a server's program is matched by that
+      list. One listing serves the run's global tool updates and its MCP servers, and none is asked for without
+      uv. `how_installed` knows a uv install by the `uv-receipt.toml` uv keeps in every tool's folder, so a
+      `UV_TOOL_DIR` install updates itself too.
+- [x] A file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File -Encoding utf8`) is
+      read: every read of a file is `utf-8-sig`, which reads plain UTF-8 the same, and the three places that
+      stripped the mark by hand no longer need to. A file agent-sync has nothing to change in is left as it is,
+      mark and all (`writes.edited` compares the text, not the bytes), so it doesn't look changed every run. A
+      file it writes for a change of its own is written without the mark, as the agents write their files
+      themselves (Node's `JSON.parse` refuses one).
+- [x] Updating while agent-sync runs, with uv 0.10.10 and later: `uv tool install --force` rebuilds the tool's
+      folder. With `agent-sync.exe` running it deletes `Lib\site-packages`, then fails on the running
+      `Scripts\python.exe`, and the copy left behind can't start. `update_self` and `install.ps1` use
+      `--upgrade`, which updates the folder in place while a program from it runs (measured with uv 0.13.10).
+      An `.old` that still runs can't be deleted, so each program set aside takes the next free
+      `.old.<n>`. CI installs a release of the checkout with uv's newest release, keeps `review` running from
+      it, and updates it to the next release the way a scheduled run does.
+
 ## What is left
 
 What runs only on some systems, by mark (`pytest -rs` lists each case):
 
 - `posix`, POSIX permission bits (12 cases): Windows files keep the profile folder's permissions.
 - `posix`, Homebrew (10): its Cellar and casks exist on macOS and Linux.
-- `posix`, npm's programs (4): on macOS and Linux they are links into `node_modules`, so agent-sync finds the npm
-  package an MCP server's program came from. On Windows they are `.cmd` files beside it, and agent-sync doesn't
-  read them yet (`tools.package_under`).
 - `posix`, a file name with `*` and `?` (1), which Windows can't hold.
 - `macos` (6): the Desktop launcher, launchd's private output, and setup's Homebrew and Command Line Tools.
-- `windows` (7): junctions, `readlink`'s prefix, the retrying rename, the status line's short names.
+- `windows` (8): junctions, `readlink`'s prefix, the retrying rename, a running program set aside, the status
+  line's short names.
 
 Found on the way, for later:
 
-- npm's `.cmd` programs on Windows, above.
-- uv's tools live under `%APPDATA%\uv\tools` on Windows, and `tools.update_mcp_programs` looks in
-  `~/.local/share/uv/tools`, so an MCP server run from a uv tool isn't updated there.
-- A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) doesn't parse:
-  `json.loads` refuses the mark. Reading with `utf-8-sig` would accept it.
 - Windows support is on `main`; the newest release tag is v0.10.1.
