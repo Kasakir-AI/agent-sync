@@ -30,7 +30,7 @@ def unwanted_models(home: Path, words: list[str], *, enabled=DEFAULT_AGENTS) -> 
     out = []
     for f in model_files(home, enabled=enabled):
         try:
-            hits = sorted({m.group(0).lower() for m in pattern.finditer(f.read_text(encoding="utf-8"))})
+            hits = sorted({m.group(0).lower() for m in pattern.finditer(f.read_text(encoding="utf-8-sig"))})
         except OSError:
             continue
         if hits:

@@ -184,7 +184,7 @@ if sys.platform == "win32":
         if Path(real).suffix.lower() != ".cmd":
             return real
         try:
-            started = STARTS.findall(Path(real).read_text(encoding="utf-8", errors="replace"))
+            started = STARTS.findall(Path(real).read_text(encoding="utf-8-sig", errors="replace"))
         except OSError:
             return real
         return os.path.realpath(os.path.join(os.path.dirname(real), started[-1])) if started else real

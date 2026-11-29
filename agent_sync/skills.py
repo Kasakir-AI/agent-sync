@@ -88,7 +88,7 @@ def locked(home: Path) -> dict[str, dict]:
     """The skills a package installed, from the `skills` CLI's lock file."""
     p = lock_file(home)
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError, AttributeError):
         return {}
     entries = data.get("skills") if isinstance(data, dict) else None
@@ -117,11 +117,12 @@ def plugin_installs(home: Path) -> dict[str, tuple[Path, str, bool]]:
     """The path, version and enabled state of each installed Claude Code user plugin."""
     try:
         installed = json.loads((home / ".claude/plugins/installed_plugins.json")
-                               .read_text(encoding="utf-8")).get("plugins") or {}
+                               .read_text(encoding="utf-8-sig")).get("plugins") or {}
     except (OSError, ValueError, AttributeError):
         return {}
     try:
-        enabled = json.loads((home / ".claude/settings.json").read_text(encoding="utf-8")).get("enabledPlugins") or {}
+        settings = json.loads((home / ".claude/settings.json").read_text(encoding="utf-8-sig"))
+        enabled = settings.get("enabledPlugins") or {}
     except (OSError, ValueError, AttributeError):
         enabled = {}
     out = {}
@@ -148,7 +149,7 @@ def plugin_skill_dirs(root: Path) -> dict[str, Path]:
     """name -> folder of each skill in a plugin: its skills/ folder plus the `skills` paths in its plugin.json."""
     paths = [root / "skills"]
     try:
-        extra = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8")).get("skills") or []
+        extra = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8-sig")).get("skills") or []
     except (OSError, ValueError):
         extra = []
     if isinstance(extra, str):
@@ -172,7 +173,7 @@ def plugin_skill_dirs(root: Path) -> dict[str, Path]:
 
 def marker_text(d: Path) -> str:
     try:
-        return (d / MARKER).read_text(encoding="utf-8")
+        return (d / MARKER).read_text(encoding="utf-8-sig")
     except OSError:
         return ""
 
@@ -380,7 +381,7 @@ def unlock(home: Path, before: dict[str, dict], names: set[str]) -> None:
     """Give the lock file's entries for `names` back the values they had before the install."""
     path = lock_file(home)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return
     entries = data.get("skills") if isinstance(data, dict) else None
@@ -480,7 +481,7 @@ def internal(folder: Path) -> bool:
     if os.environ.get("INSTALL_INTERNAL_SKILLS") in {"1", "true"}:
         return False
     try:
-        text = (folder / "SKILL.md").read_text(errors="replace", encoding="utf-8").lstrip("\ufeff")
+        text = (folder / "SKILL.md").read_text(errors="replace", encoding="utf-8-sig")
     except OSError:
         return False
     front = re.match(r"^---\n(.*?)\n---", text, re.S)

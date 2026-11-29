@@ -496,7 +496,7 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
 
 def read_json_object(path: Path) -> dict:
     try:
-        return json_object(path.read_text(encoding="utf-8"))
+        return json_object(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
 

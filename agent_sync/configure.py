@@ -54,11 +54,11 @@ class Editor:
                  say: Callable[[str], None] = print, dry_run: Callable[[], object] | None = None):
         self.home, self.path = home, path or config_path(home)
         self.ask_line, self.say, self.dry_run = ask, say, dry_run
-        self.text = self.saved = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+        self.text = self.saved = self.path.read_text(encoding="utf-8-sig") if self.path.exists() else ""
         self.cfg = parse(self.text, self.path, home)     # a ValueError here: run() offers the editor instead
         self.did_save = False
         self.roles_path = roles.files(home, self.cfg.agents)[self.cfg.source]
-        self.roles_text = self.roles_saved = (self.roles_path.read_text(encoding="utf-8")
+        self.roles_text = self.roles_saved = (self.roles_path.read_text(encoding="utf-8-sig")
                                               if self.roles_path.exists() else None)
         color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
         self.bold = (lambda s: f"\033[1m{s}\033[0m") if color else (lambda s: s)
@@ -115,7 +115,7 @@ class Editor:
         """Point the roles file at the current source tool, unless there are role edits not saved yet."""
         if self.roles_text == self.roles_saved:
             self.roles_path = roles.files(self.home, self.cfg.agents)[self.cfg.source]
-            self.roles_text = self.roles_saved = (self.roles_path.read_text(encoding="utf-8")
+            self.roles_text = self.roles_saved = (self.roles_path.read_text(encoding="utf-8-sig")
                                                   if self.roles_path.exists() else None)
 
     def set(self, key: str, value, table: str | None = None) -> bool:
@@ -486,7 +486,7 @@ class Editor:
         if self.unsaved() and self.yes("Save your changes first?", True):
             self.save()
         open_in_editor(self.path, self.say)
-        self.text = self.saved = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+        self.text = self.saved = self.path.read_text(encoding="utf-8-sig") if self.path.exists() else ""
         try:
             self.cfg = parse(self.text, self.path, self.home)
             self.refresh_roles()                        # the source tool may have been changed in the editor

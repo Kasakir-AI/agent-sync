@@ -1,3 +1,4 @@
+import codecs
 import json
 import tomllib
 
@@ -23,6 +24,29 @@ def test_malformed_mcp_target_warns_and_other_settings_still_mirror(tmp_path, to
     assert any(line.startswith(f"WARN  MCP servers in {broken}:") for line in changes)
     assert mcp.read(tmp_path, healthy) == {"docs": {"url": "https://docs.example/mcp"}}
     assert broken.read_text() == body
+
+
+def test_settings_saved_with_a_byte_order_mark_are_read_and_left_alone_until_they_change(tmp_path):
+    """Notepad and Windows PowerShell 5's `Out-File` start a UTF-8 file with a byte order mark."""
+    source, cursor, codex = tmp_path / ".claude.json", tmp_path / ".cursor/mcp.json", tmp_path / ".codex/config.toml"
+    cursor.parent.mkdir()
+    codex.parent.mkdir()
+    source.write_bytes(codecs.BOM_UTF8 + b'{"mcpServers": {"docs": {"url": "https://docs.example/mcp"}}}\n')
+    cursor.write_bytes(codecs.BOM_UTF8 + b'{"mcpServers": {}}\n')
+    codex.write_bytes(codecs.BOM_UTF8 + b'model = "o3"\n')
+    original = source.read_bytes()
+
+    assert mcp.mirror(tmp_path, "claude", enabled=("claude", "cursor", "codex"))
+    for tool in ("cursor", "codex"):
+        assert mcp.read(tmp_path, tool) == {"docs": {"url": "https://docs.example/mcp"}}
+    assert not cursor.read_bytes().startswith(codecs.BOM_UTF8)      # written for a change, without the mark
+    assert tomllib.loads(codex.read_text(encoding="utf-8"))["model"] == "o3"
+    assert source.read_bytes() == original
+
+    resaved = codecs.BOM_UTF8 + cursor.read_bytes()                  # saved again in Notepad: nothing to change
+    cursor.write_bytes(resaved)
+    assert mcp.mirror(tmp_path, "claude", enabled=("claude", "cursor", "codex")) == []
+    assert cursor.read_bytes() == resaved
 
 
 def test_malformed_mcp_source_warns_without_creating_target(tmp_path):

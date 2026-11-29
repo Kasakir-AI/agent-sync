@@ -119,9 +119,18 @@ def update(path: Path, plan: Callable[[bytes | None], bytes | None], *, new_mode
     raise Raced(path)
 
 
+def edited(data: bytes | None, change: Callable[[str], str], empty: str = "") -> bytes | None:
+    """`change` applied to a UTF-8 file's text (`empty` for a missing file), or None when it changes nothing. A byte
+    order mark (Notepad, Windows PowerShell 5) is read past, so a file with one that needs no change is left as it
+    is, and a file written for a change is written without one, as the agents write their own files."""
+    text = empty if data is None else data.decode("utf-8-sig")
+    after = change(text)
+    return None if data is not None and after == text else after.encode()
+
+
 def update_text(path: Path, change: Callable[[str], str], *, new_mode: int = 0o644, empty: str = "") -> bool:
     """`update` for a UTF-8 text file; a missing file reads as `empty`."""
-    return update(path, lambda data: change(empty if data is None else data.decode()).encode(), new_mode=new_mode)
+    return update(path, lambda data: edited(data, change, empty), new_mode=new_mode)
 
 
 def checked_path(home: Path, path: Path) -> Path:

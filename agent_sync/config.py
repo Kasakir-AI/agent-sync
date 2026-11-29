@@ -102,7 +102,7 @@ def config_path(home: Path) -> Path:
 def load(path: Path | None = None, home: Path | None = None) -> Config:
     home = home or Path.home()
     path = path or config_path(home)
-    return parse(path.read_text(encoding="utf-8") if path.exists() else "", path, home)
+    return parse(path.read_text(encoding="utf-8-sig") if path.exists() else "", path, home)
 
 
 def save_setting(home: Path, key: str, value) -> None:

@@ -90,7 +90,7 @@ ENV_FORM = re.compile(r"\{env:([A-Za-z_]\w*)\}")      # opencode's reference, re
 TOKEN = re.compile(r"(?![A-Z][A-Z0-9_]*$)(?=\D*\d)(?=[^A-Za-z]*[A-Za-z])"
                    r"(?!(?i:.*(?:password|secret|example|sample|test|your|dummy|fake|placeholder|changeme|demo)))"
                    r"[^\s()\[\]{}<>$.,;:\"'`]{16,}")
-FRONT_MATTER = re.compile(r"^\ufeff?---\r?\n(.*?)\r?\n---", re.S)
+FRONT_MATTER = re.compile(r"^---\r?\n(.*?)\r?\n---", re.S)
 MAX_BYTES = 1_000_000
 
 
@@ -169,7 +169,7 @@ def scan_skill(folder: Path, target: str, home: Path, problems: list[str]) -> li
             continue
         if b"\0" in data[:8192]:
             continue
-        text = data.decode(errors="replace")
+        text = data.decode("utf-8-sig", errors="replace")
         head = None
         if path == root / "SKILL.md":
             head = match[1] if (match := FRONT_MATTER.match(text)) else ""

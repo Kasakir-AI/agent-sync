@@ -41,7 +41,9 @@ macOS and Linux.
   (PRs 1 to 4 used a temporary `posix_only` mark as a burn-down list. It ended at 33 functions, and PR 5's
   follow-up replaced it.)
 - Every text file agent-sync reads or writes names its encoding (UTF-8), and every one it writes names its line
-  ending (`\n`). `tests/test_text_encoding.py` reads the source and fails on a call that leaves either out.
+  ending (`\n`). A read accepts a UTF-8 byte order mark (`utf-8-sig`), and a write never adds one (`utf-8`).
+  `tests/test_text_encoding.py` reads the source and fails on a call that leaves either out, on a plain `utf-8`
+  read or `.decode()`, and on `tomllib.load`, which reads plain UTF-8.
 - The tests run in Python's UTF-8 mode on Windows (`PYTHONUTF8=1`; CI sets it, and `tests/conftest.py` stops with
   one line without it), so a test's own fixture files are UTF-8, as on macOS and Linux. On Windows the tests'
   `Path.write_text` writes `\n` too. Neither changes agent-sync, which names both itself.
@@ -185,6 +187,12 @@ macOS and Linux.
       list. One listing serves the run's global tool updates and its MCP servers, and none is asked for without
       uv. `how_installed` knows a uv install by the `uv-receipt.toml` uv keeps in every tool's folder, so a
       `UV_TOOL_DIR` install updates itself too.
+- [x] A file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File -Encoding utf8`) is
+      read: every read of a file is `utf-8-sig`, which reads plain UTF-8 the same, and the three places that
+      stripped the mark by hand no longer need to. A file agent-sync has nothing to change in is left as it is,
+      mark and all (`writes.edited` compares the text, not the bytes), so it doesn't look changed every run. A
+      file it writes for a change of its own is written without the mark, as the agents write their files
+      themselves (Node's `JSON.parse` refuses one).
 
 ## What is left
 
@@ -198,6 +206,4 @@ What runs only on some systems, by mark (`pytest -rs` lists each case):
 
 Found on the way, for later:
 
-- A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) doesn't parse:
-  `json.loads` refuses the mark. Reading with `utf-8-sig` would accept it.
 - Windows support is on `main`; the newest release tag is v0.10.1.

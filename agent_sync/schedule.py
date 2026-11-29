@@ -198,9 +198,9 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
     Returns a change line, a "WARN ..." line when a file agent-sync did not make has its name, or None."""
     p = launcher_path(home)
     text = launcher(path)
-    if p.exists() and LAUNCHER_MARK not in p.read_text(errors="replace", encoding="utf-8"):
+    if p.exists() and LAUNCHER_MARK not in p.read_text(errors="replace", encoding="utf-8-sig"):
         return f"WARN  {p} has the Desktop launcher's name, but agent-sync did not make it; left alone"
-    if p.exists() and p.read_text(encoding="utf-8") == text:
+    if p.exists() and p.read_text(encoding="utf-8-sig") == text:
         return None
     verb = ("would update" if p.exists() else "would add") if dry else ("updated" if p.exists() else "added")
     if not dry:
@@ -311,7 +311,7 @@ def install(home: Path, state_dir: Path, with_launcher: bool = False) -> list[st
 def uninstall(home: Path) -> list[str]:
     done = BACKENDS[system.SCHEDULER].uninstall(home) if system.SCHEDULER else []
     p = launcher_path(home)
-    if p.exists() and LAUNCHER_MARK in p.read_text(encoding="utf-8"):
+    if p.exists() and LAUNCHER_MARK in p.read_text(encoding="utf-8-sig"):
         p.unlink()
         done.append(f"Removed {p}")
     return done or ["Nothing was installed."]

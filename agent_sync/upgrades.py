@@ -208,7 +208,7 @@ def uv_listing() -> dict[str, Package] | None:
 
 def venv_python_version(directory: Path) -> str:
     try:
-        text = (directory / "pyvenv.cfg").read_text(encoding="utf-8")
+        text = (directory / "pyvenv.cfg").read_text(encoding="utf-8-sig")
     except (OSError, ValueError):
         return ""
     match = re.search(r"^version(?:_info)?[ \t]*=[ \t]*([^\r\n]+)", text, re.MULTILINE)
@@ -245,8 +245,7 @@ def uv_install(package: Package, version: str) -> list[str] | None:
     if (directory := package.uv_directory) is None:
         return None
     try:
-        with (directory / "uv-receipt.toml").open("rb") as file:
-            receipt = tomllib.load(file).get("tool")
+        receipt = tomllib.loads((directory / "uv-receipt.toml").read_text(encoding="utf-8-sig")).get("tool")
     except (OSError, ValueError):
         return None
     if not isinstance(receipt, dict) or not isinstance(requirements := receipt.get("requirements"), list):

@@ -23,7 +23,7 @@ def is_package_checkout(path: Path) -> bool:
     owner, _, repo = path.name.partition("__")
     settings = ConfigParser(interpolation=None, strict=False)
     try:
-        settings.read_string(config.read_text(encoding="utf-8"))
+        settings.read_string(config.read_text(encoding="utf-8-sig"))
     except (Error, OSError, UnicodeError):
         return False
     return settings.get('remote "origin"', "url", fallback="") == f"https://github.com/{owner}/{repo}.git"
