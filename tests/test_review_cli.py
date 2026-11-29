@@ -42,7 +42,6 @@ def put(home, name, text):
     return path
 
 
-@pytest.mark.posix_only
 def test_review_list_recommends_the_original_and_writes_nothing(home, capsys):
     original = put(home, ".claude/CLAUDE.md", "Keep the checklist.\nAsk before publishing.\n")
     copy = put(home, ".cursor/rules/agent-sync-instructions.mdc", "Use a new checklist.\n")
@@ -92,13 +91,24 @@ def test_scan_failure_warns_without_failing_upkeep(upkeep_home, capsys):
     assert "no problems" in output
 
 
-@pytest.mark.parametrize("command", [["run", "--force"], ["run", "--dry-run"], ["install"]])
-def test_run_and_install_stop_with_one_line_where_upkeep_is_unsupported(home, monkeypatch, capsys, command):
+@pytest.mark.parametrize(("command", "message"), [
+    (["run", "--force"], cli.NO_RUN), (["install"], "Upkeep and scheduling aren't supported on Windows yet.")])
+def test_run_and_install_stop_with_one_line_where_upkeep_is_unsupported(home, monkeypatch, capsys, command, message):
     monkeypatch.setattr(cli.system, "UPKEEP", False)
     monkeypatch.setattr(cli.schedule, "install", lambda *args: pytest.fail("scheduled the upkeep"))
     assert cli.main(command) == 1
-    assert capsys.readouterr() == ("", "Upkeep and scheduling aren't supported on Windows yet.\n")
+    assert capsys.readouterr() == ("", message + "\n")
     assert list(home.iterdir()) == []
+
+
+def test_a_dry_run_works_where_upkeep_is_unsupported_and_changes_nothing(upkeep_home, monkeypatch, capsys):
+    monkeypatch.setattr(cli.system, "UPKEEP", False)
+    put(upkeep_home, ".claude/CLAUDE.md", "Keep replies short — and kind.\n")
+    put(upkeep_home, ".codex/AGENTS.md", "Keep replies short.\n")
+    before = {path: path.read_bytes() for path in upkeep_home.rglob("*") if path.is_file()}
+    assert cli.main(["run", "--dry-run", "--echo"]) == 0
+    assert "dry run: nothing is changed" in capsys.readouterr().out
+    assert {path: path.read_bytes() for path in upkeep_home.rglob("*") if path.is_file()} == before
 
 
 @pytest.mark.posix_only

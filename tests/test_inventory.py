@@ -136,7 +136,6 @@ def test_inventory_command_is_read_only(tmp_path, monkeypatch, capsys):
         "server"]
 
 
-@pytest.mark.posix_only
 def test_gemini_extensions_switched_off_for_the_home_folder_do_not_load(tmp_path):
     for name in ("on", "off", "back", "elsewhere"):
         write(tmp_path, f".gemini/extensions/{name}/gemini-extension.json", {"name": name})

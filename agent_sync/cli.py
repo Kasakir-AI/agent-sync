@@ -72,6 +72,7 @@ from .textmerge import save_baselines
 
 DUE_HOURS = 20
 NO_UPKEEP = "Upkeep and scheduling aren't supported on Windows yet."
+NO_RUN = "Upkeep isn't supported on Windows yet; `agent-sync run --dry-run` shows what a run would do."
 
 
 def online() -> bool:
@@ -87,8 +88,8 @@ def hours(n: float) -> str:
 
 
 def run(force: bool, echo: bool, dry: bool = False) -> int:
-    if not system.UPKEEP:
-        print(NO_UPKEEP, file=sys.stderr)
+    if not system.UPKEEP and not dry:
+        print(NO_RUN, file=sys.stderr)
         return 1
     cfg = load()
     echo = echo or sys.stdout.isatty()
@@ -108,7 +109,7 @@ def run(force: bool, echo: bool, dry: bool = False) -> int:
                 print("another agent-sync run is in progress")
             return 0
         return upkeep(cfg, log=Log(cfg.log_file, echo=echo or dry,
-                                   write=not dry and not cfg.log_file.is_symlink()),
+                                   write=not dry and not system.is_link(cfg.log_file)),
                       work=work, force=force, dry=dry, stack=stack)
 
 
@@ -335,7 +336,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
 
 def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
     root = work / "packages"
-    if root.is_symlink() or not cfg.skill_packages:
+    if system.is_link(root) or not cfg.skill_packages:
         pending.incomplete()
         return
     taken: set[str] = set()
@@ -351,7 +352,7 @@ def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
 
     for package in cfg.skill_packages:
         checkout = root / cleanup.checkout_name(package)
-        if checkout.is_symlink():
+        if system.is_link(checkout):
             pending.incomplete()
             continue
         code, out = tools.checkout(package, checkout)
@@ -397,7 +398,7 @@ def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
                 settle_collisions(log, guard, allowed)
         if (checkout / "agents").is_dir():
             manifest = checkout / ".cursor-plugin/plugin.json"
-            version = json.loads(manifest.read_text()).get("version", "0") if manifest.exists() else "0"
+            version = json.loads(manifest.read_text(encoding="utf-8")).get("version", "0") if manifest.exists() else "0"
             try:
                 log.lines(agents.mirror(checkout, package, cfg.home, cfg.agent_models, version, dry,
                                         cfg.agent_notes, enabled=cfg.agents))
@@ -907,7 +908,7 @@ def same_source(skill, root: Path | None, home: Path) -> bool:
         lock = skills.locked(home)
     else:
         try:
-            lock = json.loads((root / "skills-lock.json").read_text()).get("skills") or {}
+            lock = json.loads((root / "skills-lock.json").read_text(encoding="utf-8")).get("skills") or {}
         except (OSError, ValueError, AttributeError):
             lock = {}
     entry = lock.get(skill.name or skill.id)
@@ -940,7 +941,7 @@ def install_skills(cfg: Config, chosen: list, root: Path | None) -> int:
             failed += 1
             continue
         name = skill.name or skill.id
-        there = [folder / name for folder in sorted(roots) if (folder / name).exists() or (folder / name).is_symlink()]
+        there = [folder / name for folder in sorted(roots) if (folder / name).exists() or system.is_link(folder / name)]
         # an earlier install of this same skill is updated in place; anything else of that name needs a yes
         if there and not same_source(skill, root, cfg.home) and not replace_ok(skill, there):
             print(f"  kept your {name}: a skill of that name is already in {there[0].parent}")

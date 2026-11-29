@@ -28,10 +28,9 @@ def seed(home, relative, content=""):
     return path
 
 
-@pytest.mark.posix_only
 def test_list_detects_by_path_and_command_without_a_terminal(home, capsys):
     seed(home, ".gemini/antigravity/config")
-    seed(home, "bin/codex", "#!/bin/sh\n").chmod(0o755)
+    seed(home, "bin/codex.cmd" if sys.platform == "win32" else "bin/codex", "#!/bin/sh\n").chmod(0o755)
     assert cli.main(["agents"]) == 0
     out = capsys.readouterr().out
     assert "Claude Code (claude)  not installed, in step, source" in out

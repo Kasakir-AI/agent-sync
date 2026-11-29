@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import mcp, pending, tools
+from . import mcp, pending, system, tools
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ def forward(installed: str, target: str) -> bool:
 # ---------- npm ----------
 
 def npm_symlink(location: object) -> bool:
-    return isinstance(location, str) and Path(location).is_symlink()
+    return isinstance(location, str) and system.is_link(Path(location))
 
 
 def npm_listing(state: UpdateState | None = None) -> dict[str, Package] | None:

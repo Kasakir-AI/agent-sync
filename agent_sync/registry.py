@@ -5,6 +5,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import system
+
+
+def powershell(script: str) -> tuple[str, ...]:
+    """A PowerShell one-liner as a vendor's Windows install page gives it, whatever the account's script policy."""
+    return ("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script)
+
 
 @dataclass(frozen=True)
 class Tool:
@@ -24,6 +31,12 @@ class Tool:
     brew: tuple[str, str] | None
     installer: tuple[str, ...]
     updater: tuple[str, ...]
+    windows_installer: tuple[str, ...] = ()     # the vendor's own Windows installer; empty: `installer` is the same
+
+    @property
+    def install_command(self) -> tuple[str, ...]:
+        """The official installer for this system."""
+        return self.windows_installer or self.installer if system.WINDOWS else self.installer
 
     @property
     def agent_glob(self) -> str | None:
@@ -42,6 +55,7 @@ TOOLS: dict[str, Tool] = {
         detect=(".claude",), brew=("cask", "claude-code"),
         installer=("/bin/bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"),
         updater=("claude", "update"),
+        windows_installer=powershell("irm https://claude.ai/install.ps1 | iex"),
     ),
     "codex": Tool(
         id="codex", name="Codex", command="codex", skills_agents=("codex",),
@@ -51,6 +65,7 @@ TOOLS: dict[str, Tool] = {
         detect=(".codex",), brew=("cask", "codex"),
         installer=("/bin/sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"),
         updater=("codex", "update"),
+        windows_installer=powershell("irm https://chatgpt.com/codex/install.ps1 | iex"),
     ),
     "cursor": Tool(
         id="cursor", name="Cursor", command="cursor-agent", skills_agents=("cursor",),
@@ -60,6 +75,7 @@ TOOLS: dict[str, Tool] = {
         first_run=".cursor/cli-config.json", detect=(".cursor",), brew=("cask", "cursor-cli"),
         installer=("/bin/bash", "-c", "curl -fsS https://cursor.com/install | bash"),
         updater=("cursor-agent", "update"),
+        windows_installer=powershell("irm 'https://cursor.com/install?win32=true' | iex"),
     ),
     "gemini": Tool(
         id="gemini", name="Gemini CLI", command="gemini", skills_agents=("gemini-cli",),
@@ -75,9 +91,11 @@ TOOLS: dict[str, Tool] = {
         skills_dir=".gemini/config/skills", mcp=".gemini/config/mcp_config.json", mcp_format="antigravity-json",
         instructions=".gemini/GEMINI.md", roles=".agents/pstack-models.md",
         agents_dir=".gemini/config/agents", agent_format="antigravity-md", first_run=".gemini/antigravity-cli",
-        detect=(".gemini/antigravity", ".gemini/antigravity-cli", "/Applications/Antigravity.app"),
+        detect=(".gemini/antigravity", ".gemini/antigravity-cli",
+                "/Applications/Antigravity.app", "AppData/Local/Programs/antigravity"),    # the app: macOS, Windows
         brew=None, installer=("/bin/bash", "-c", "curl -fsSL https://antigravity.google/cli/install.sh | bash"),
         updater=("agy", "update"),
+        windows_installer=powershell("irm https://antigravity.google/cli/install.ps1 | iex"),
     ),
 }
 DEFAULT_AGENTS = ("claude", "codex", "cursor")

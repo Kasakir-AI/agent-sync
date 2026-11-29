@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import os
-import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import registry
+from . import registry, system
 
 INSTALL_ITEMS = ("homebrew", "git", "node", *registry.TOOLS)
 
@@ -69,7 +68,7 @@ class Config:
 
     @property
     def macos(self) -> bool:
-        return sys.platform == "darwin"
+        return system.MACOS
 
     @property
     def log_file(self) -> Path:
@@ -103,7 +102,7 @@ def config_path(home: Path) -> Path:
 def load(path: Path | None = None, home: Path | None = None) -> Config:
     home = home or Path.home()
     path = path or config_path(home)
-    return parse(path.read_text() if path.exists() else "", path, home)
+    return parse(path.read_text(encoding="utf-8") if path.exists() else "", path, home)
 
 
 def save_setting(home: Path, key: str, value) -> None:

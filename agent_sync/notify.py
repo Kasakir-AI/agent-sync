@@ -15,7 +15,7 @@ from collections.abc import Callable
 from queue import Empty, Queue
 from threading import Thread
 
-from . import __version__, pending, textmerge, tools
+from . import __version__, pending, system, textmerge, tools
 from .config import Config
 from .log import Log
 
@@ -260,7 +260,7 @@ def _inbox(command: str, cfg: Config, log: Log, warnings: list[str], removals: d
     contents = json.dumps([sorted(warnings), sorted(removals.items())]).encode()
     digest = hashlib.sha256(contents).hexdigest()
     path = cfg.state_dir / INBOX_FILE
-    if path.is_symlink():
+    if system.is_link(path):
         return
     seen = textmerge.load_baselines(path)
     if digest in seen:

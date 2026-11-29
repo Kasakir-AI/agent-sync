@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import json
-import shlex
 import shutil
 import sys
 import tomllib
 from pathlib import Path
 
-from . import pending, tomledit, tools, writes
+from . import pending, system, tomledit, tools, writes
 from .config import Config
 from .registry import TOOLS
 
@@ -30,9 +29,10 @@ def executable() -> list[str]:
     if not found:
         command = [sys.executable, "-m", MODULE]
         checkout = Path(__file__).resolve().parents[1]
-        if (checkout / "pyproject.toml").is_file():
-            return ["/usr/bin/env", f"PYTHONPATH={checkout}", *command]
+        if (checkout / "pyproject.toml").is_file() and not system.WINDOWS:   # Windows has no env; a checkout there
+            return ["/usr/bin/env", f"PYTHONPATH={checkout}", *command]      # is installed with pip install -e
         return command
+    found = system.disk_name(found)
     path = Path(found).absolute()
     for parent in path.parents:
         if parent.name == "Cellar":
@@ -45,17 +45,17 @@ def managed(value: object) -> bool:
     if not isinstance(value, dict) or value.get("type") != "command" or not isinstance(value.get("command"), str):
         return False
     try:
-        args = shlex.split(value["command"])
+        args = system.split_command(value["command"])
     except ValueError:
         return False
     if len(args) >= 2 and args[0] == "/usr/bin/env" and args[1].startswith("PYTHONPATH="):
         args = args[2:]
     if not args:
         return False
-    program = Path(args[0]).name
+    program = system.program_name(Path(args[0]).name)
     if program == COMMAND:
         return len(args) == 1 or len(args) == 2 and args[1] in (*JSON_FILES, "generic")
-    return (args[0] == sys.executable or program.startswith(("python", "pypy"))) and (
+    return (system.same_file(args[0], sys.executable) or program.startswith(("python", "pypy"))) and (
         args[1:3] == ["-m", MODULE] and (len(args) == 3 or len(args) == 4 and args[3] in (*JSON_FILES, "generic"))
     )
 
@@ -91,7 +91,7 @@ def json_update(text: str, tool: str, command: list[str], run: pending.Run) -> s
     data = json.loads(text)
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
-    wanted = {"type": "command", "command": shlex.join([*command, tool]), "padding": 0}
+    wanted = {"type": "command", "command": system.shell_command([*command, tool]), "padding": 0}
     if tool == "cursor":
         wanted["updateIntervalMs"] = 1000
     current = data.get("statusLine", MISSING)
@@ -118,12 +118,13 @@ def apply(home: Path, dry: bool, cfg: Config, run: pending.Run) -> list[str]:
 
         try:
             if dry:
-                text = path.read_text() if path.exists() else ("" if tool == "codex" else "{}")
+                text = path.read_text(encoding="utf-8") if path.exists() else ("" if tool == "codex" else "{}")
                 if change(text) != text:
                     verb = "create" if created else "update"
-                    lines.append(f"dry  would {verb} {path.relative_to(home)} ({TOOLS[tool].name} status line)")
+                    lines.append(f"dry  would {verb} {path.relative_to(home).as_posix()} "
+                                 f"({TOOLS[tool].name} status line)")
             elif writes.update_text(path, change, new_mode=0o600, empty="" if tool == "codex" else "{}"):
-                lines.append(f"{'created' if created else 'updated'} {path.relative_to(home)}")
+                lines.append(f"{'created' if created else 'updated'} {path.relative_to(home).as_posix()}")
         except writes.Raced as raced:
             pending.incomplete()
             lines.append(f"WARN  {raced}")

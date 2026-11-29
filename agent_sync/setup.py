@@ -1,7 +1,8 @@
 """`agent-sync setup`: discover agents and install missing prerequisites and enabled CLIs.
 
 Install Homebrew on macOS when needed, then git, Node, and the enabled CLIs. Use Homebrew when the account can
-write to it and the CLI is available there. Otherwise use the CLI's official installer.
+write to it and the CLI is available there. Otherwise use the CLI's official installer: on Windows its PowerShell
+installer, and winget for git and Node.
 `install_commands` in the config replaces the command for an item.
 Installing Homebrew asks for an administrator's password, so it only happens in an interactive terminal.
 """
@@ -14,10 +15,19 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import membership, tools
+from . import membership, system, tools
 from .registry import TOOLS
 
 HOMEBREW = ["/bin/bash", "-c", 'curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | bash']
+WINGET_IDS = {"git": "Git.Git", "node": "OpenJS.NodeJS.LTS"}       # as winget's own source names them
+
+
+def winget(item: str) -> list[str] | None:
+    """The winget command that installs git or Node on Windows, when winget is there."""
+    if not system.WINDOWS or not shutil.which("winget", path=tools.PATH):
+        return None
+    return ["winget", "install", "--id", WINGET_IDS[item], "--exact", "--source", "winget",
+            "--accept-package-agreements", "--accept-source-agreements"]
 
 
 @dataclass
@@ -38,12 +48,12 @@ def brew_prefix() -> Path | None:
 
 
 def is_admin() -> bool:
-    return sys.platform != "darwin" or "admin" in subprocess.run(
+    return not system.MACOS or "admin" in subprocess.run(
         ["id", "-Gn"], capture_output=True, encoding="utf-8", errors="replace", check=False).stdout.split()
 
 
 def has_git() -> bool:
-    if sys.platform == "darwin":
+    if system.MACOS:
         # /usr/bin/git is a stub until the Command Line Tools are installed, and running it opens a dialog.
         other = [p for p in tools.PATH.split(os.pathsep) if p != "/usr/bin" and (Path(p) / "git").exists()]
         return bool(other) or subprocess.run(["xcode-select", "-p"], capture_output=True, check=False).returncode == 0
@@ -57,7 +67,7 @@ def plan(cfg) -> list[Step]:
     prefix = brew_prefix()
     brew_ok = prefix is not None and tools.brew_writable(prefix)
     brew = str(prefix / "bin/brew") if prefix else "brew"
-    if sys.platform == "darwin" and prefix is None:
+    if system.MACOS and prefix is None:
         if "homebrew" in own:
             steps.append(Step("homebrew", "Homebrew (your command)", list(own["homebrew"])))
         elif is_admin():
@@ -80,17 +90,18 @@ def plan(cfg) -> list[Step]:
 
     if not has_git() and not any(s.item == "homebrew" and s.command for s in steps):
         # (the Homebrew installer brings the Command Line Tools, which include git)
-        add("git", "git", ["git"], ["xcode-select", "--install"] if sys.platform == "darwin" else None,
-            "install git with your system's package manager")
+        add("git", "git", ["git"], ["xcode-select", "--install"] if system.MACOS else winget("git"),
+            "install Git for Windows from https://git-scm.com/install/windows" if system.WINDOWS
+            else "install git with your system's package manager")
     if not shutil.which("npx", path=tools.PATH):
-        add("node", "Node (for npx)", ["node"], None,
+        add("node", "Node (for npx)", ["node"], winget("node"),
             "install Node from https://nodejs.org or your system's package manager")
     for tool in TOOLS.values():
         if tool.id in cfg.agents and not shutil.which(tool.command, path=tools.PATH):
             brew_args = None
-            if tool.brew and (tool.brew[0] == "formula" or sys.platform == "darwin"):
+            if tool.brew and (tool.brew[0] == "formula" or system.MACOS):
                 brew_args = [f"--{tool.brew[0]}", tool.brew[1]]
-            add(tool.id, tool.name, brew_args, list(tool.installer))
+            add(tool.id, tool.name, brew_args, list(tool.install_command))
     return steps
 
 
@@ -126,7 +137,7 @@ def run(cfg, dry: bool = False, yes: bool = False) -> int:
         print(f"\n== {s.label}")
         env = {**os.environ, "PATH": tools.PATH}
         try:
-            code = subprocess.run(s.command, env=env, check=False).returncode
+            code = subprocess.run(system.command(s.command, tools.PATH), env=env, check=False).returncode
         except OSError as e:
             code, why = 127, str(e)
         else:
@@ -145,6 +156,8 @@ def run(cfg, dry: bool = False, yes: bool = False) -> int:
     if any(s.item == "homebrew" for s in runnable):
         print("Note: Homebrew's installer printed how to add it to your shell's PATH; do that once.")
     local_bin = str(Path.home() / ".local/bin")
-    if local_bin not in os.environ.get("PATH", "").split(os.pathsep) and (Path(local_bin)).is_dir():
+    if system.WINDOWS:
+        print("Note: the installers add their folders to your PATH; open a new terminal to use the tools by name.")
+    elif local_bin not in os.environ.get("PATH", "").split(os.pathsep) and (Path(local_bin)).is_dir():
         print(f"Note: add {local_bin} to your shell's PATH to use the tools installed there by name.")
     return 1 if problems or still else 0

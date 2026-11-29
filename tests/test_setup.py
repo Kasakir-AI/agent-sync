@@ -1,4 +1,5 @@
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,9 +13,59 @@ def mac(tmp_path, monkeypatch):
     (tmp_path / "bin").mkdir()
     monkeypatch.setattr(tools, "PATH", str(tmp_path / "bin"))
     monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(setup.system, "MACOS", True)
+    monkeypatch.setattr(setup.system, "WINDOWS", False)
     monkeypatch.setattr(setup, "has_git", lambda: True)
     monkeypatch.setattr(setup, "is_admin", lambda: True)
     return tmp_path
+
+
+@pytest.fixture
+def windows(tmp_path, monkeypatch):
+    """Windows without Homebrew, whose PATH holds only what a test puts in tmp_path/bin; winget is there."""
+    (tmp_path / "bin").mkdir()
+    monkeypatch.setattr(tools, "PATH", str(tmp_path / "bin"))
+    monkeypatch.setattr(setup.system, "WINDOWS", True)
+    monkeypatch.setattr(setup.system, "MACOS", False)
+    monkeypatch.setattr(setup, "brew_prefix", lambda: None)
+    monkeypatch.setattr(setup, "has_git", lambda: False)
+    monkeypatch.setattr(setup.shutil, "which", lambda cmd, path=None: r"C:\winget.exe" if cmd == "winget" else None)
+    return tmp_path
+
+
+ALL_AGENTS = ["claude", "codex", "cursor", "gemini", "antigravity"]
+
+
+def test_windows_gets_the_vendors_powershell_installers_and_winget(windows):
+    steps = {s.item: s.command for s in setup.plan(Config(home=windows, agents=ALL_AGENTS))}
+    assert list(steps) == ["git", "node", *ALL_AGENTS]
+    winget = ["winget", "install", "--id"]
+    assert steps["git"][:4] == [*winget, "Git.Git"] and steps["node"][:4] == [*winget, "OpenJS.NodeJS.LTS"]
+    ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+    assert steps["claude"] == [*ps, "irm https://claude.ai/install.ps1 | iex"]
+    assert steps["codex"] == [*ps, "irm https://chatgpt.com/codex/install.ps1 | iex"]
+    assert steps["cursor"] == [*ps, "irm 'https://cursor.com/install?win32=true' | iex"]
+    assert steps["antigravity"] == [*ps, "irm https://antigravity.google/cli/install.ps1 | iex"]
+    assert steps["gemini"] == ["npm", "install", "-g", "@google/gemini-cli"]     # Gemini CLI has npm only
+
+
+def test_windows_without_winget_says_where_git_and_node_come_from(windows, monkeypatch):
+    monkeypatch.setattr(setup.shutil, "which", lambda cmd, path=None: None)
+    steps = {s.item: s for s in setup.plan(Config(home=windows, agents=["claude"]))}
+    assert steps["git"].command is None and "git-scm.com/install/windows" in steps["git"].advice
+    assert steps["node"].command is None and "nodejs.org" in steps["node"].advice
+
+
+def test_windows_setup_starts_each_installer_by_its_full_name(windows, monkeypatch, capsys):
+    started = []
+    monkeypatch.setattr(setup.system, "command", lambda args, path: [f"{args[0]}.exe", *args[1:]])
+    monkeypatch.setattr(setup.subprocess, "run", lambda args, **kwargs: started.append(args) or
+                        SimpleNamespace(returncode=0))
+    cfg = Config(home=windows, source="claude", agents=["claude"], install_commands={"node": ["npm", "--version"]})
+    setup.run(cfg, yes=True)
+    assert started[0][0] == "winget.exe" and started[1] == ["npm.exe", "--version"]
+    assert started[2][:2] == ["powershell.exe", "-NoProfile"]
+    assert "open a new terminal" in capsys.readouterr().out
 
 
 def fake_brew(tmp_path, writable=True):

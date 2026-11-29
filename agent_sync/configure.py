@@ -15,7 +15,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import instructions, membership, roles, skills, tomledit, tools
+from . import instructions, membership, roles, skills, system, tomledit, tools
 from .config import INSTALL_ITEMS, AgentModels, config_path, parse
 from .registry import TOOLS
 
@@ -54,17 +54,18 @@ class Editor:
                  say: Callable[[str], None] = print, dry_run: Callable[[], object] | None = None):
         self.home, self.path = home, path or config_path(home)
         self.ask_line, self.say, self.dry_run = ask, say, dry_run
-        self.text = self.saved = self.path.read_text() if self.path.exists() else ""
+        self.text = self.saved = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
         self.cfg = parse(self.text, self.path, home)     # a ValueError here: run() offers the editor instead
         self.did_save = False
         self.roles_path = roles.files(home, self.cfg.agents)[self.cfg.source]
-        self.roles_text = self.roles_saved = self.roles_path.read_text() if self.roles_path.exists() else None
+        self.roles_text = self.roles_saved = (self.roles_path.read_text(encoding="utf-8")
+                                              if self.roles_path.exists() else None)
         color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
         self.bold = (lambda s: f"\033[1m{s}\033[0m") if color else (lambda s: s)
         self.dim = (lambda s: f"\033[2m{s}\033[0m") if color else (lambda s: s)
 
     def short(self, path: Path) -> str:
-        return "~/" + str(path.relative_to(self.home)) if path.is_relative_to(self.home) else str(path)
+        return (Path("~") / path.relative_to(self.home) if path.is_relative_to(self.home) else path).as_posix()
 
     # ---------- asking ----------
 
@@ -114,7 +115,8 @@ class Editor:
         """Point the roles file at the current source tool, unless there are role edits not saved yet."""
         if self.roles_text == self.roles_saved:
             self.roles_path = roles.files(self.home, self.cfg.agents)[self.cfg.source]
-            self.roles_text = self.roles_saved = self.roles_path.read_text() if self.roles_path.exists() else None
+            self.roles_text = self.roles_saved = (self.roles_path.read_text(encoding="utf-8")
+                                                  if self.roles_path.exists() else None)
 
     def set(self, key: str, value, table: str | None = None) -> bool:
         return self.change(tomledit.set_value(self.text, table, key, value))
@@ -484,7 +486,7 @@ class Editor:
         if self.unsaved() and self.yes("Save your changes first?", True):
             self.save()
         open_in_editor(self.path, self.say)
-        self.text = self.saved = self.path.read_text() if self.path.exists() else ""
+        self.text = self.saved = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
         try:
             self.cfg = parse(self.text, self.path, self.home)
             self.refresh_roles()                        # the source tool may have been changed in the editor
@@ -506,8 +508,8 @@ class Editor:
             if path.exists():
                 shutil.copy2(path, path.with_name(path.name + ".bak"))
             tmp = path.with_name(path.name + ".agent-sync-new")
-            tmp.write_text(text if text.endswith("\n") or not text else text + "\n")
-            tmp.replace(path)
+            tmp.write_text(text if text.endswith("\n") or not text else text + "\n", encoding="utf-8", newline="\n")
+            system.replace(tmp, path)
             self.say(f"  Saved {self.short(path)}" + (f" (the old one is {path.name}.bak)" if old else ""))
         self.saved, self.roles_saved, self.did_save = self.text, self.roles_text, True
 

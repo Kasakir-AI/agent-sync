@@ -247,7 +247,6 @@ def test_module_command_handles_invalid_input(payload):
     assert not run.stderr
 
 
-@pytest.mark.posix_only
 def test_module_command_renders_a_payload():
     run = subprocess.run(
         [sys.executable, "-m", "agent_sync.statusline", "claude"],
