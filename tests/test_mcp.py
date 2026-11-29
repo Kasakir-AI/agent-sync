@@ -364,7 +364,7 @@ def test_a_dotted_codex_entry_is_skipped_with_a_warning_not_a_failure(tmp_path):
     assert tomllib.loads(path.read_text())["mcp_servers"] == {"same": {"url": "https://same.example"}}
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 def test_mirror_leaves_credentials_behind_and_names_the_variable(tmp_path):
     from tests.test_inventory import write
 

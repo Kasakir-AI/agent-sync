@@ -139,7 +139,7 @@ def test_google_review_groups_shared_resources_and_writes_each_mcp_format(tmp_pa
     assert (tmp_path / ".gemini/config/skills/native/SKILL.md").read_text() == "Native skill\n"
 
 
-@pytest.mark.posix_only     # Homebrew: its Cellar links are POSIX (the Windows setup route is in test_setup.py)
+@pytest.mark.macos("Homebrew's casks and formulae")     # the Windows setup route is in test_setup.py
 def test_google_setup_and_update_routes(tmp_path, monkeypatch):
     bin_dir = tmp_path / "bin"
     for command in ("npx", "brew"):

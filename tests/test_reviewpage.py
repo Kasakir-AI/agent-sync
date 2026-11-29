@@ -93,7 +93,7 @@ def test_only_the_local_token_url_can_get_or_change_settings(request_page, tmp_p
     assert not load(home=tmp_path).plugin_skills
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 def test_preview_is_read_only_and_apply_returns_backups_and_the_fresh_scan(request_page, tmp_path):
     paths = instructions.files(tmp_path)
     choice = make_choice(request_page, paths)
