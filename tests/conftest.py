@@ -6,6 +6,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# A test of what only some systems do carries the mark of those systems, with the reason:
+#   @pytest.mark.posix("POSIX permission bits")      @pytest.mark.macos("the Desktop launcher")
+# Every other test runs everywhere. A mark without a reason stops the run.
+SYSTEMS = {
+    "windows": ("win32",),
+    "macos": ("darwin",),
+    "linux": ("linux",),
+    "posix": ("darwin", "linux"),           # macOS and Linux
+}
+THIS_SYSTEM = "linux" if sys.platform.startswith("linux") else sys.platform
+
 
 def pytest_configure(config):
     # Tests write their files without naming an encoding, which on Windows means cp1252 and the files agent-sync
@@ -14,13 +25,22 @@ def pytest_configure(config):
     if sys.platform == "win32" and not sys.flags.utf8_mode:
         raise pytest.UsageError("Run the tests in UTF-8 mode on Windows: set PYTHONUTF8=1, or use python -X utf8 -m "
                                 "pytest.")
-    config.addinivalue_line("markers", "posix_only: can't pass on Windows yet. Each Windows port pull request removes "
-                            "the marks for what it ported (docs/windows-port.md).")
+    for mark, systems in SYSTEMS.items():
+        config.addinivalue_line("markers", f"{mark}(reason): runs only on {' and '.join(systems)}; says why")
+
+
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        for mark in item.iter_markers():
+            if mark.name in SYSTEMS and not (mark.args and isinstance(mark.args[0], str) and mark.args[0].strip()):
+                raise pytest.UsageError(f"{item.nodeid}: @pytest.mark.{mark.name} needs its reason, "
+                                        f'as in @pytest.mark.{mark.name}("POSIX permission bits")')
 
 
 def pytest_runtest_setup(item):
-    if sys.platform == "win32" and item.get_closest_marker("posix_only"):
-        pytest.skip("not ported to Windows yet")
+    for mark in item.iter_markers():
+        if mark.name in SYSTEMS and THIS_SYSTEM not in SYSTEMS[mark.name]:
+            pytest.skip(f"{mark.name} only: {mark.args[0]}")
 
 
 @pytest.fixture(autouse=True)

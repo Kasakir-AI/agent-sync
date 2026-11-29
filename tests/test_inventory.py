@@ -184,7 +184,7 @@ def test_inventory_only_loads_skill_directories_and_files_inside_plugin(tmp_path
     assert plugin.skill_names == {"kept"}
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("a file name with * and ?, which Windows can't hold")
 def test_gemini_enablement_matches_literal_path_characters(tmp_path):
     home = tmp_path / "home[1]?"
     for name in ("off", "on"):

@@ -16,7 +16,7 @@ def apply_claude_skill(home):
     writes.apply(home, steps, home / "backup")
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 def test_review_preserves_permissions_when_copying_a_new_skill_file(tmp_path):
     source = skills.folders(tmp_path)["claude"] / "example"
     source.mkdir(parents=True)
@@ -32,7 +32,7 @@ def test_review_preserves_permissions_when_copying_a_new_skill_file(tmp_path):
     subprocess.run([installed], check=True)
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 def test_review_updates_skill_files_without_changing_existing_permissions(tmp_path):
     source = skills.folders(tmp_path)["claude"] / "example"
     source.mkdir(parents=True)

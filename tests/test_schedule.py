@@ -2,6 +2,7 @@ import codecs
 import json
 import plistlib
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -20,7 +21,7 @@ def test_plist_and_systemd_units_are_valid(tmp_path):
     assert "OnUnitActiveSec=1h" in units["agent-sync.timer"] and "Persistent=true" in units["agent-sync.timer"]
 
 
-@pytest.mark.posix_only
+@pytest.mark.macos("the Desktop launcher")
 def test_launcher_runs_upkeep_and_dispatches_keys(tmp_path):
     exe = tmp_path / "agent-sync"
     exe.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
@@ -36,7 +37,7 @@ def test_launcher_runs_upkeep_and_dispatches_keys(tmp_path):
         assert calls.read_text().splitlines() == ["run --force --echo", *later]
 
 
-@pytest.mark.posix_only
+@pytest.mark.macos("the Desktop launcher")
 def test_launcher_is_added_kept_current_and_never_replaces_a_stranger(tmp_path, monkeypatch):
     p = schedule.launcher_path(tmp_path)
     assert schedule.refresh_launcher(tmp_path, dry=True) == f"would add the Desktop launcher {p}"
@@ -80,9 +81,8 @@ def test_unwanted_models_are_reported(tmp_path):
     assert checks.unwanted_models(tmp_path, []) == []
 
 
-@pytest.mark.posix_only
 def test_schedule_prefers_the_installed_command(tmp_path, monkeypatch):
-    exe = tmp_path / "agent-sync"
+    exe = tmp_path / ("agent-sync.exe" if sys.platform == "win32" else "agent-sync")
     exe.write_text("#!/bin/sh\n")
     exe.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
@@ -93,7 +93,7 @@ def test_schedule_prefers_the_installed_command(tmp_path, monkeypatch):
     assert cmd[1:] == ["-m", "agent_sync"] and pythonpath and "PYTHONPATH" in schedule.plist(tmp_path / "out")
 
 
-@pytest.mark.posix_only
+@pytest.mark.macos("launchd")
 def test_install_keeps_the_scheduled_run_output_private(tmp_path, monkeypatch):
     """launchd writes the run's output (which can quote instructions and settings) to a file only the user can read."""
     from stat import S_IMODE

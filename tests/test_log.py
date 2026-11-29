@@ -35,7 +35,7 @@ def test_mirror_lines_keep_their_own_kind_and_the_summary_counts_them(tmp_path):
     assert log.summary() == "1 change, 2 commands run, 1 warning, no problems"
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 def test_log_is_private_for_new_and_existing_files(tmp_path):
     from stat import S_IMODE
 

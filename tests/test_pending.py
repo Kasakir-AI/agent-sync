@@ -181,7 +181,7 @@ def test_a_package_prefix_keeps_every_major_version_of_it(tmp_path):
             assert pending.keeps("upgrade:npm:wrangler@5") is kept
 
 
-@pytest.mark.posix_only
+@pytest.mark.posix("POSIX permission bits")
 def test_state_records_are_private_when_created_or_unchanged(tmp_path):
     from stat import S_IMODE
 
