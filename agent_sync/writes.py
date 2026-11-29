@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from stat import S_IMODE
 
-from . import backups, instructions, mcp, review, roles, skills, tomledit
+from . import backups, instructions, mcp, review, roles, skills, system, tomledit
 from .config import Config
 from .registry import TOOLS
 from .review import (
@@ -99,7 +99,7 @@ def update(path: Path, plan: Callable[[bytes | None], bytes | None], *, new_mode
     changes between reading and renaming, plans once more from the new bytes; when it changes again, raises Raced."""
     for _ in range(2):
         target = Path(os.path.realpath(path))
-        if not follow_symlinks and (path.is_symlink() or target != path.parent.resolve() / path.name):
+        if not follow_symlinks and (system.is_link(path) or target != path.parent.resolve() / path.name):
             raise Raced(path)
         before = read_bytes(target)
         after = plan(before)
@@ -112,7 +112,7 @@ def update(path: Path, plan: Callable[[bytes | None], bytes | None], *, new_mode
             if check is not None:
                 check()
             if read_bytes(target) == before and Path(os.path.realpath(path)) == target:
-                temp.replace(target)
+                system.replace(temp, target)
                 return True
         finally:
             temp.unlink(missing_ok=True)
@@ -444,10 +444,10 @@ def apply_edits(home: Path, changes: list[Edit], backup_dir: Path | None = None,
         if check is not None:
             check()
         for edit, temp in staged:
-            temp.replace(edit.path)
+            system.replace(temp, edit.path)
     finally:
         for _, temp in staged:
-            if temp.is_symlink() or temp.exists():
+            if system.is_link(temp) or temp.exists():
                 temp.unlink()
     targets = {edit.target: edit.action for edit in changes}
     return [f"{'created' if action == 'create' else 'updated'} {shown(home, target)}"

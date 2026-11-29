@@ -1,7 +1,5 @@
 import json
 
-import pytest
-
 from agent_sync import duplicates
 from tests.test_skills import make_plugin, make_skill
 
@@ -38,15 +36,15 @@ def test_a_pack_installed_as_a_package_and_a_codex_plugin_is_reported(tmp_path):
         "~/.agents/skills (package someone/skills): grilling, tdd"]
 
 
-@pytest.mark.posix_only
 def test_switched_off_and_allowed_skills_are_not_reported(tmp_path):
     package(tmp_path, "someone/skills", ["grilling", "tdd"])
     codex_plugin(tmp_path, "pack@someone", ["grilling", "tdd"])
     codex_config(tmp_path, '[plugins."pack@someone"]\nenabled = false\n')
     assert duplicates.report(tmp_path) == []
 
+    tdd = tmp_path / ".codex/plugins/cache/someone/pack/1.0.0/skills/group/tdd/SKILL.md"
     codex_config(tmp_path, '[plugins."pack@someone"]\nenabled = true\n\n[[skills.config]]\n'
-                           f'path = "{tmp_path}/.codex/plugins/cache/someone/pack/1.0.0/skills/group/tdd/SKILL.md"\n'
+                           f'path = {json.dumps(str(tdd))}\n'
                            'enabled = false\n')
     assert duplicates.report(tmp_path) == [
         "Codex loads grilling more than once, from Codex plugin pack@someone; "

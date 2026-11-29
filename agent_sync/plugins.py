@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import backups, inventory, pending, tools
+from . import backups, inventory, pending, system, tools
 from .registry import DEFAULT_AGENTS, TOOLS
 
 MARKETPLACE = re.compile(r"^\s*Marketplace\s+`([^`]+)`")
@@ -130,13 +130,13 @@ def replacement_problem(old: inventory.Plugin, candidate: inventory.Plugin) -> s
 
 def remember(path: Path, choices: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as file:
         temp = Path(file.name)
         try:
             json.dump(choices, file, indent=2)
             file.write("\n")
             file.close()
-            temp.replace(path)
+            system.replace(temp, path)
         finally:
             temp.unlink(missing_ok=True)
 

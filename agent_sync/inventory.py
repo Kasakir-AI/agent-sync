@@ -10,7 +10,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import duplicates, mcp, skills
+from . import duplicates, mcp, skills, system
 from .registry import DEFAULT_AGENTS, inside
 
 MANIFESTS = {
@@ -102,7 +102,7 @@ def endpoint(server: dict) -> Endpoint | None:
 
 
 def object_at(path: Path) -> dict:
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"expected an object in {path}")
     return data
@@ -225,9 +225,9 @@ def gemini_enabled(rules: object, home: Path) -> bool:
     location = str(home).replace("\\", "/").rstrip("/") + "/"
     for rule in reversed(rules) if isinstance(rules, list) else ():
         if isinstance(rule, str):
-            pattern = rule.removeprefix("!")
+            pattern = system.path_text(rule.removeprefix("!"))
             pattern = re.sub(r"(/?)\\\*", r"(?:\1.*)?", re.escape(pattern))
-            if re.fullmatch(pattern, location):
+            if re.fullmatch(pattern, location, system.PATH_CASE):
                 return not rule.startswith("!")
     return True
 

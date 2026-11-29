@@ -1,9 +1,15 @@
 import json
+import os
 
 import pytest
 
 from agent_sync import backups, review, writes
 from agent_sync.config import Config
+
+
+def q(value):
+    """`value` as a quoted TOML (and JSON) string."""
+    return json.dumps(str(value))
 
 
 def server(path):
@@ -16,7 +22,8 @@ def setup(tmp_path, claude_dir, codex_dir, cursor_dir=None):
     (tmp_path / ".codex").mkdir()
     (tmp_path / ".codex/config.toml").write_text(
         '[mcp_servers.repl]\ncommand = "node"\n'
-        f'args = ["{codex_dir}/service.mjs"]\nenabled_tools = ["run"]\n\n[mcp_servers.repl.env]\nMODE = "prod"\n')
+        f'args = [{q(codex_dir / "service.mjs")}]\nenabled_tools = ["run"]\n\n'
+        '[mcp_servers.repl.env]\nMODE = "prod"\n')
     if cursor_dir:
         (tmp_path / ".cursor").mkdir()
         (tmp_path / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"repl": server(cursor_dir)}}))
@@ -30,7 +37,6 @@ def versioned(tmp_path, version, exists=True):
     return path
 
 
-@pytest.mark.posix_only
 def test_a_copy_naming_a_folder_that_is_gone_is_never_recommended(tmp_path):
     old, new = versioned(tmp_path, "1.0", exists=False), versioned(tmp_path, "2.0")
     setup(tmp_path, old, new)
@@ -39,10 +45,9 @@ def test_a_copy_naming_a_folder_that_is_gone_is_never_recommended(tmp_path):
     assert winner.tools == ("codex",)
     assert reasons == ["the other copies point at files that no longer exist"]
     stale = next(version for version in group.versions if version.tools == ("claude",))
-    assert review.cautions(stale, winner) == [f"stale: {old}/service.mjs no longer exists"]
+    assert review.cautions(stale, winner) == [f"stale: {old / 'service.mjs'} no longer exists"]
 
 
-@pytest.mark.posix_only
 def test_upkeep_replaces_stale_copies_with_the_working_one_and_keeps_tool_settings(tmp_path):
     old, new = versioned(tmp_path, "1.0", exists=False), versioned(tmp_path, "2.0")
     setup(tmp_path, old, new, cursor_dir=old)
@@ -59,14 +64,13 @@ def test_upkeep_replaces_stale_copies_with_the_working_one_and_keeps_tool_settin
     assert list(root.iterdir()) == [run.folder]
     assert "Claude Code and Cursor pointed at files that no longer exist; now Codex's version" in lines[0]
     for name in (".claude.json", ".cursor/mcp.json"):
-        assert json.loads((tmp_path / name).read_text())["mcpServers"]["repl"]["args"] == [f"{new}/service.mjs"]
+        assert json.loads((tmp_path / name).read_text())["mcpServers"]["repl"]["args"] == [str(new / "service.mjs")]
     assert 'enabled_tools = ["run"]' in (tmp_path / ".codex/config.toml").read_text()
     group, = review.scan(tmp_path, cfg).groups
     assert group.status == "same"
     assert writes.repair_mcp(tmp_path, cfg) == []
 
 
-@pytest.mark.posix_only
 def test_upkeep_leaves_stale_mcp_copies_with_local_credentials_alone(tmp_path):
     old, new = versioned(tmp_path, "1.0", exists=False), versioned(tmp_path, "2.0")
     setup(tmp_path, old, new)
@@ -81,7 +85,6 @@ def test_upkeep_leaves_stale_mcp_copies_with_local_credentials_alone(tmp_path):
     assert target.read_bytes() == before
 
 
-@pytest.mark.posix_only
 def test_working_copies_that_disagree_are_left_for_review(tmp_path):
     old, new = versioned(tmp_path, "1.0", exists=False), versioned(tmp_path, "2.0")
     other = versioned(tmp_path, "custom")
@@ -89,17 +92,17 @@ def test_working_copies_that_disagree_are_left_for_review(tmp_path):
     assert writes.repair_mcp(tmp_path, Config(home=tmp_path)) == []
 
 
-@pytest.mark.posix_only
 def test_paths_inside_values_are_checked_but_urls_and_package_names_are_not(tmp_path):
     there = versioned(tmp_path, "2.0")
+    gone_file, gone_dir = (tmp_path / "nowhere/x.mjs").as_posix(), str(tmp_path / "gone-dir/bin")
+    services = {"web": (there / "service.mjs").as_posix(), "gone": gone_file}     # JSON in a value: / needs no \\
     value = {"command": "node", "args": ["@scope/pkg/service", "https://example.com/a/b"],
-             "env": {"SERVICES": json.dumps({"web": f"{there}/service.mjs", "gone": f"{tmp_path}/nowhere/x.mjs"}),
-                     "PATHS": f"{there}:{tmp_path}/gone-dir/bin", "HOME_DIR": f"{tmp_path}/Folder With Spaces"}}
+             "env": {"SERVICES": json.dumps(services), "PATHS": f"{there}{os.pathsep}{gone_dir}",
+                     "HOME_DIR": str(tmp_path / "Folder With Spaces")}}
     (tmp_path / "Folder With Spaces").mkdir()
-    assert review.missing_paths(value) == (f"{tmp_path}/nowhere/x.mjs", f"{tmp_path}/gone-dir/bin")
+    assert review.missing_paths(value) == (gone_file, gone_dir)
 
 
-@pytest.mark.posix_only
 def test_only_the_servers_lines_change_in_a_settings_file_with_other_text(tmp_path):
     old, new = versioned(tmp_path, "1.0", exists=False), versioned(tmp_path, "2.0")
     setup(tmp_path, old, new)
@@ -115,14 +118,14 @@ def test_only_the_servers_lines_change_in_a_settings_file_with_other_text(tmp_pa
     assert sum(a != b for a, b in zip(before, after, strict=True)) == 1          # only the args line
 
 
-@pytest.mark.posix_only
 def test_a_file_the_server_creates_in_a_folder_that_exists_is_not_stale(tmp_path):
     there = versioned(tmp_path, "2.0")
     (tmp_path / "logs").mkdir()
     for log in ("new.log", "other.log"):
-        assert review.missing_paths({"command": "node", "args": [f"{there}/service.mjs"],
-                                     "env": {"LOG_FILE": f"{tmp_path}/logs/{log}"}}) == ()
-    assert review.missing_paths({"command": f"{tmp_path}/gone/bin/node", "args": []}) == (f"{tmp_path}/gone/bin/node",)
+        assert review.missing_paths({"command": "node", "args": [str(there / "service.mjs")],
+                                     "env": {"LOG_FILE": str(tmp_path / "logs" / log)}}) == ()
+    gone = str(tmp_path / "gone/bin/node")
+    assert review.missing_paths({"command": gone, "args": []}) == (gone,)
 
 
 @pytest.mark.parametrize("create_log_directory", [False, True])
@@ -147,7 +150,6 @@ def test_copies_that_differ_only_in_a_log_file_are_left_for_review(tmp_path, cre
     assert claude.read_text() == settings(claude_log)
 
 
-@pytest.mark.posix_only
 def test_a_copy_an_app_version_behind_is_brought_up_to_the_newest(tmp_path):
     old, new = versioned(tmp_path, "26.1117.31558"), versioned(tmp_path, "26.1120.41243")   # both folders still exist
     setup(tmp_path, old, new, cursor_dir=old)
@@ -158,10 +160,9 @@ def test_a_copy_an_app_version_behind_is_brought_up_to_the_newest(tmp_path):
     lines = writes.repair_mcp(tmp_path, cfg)
     assert "Claude Code and Cursor had an older version; now Codex's version (26.1120.41243)" in lines[0]
     for name in (".claude.json", ".cursor/mcp.json"):
-        assert json.loads((tmp_path / name).read_text())["mcpServers"]["repl"]["args"] == [f"{new}/service.mjs"]
+        assert json.loads((tmp_path / name).read_text())["mcpServers"]["repl"]["args"] == [str(new / "service.mjs")]
 
 
-@pytest.mark.posix_only
 def test_copies_that_differ_in_more_than_version_numbers_are_left_for_review(tmp_path):
     one, other = versioned(tmp_path, "1.0"), versioned(tmp_path, "2.0")
     setup(tmp_path, one, other)
@@ -188,7 +189,6 @@ def test_addresses_are_never_taken_for_versions(tmp_path, port):
     assert claude.read_text() == server_at("10.0.0.1")
 
 
-@pytest.mark.posix_only
 def test_repair_replans_instead_of_overwriting_a_concurrent_server_edit(tmp_path, monkeypatch):
     old, new = versioned(tmp_path, "1.0", exists=False), versioned(tmp_path, "2.0")
     setup(tmp_path, old, new)
@@ -208,7 +208,6 @@ def test_repair_replans_instead_of_overwriting_a_concurrent_server_edit(tmp_path
     assert json.loads(claude.read_text())["mcpServers"]["repl"] == {"url": "https://local.example/mcp"}
 
 
-@pytest.mark.posix_only
 def test_review_and_repair_warn_and_skip_malformed_mcp_settings(tmp_path, monkeypatch, capsys):
     from agent_sync import cli
 
@@ -239,14 +238,13 @@ def moved_checkout(tmp_path):
     return old, new, entry
 
 
-@pytest.mark.posix_only
 def test_upkeep_repairs_copies_left_at_a_checkout_s_old_folder(tmp_path):
     old, new, entry = moved_checkout(tmp_path)
     setup(tmp_path, new, new, cursor_dir=old)
     for name, folder in ((".claude.json", new), (".cursor/mcp.json", old)):
         (tmp_path / name).write_text(json.dumps({"mcpServers": {"repl": entry(folder)}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/tool.js", "mcp"]\nenabled_tools = ["run"]\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "tool.js")}, "mcp"]\nenabled_tools = ["run"]\n')
     cfg = Config(home=tmp_path)
 
     lines = writes.repair_mcp(tmp_path, cfg)
@@ -256,7 +254,6 @@ def test_upkeep_repairs_copies_left_at_a_checkout_s_old_folder(tmp_path):
     assert writes.repair_mcp(tmp_path, cfg) == []
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("stale", [
     {"command": "node", "args": ["{old}/tool.js", "serve"]},          # other settings differ too
     {"command": "node", "args": ["{old}/other.js", "mcp"]},           # a different file
@@ -264,10 +261,10 @@ def test_upkeep_repairs_copies_left_at_a_checkout_s_old_folder(tmp_path):
 def test_a_stale_copy_that_differs_by_more_than_the_folder_is_left_for_review(tmp_path, stale):
     old, new, entry = moved_checkout(tmp_path)
     setup(tmp_path, new, new, cursor_dir=old)
-    stale = json.loads(json.dumps(stale).replace("{old}", str(old)))
+    stale = json.loads(json.dumps(stale).replace("{old}", q(old)[1:-1]))
     (tmp_path / ".claude.json").write_text(json.dumps({"mcpServers": {"repl": entry(new)}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/tool.js", "mcp"]\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "tool.js")}, "mcp"]\n')
     (tmp_path / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"repl": stale}}))
     before = (tmp_path / ".cursor/mcp.json").read_bytes()
 
@@ -275,23 +272,21 @@ def test_a_stale_copy_that_differs_by_more_than_the_folder_is_left_for_review(tm
     assert (tmp_path / ".cursor/mcp.json").read_bytes() == before
 
 
-@pytest.mark.posix_only
 def test_upkeep_repairs_a_moved_path_inside_an_argument(tmp_path):
     old, new, _ = moved_checkout(tmp_path)
     setup(tmp_path, new, new, cursor_dir=old)
     for name, folder in ((".claude.json", new), (".cursor/mcp.json", old)):
         (tmp_path / name).write_text(json.dumps({"mcpServers": {"repl": {
-            "command": "node", "args": [f"--script={folder}/tool.js"]}}}))
+            "command": "node", "args": [f"--script={folder / 'tool.js'}"]}}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["--script={new}/tool.js"]\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q("--script=" + str(new / "tool.js"))}]\n')
 
     assert [line.split(" (")[0] for line in writes.repair_mcp(tmp_path, Config(home=tmp_path))] == [
         "updated ~/.cursor/mcp.json"]
     assert json.loads((tmp_path / ".cursor/mcp.json").read_text())["mcpServers"]["repl"]["args"] == [
-        f"--script={new}/tool.js"]
+        f"--script={new / 'tool.js'}"]
 
 
-@pytest.mark.posix_only
 def test_a_repair_needs_every_changed_path_to_be_the_same_move(tmp_path):
     """The checkout moved, and a separate output folder is gone too: the working copy's output folder is a
     different place, not the same move, so the stale copy is left for review."""
@@ -304,15 +299,14 @@ def test_a_repair_needs_every_changed_path_to_be_the_same_move(tmp_path):
     (tmp_path / ".claude.json").write_text(json.dumps({"mcpServers": {"repl": entry(new, tmp_path / "elsewhere/out")}}))
     (tmp_path / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"repl": entry(old, tmp_path / "gone/out")}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/tool.js"]\n\n'
-        f'[mcp_servers.repl.env]\nOUTPUT_DIR = "{tmp_path}/elsewhere/out"\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "tool.js")}]\n\n'
+        f'[mcp_servers.repl.env]\nOUTPUT_DIR = {q(tmp_path / "elsewhere/out")}\n')
     before = (tmp_path / ".cursor/mcp.json").read_bytes()
 
     assert writes.repair_mcp(tmp_path, Config(home=tmp_path)) == []
     assert (tmp_path / ".cursor/mcp.json").read_bytes() == before
 
 
-@pytest.mark.posix_only
 def test_upkeep_repairs_a_server_naming_a_moved_folder_and_a_file_inside_it(tmp_path):
     old, new, _ = moved_checkout(tmp_path)
     setup(tmp_path, new, new, cursor_dir=old)
@@ -322,8 +316,8 @@ def test_upkeep_repairs_a_server_naming_a_moved_folder_and_a_file_inside_it(tmp_
     for name, folder in ((".claude.json", new), (".cursor/mcp.json", old)):
         (tmp_path / name).write_text(json.dumps({"mcpServers": {"repl": entry(folder)}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/tool.js"]\n\n'
-        f'[mcp_servers.repl.env]\nTOOL_HOME = "{new}"\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "tool.js")}]\n\n'
+        f'[mcp_servers.repl.env]\nTOOL_HOME = {q(new)}\n')
 
     assert [line.split(" (")[0] for line in writes.repair_mcp(tmp_path, Config(home=tmp_path))] == [
         "updated ~/.cursor/mcp.json"]
@@ -331,7 +325,6 @@ def test_upkeep_repairs_a_server_naming_a_moved_folder_and_a_file_inside_it(tmp_
         "TOOL_HOME": str(new)}
 
 
-@pytest.mark.posix_only
 def test_a_different_log_path_alone_is_not_a_move(tmp_path):
     old, new, _ = moved_checkout(tmp_path)
     (tmp_path / "logs").mkdir()
@@ -343,15 +336,14 @@ def test_a_different_log_path_alone_is_not_a_move(tmp_path):
     (tmp_path / ".claude.json").write_text(json.dumps({"mcpServers": {"repl": entry(tmp_path / "logs/run.log")}}))
     (tmp_path / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"repl": entry(tmp_path / "gone/run.log")}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/tool.js"]\n\n'
-        f'[mcp_servers.repl.env]\nLOG_FILE = "{tmp_path}/logs/run.log"\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "tool.js")}]\n\n'
+        f'[mcp_servers.repl.env]\nLOG_FILE = {q(tmp_path / "logs/run.log")}\n')
     before = (tmp_path / ".cursor/mcp.json").read_bytes()
 
     assert writes.repair_mcp(tmp_path, Config(home=tmp_path)) == []
     assert (tmp_path / ".cursor/mcp.json").read_bytes() == before
 
 
-@pytest.mark.posix_only
 def test_a_folder_setting_follows_the_move_of_the_script_inside_it(tmp_path):
     """~/tool moved to ~/Projects/tool: TOOL_HOME=~/tool is not 'missing' (its parent, home, exists), but it
     follows the same move as the script, so the whole copy is repaired."""
@@ -366,8 +358,8 @@ def test_a_folder_setting_follows_the_move_of_the_script_inside_it(tmp_path):
     for name, folder in ((".claude.json", new), (".cursor/mcp.json", old)):
         (tmp_path / name).write_text(json.dumps({"mcpServers": {"repl": entry(folder)}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/server.js"]\n\n'
-        f'[mcp_servers.repl.env]\nTOOL_HOME = "{new}"\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "server.js")}]\n\n'
+        f'[mcp_servers.repl.env]\nTOOL_HOME = {q(new)}\n')
 
     assert [line.split(" (")[0] for line in writes.repair_mcp(tmp_path, Config(home=tmp_path))] == [
         "updated ~/.cursor/mcp.json"]
@@ -375,7 +367,6 @@ def test_a_folder_setting_follows_the_move_of_the_script_inside_it(tmp_path):
         "TOOL_HOME": str(new)}
 
 
-@pytest.mark.posix_only
 def test_a_live_path_under_the_old_parent_is_not_moved_along(tmp_path):
     """tool/ moved into Projects/, but logs/ beside it did not: a stale copy logging there keeps that for review."""
     old, new, _ = moved_checkout(tmp_path)
@@ -391,14 +382,13 @@ def test_a_live_path_under_the_old_parent_is_not_moved_along(tmp_path):
                          (".cursor/mcp.json", entry(old, tmp_path / "logs/out.log"))):
         (tmp_path / name).write_text(json.dumps({"mcpServers": {"repl": server}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/tool.js"]\n\n'
-        f'[mcp_servers.repl.env]\nLOG_FILE = "{tmp_path}/Projects/logs/out.log"\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "tool.js")}]\n\n'
+        f'[mcp_servers.repl.env]\nLOG_FILE = {q(tmp_path / "Projects/logs/out.log")}\n')
     before = (tmp_path / ".cursor/mcp.json").read_bytes()
     assert writes.repair_mcp(tmp_path, Config(home=tmp_path)) == []
     assert (tmp_path / ".cursor/mcp.json").read_bytes() == before
 
 
-@pytest.mark.posix_only
 def test_a_folder_argument_follows_the_move_of_the_script(tmp_path):
     new = tmp_path / "Projects/tool"
     new.mkdir(parents=True)
@@ -411,6 +401,6 @@ def test_a_folder_argument_follows_the_move_of_the_script(tmp_path):
     for name, folder in ((".claude.json", new), (".cursor/mcp.json", old)):
         (tmp_path / name).write_text(json.dumps({"mcpServers": {"repl": entry(folder)}}))
     (tmp_path / ".codex/config.toml").write_text(
-        f'[mcp_servers.repl]\ncommand = "node"\nargs = ["{new}/run.js", "--cwd", "{new}"]\n')
+        f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "run.js")}, "--cwd", {q(new)}]\n')
     assert [line.split(" (")[0] for line in writes.repair_mcp(tmp_path, Config(home=tmp_path))] == [
         "updated ~/.cursor/mcp.json"]

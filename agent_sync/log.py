@@ -28,7 +28,7 @@ class WarningAcks:
         self.path = state_dir / ACK_FILE
         cutoff = time.time() - ACK_AGE
         self.entries = {
-            key: stamp for key, stamp in ({} if self.path.is_symlink() else load_baselines(self.path)).items()
+            key: stamp for key, stamp in ({} if system.is_link(self.path) else load_baselines(self.path)).items()
             if type(stamp) in (int, float) and stamp > cutoff
         }
 
@@ -41,7 +41,7 @@ class WarningAcks:
 
     def save(self, warnings: list[str]) -> None:
         self.entries.update(dict.fromkeys(map(self.key, warnings), time.time()))
-        if not self.path.is_symlink() and (self.entries or self.path.exists()):
+        if not system.is_link(self.path) and (self.entries or self.path.exists()):
             save_baselines(self.path, self.entries)
 
 
@@ -60,7 +60,7 @@ class Log:
         line = f"{datetime.now().strftime(STAMP)} {kind:<5} {message}"
         if self.write:
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | system.NOFOLLOW, 0o600)
-            with os.fdopen(fd, "a") as f:
+            with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as f:
                 f.write(line + "\n")
         self.kinds[kind] += 1
         if self.echo and kind != "WARN":
@@ -70,7 +70,7 @@ class Log:
         """Warnings from the latest finished run and anything logged since. A run repeats every warning that still
         holds, so an older run's warning that the latest run did not repeat has been resolved."""
         try:
-            text = self.path.read_text()
+            text = self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return []
         # Start at the newest run without a failed check: a failed check may have missed repeating a warning.
@@ -106,13 +106,13 @@ class Log:
 
     def prune(self, days: int, now: datetime | None = None, *, dry: bool = False) -> int:
         """Drop lines older than `days`. Rewrites the file in place (same inode, so a viewer keeps following)."""
-        if self.path.is_symlink():
+        if system.is_link(self.path):
             self("WARN", f"skipped symlink {self.path}")
             return 0
         if not self.path.is_file():
             return 0
         cutoff = ((now or datetime.now()) - timedelta(days=days)).strftime(STAMP)
-        lines = self.path.read_text().splitlines(keepends=True)
+        lines = self.path.read_text(encoding="utf-8").splitlines(keepends=True)
         kept = []
         retain = True
         for line in lines:
@@ -121,7 +121,7 @@ class Log:
             if retain:
                 kept.append(line)
         if not dry and len(kept) != len(lines):
-            with self.path.open("r+") as f:
+            with self.path.open("r+", encoding="utf-8", newline="\n") as f:
                 f.write("".join(kept))
                 f.truncate()
                 os.fsync(f.fileno())

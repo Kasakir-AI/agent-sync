@@ -132,15 +132,15 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
     Returns a change line, a "WARN ..." line when a file agent-sync did not make has its name, or None."""
     p = launcher_path(home)
     text = launcher(path)
-    if p.exists() and LAUNCHER_MARK not in p.read_text(errors="replace"):
+    if p.exists() and LAUNCHER_MARK not in p.read_text(errors="replace", encoding="utf-8"):
         return f"WARN  {p} has the Desktop launcher's name, but agent-sync did not make it; left alone"
-    if p.exists() and p.read_text() == text:
+    if p.exists() and p.read_text(encoding="utf-8") == text:
         return None
     verb = ("would update" if p.exists() else "would add") if dry else ("updated" if p.exists() else "added")
     if not dry:
         p.parent.mkdir(parents=True, exist_ok=True)
         backups.save(p, follow=True)
-        p.write_text(text)
+        p.write_text(text, encoding="utf-8", newline="\n")
         p.chmod(0o755)
     return f"{verb} the Desktop launcher {p}"
 
@@ -154,7 +154,7 @@ def install(home: Path, state_dir: Path, with_launcher: bool = False) -> list[st
         state_dir.chmod(0o700)
         (state_dir / OUTPUT_FILE).touch(mode=0o600)    # launchd creates it world-readable otherwise
         (state_dir / OUTPUT_FILE).chmod(0o600)
-        p.write_text(plist(state_dir / OUTPUT_FILE))
+        p.write_text(plist(state_dir / OUTPUT_FILE), encoding="utf-8", newline="\n")
         domain = f"gui/{os.getuid()}"
         subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
         subprocess.run(["launchctl", "bootstrap", domain, str(p)], check=True)
@@ -163,7 +163,7 @@ def install(home: Path, state_dir: Path, with_launcher: bool = False) -> list[st
         d = systemd_dir(home)
         d.mkdir(parents=True, exist_ok=True)
         for name, text in systemd_units().items():
-            (d / name).write_text(text)
+            (d / name).write_text(text, encoding="utf-8", newline="\n")
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
         subprocess.run(["systemctl", "--user", "enable", "--now", "agent-sync.timer"], check=True)
         done.append(f"Scheduled: {d}/agent-sync.timer (hourly and after login). "
@@ -197,7 +197,7 @@ def uninstall(home: Path) -> list[str]:
                 done.append(f"Removed {systemd_dir(home) / name}")
         subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
     p = launcher_path(home)
-    if p.exists() and LAUNCHER_MARK in p.read_text():
+    if p.exists() and LAUNCHER_MARK in p.read_text(encoding="utf-8"):
         p.unlink()
         done.append(f"Removed {p}")
     return done or ["Nothing was installed."]

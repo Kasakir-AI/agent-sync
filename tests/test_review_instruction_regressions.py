@@ -4,7 +4,6 @@ from agent_sync import instructions, review, writes
 from agent_sync.config import Config
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("already_copied", [False, True])
 def test_review_removes_superseded_mirrored_instructions(tmp_path, already_copied):
     paths = instructions.files(tmp_path)
@@ -115,7 +114,6 @@ def test_review_ignores_third_party_instruction_blocks(tmp_path):
     assert versions[source].digest == versions[target].digest
 
 
-@pytest.mark.posix_only
 def test_review_keeps_content_after_an_unmatched_third_party_start(tmp_path):
     source = instructions.files(tmp_path)["claude"]
     source.parent.mkdir(parents=True)

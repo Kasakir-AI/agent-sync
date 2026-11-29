@@ -15,6 +15,8 @@ from functools import cache
 from importlib import resources
 from pathlib import Path
 
+from . import system
+
 SKIP = {".git", "node_modules", "vendor", "dist", "build", "target", ".venv", "venv", "__pycache__", ".next",
         ".nuxt", ".svelte-kit", ".turbo", ".cache", "coverage", ".tox", "Pods", "DerivedData", ".gradle"}
 DEPTH = 4
@@ -67,7 +69,7 @@ class Catalog:
 
 @cache
 def load() -> Catalog:
-    data = json.loads(resources.files("agent_sync").joinpath("skill_catalog.json").read_text())
+    data = json.loads(resources.files("agent_sync").joinpath("skill_catalog.json").read_text(encoding="utf-8"))
     commits = data["sources"]
     skills = {s["id"]: Skill(s["id"], s["source"], s["path"], s["title"], s["summary"], commits[s["source"]],
                              s.get("name", s["id"]))
@@ -105,7 +107,7 @@ def scan(root: Path) -> Project:
         except OSError:
             continue
         for entry in entries:
-            if entry.is_symlink():
+            if system.is_link(entry):
                 continue
             if entry.is_dir():
                 if depth < DEPTH and entry.name not in SKIP:
@@ -125,11 +127,11 @@ def dependencies(path: Path) -> set[str]:
     name = path.name
     try:
         if name == "package.json":
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             return {dep.lower() for key in ("dependencies", "devDependencies", "peerDependencies",
                                             "optionalDependencies") for dep in (data.get(key) or {})}
         if name == "pyproject.toml":
-            data = tomllib.loads(path.read_text())
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
             project = data.get("project", {})
             specs = list(project.get("dependencies", []))
             specs += [spec for group in project.get("optional-dependencies", {}).values() for spec in group]
@@ -140,22 +142,23 @@ def dependencies(path: Path) -> set[str]:
             names |= {dep for group in poetry.get("group", {}).values() for dep in group.get("dependencies", {})}
             return {requirement(spec) for spec in specs} | {dep.lower() for dep in names} - {"python", ""}
         if re.fullmatch(r"requirements.*\.(txt|in)", name):
-            return {requirement(line) for line in path.read_text().splitlines()
+            return {requirement(line) for line in path.read_text(encoding="utf-8").splitlines()
                     if line.strip() and not line.lstrip().startswith(("#", "-"))} - {""}
         if name == "Pipfile":
-            data = tomllib.loads(path.read_text())
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
             return {dep.lower() for key in ("packages", "dev-packages") for dep in data.get(key, {})}
         if name == "Cargo.toml":
-            data = tomllib.loads(path.read_text())
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
             return {dep.lower() for key in ("dependencies", "dev-dependencies") for dep in data.get(key, {})}
         if name == "go.mod":
             return {match.lower() for match in re.findall(r"^\s*(?:require\s+)?([\w.-]+\.[\w./-]+)\s+v",
-                                                          path.read_text(), re.M)}
+                                                          path.read_text(encoding="utf-8"), re.M)}
         if name == "composer.json":
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             return {dep.lower() for key in ("require", "require-dev") for dep in (data.get(key) or {})}
         if name == "Gemfile":
-            return {gem.lower() for gem in re.findall(r"""^\s*gem\s+["']([^"']+)""", path.read_text(), re.M)}
+            return {gem.lower() for gem in re.findall(r"""^\s*gem\s+["']([^"']+)""",
+                                                      path.read_text(encoding="utf-8"), re.M)}
     except (OSError, ValueError, AttributeError, TypeError):
         return set()
     return set()
@@ -196,7 +199,7 @@ def evidence_for(tech: Technology, project: Project) -> str | None:
     for name in tech.content_files:
         for relative in sorted(f for f in project.files if f == name or f.endswith(f"/{name}")):
             try:
-                text = (project.root / relative).read_text(errors="replace")[:200_000]
+                text = (project.root / relative).read_text(errors="replace", encoding="utf-8")[:200_000]
             except OSError:
                 continue
             for pattern in tech.content_patterns:

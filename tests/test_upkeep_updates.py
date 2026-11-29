@@ -1,4 +1,5 @@
 import json
+import sys
 import urllib.request
 from datetime import UTC, datetime
 from io import BytesIO
@@ -103,13 +104,16 @@ def commands(tmp_path, monkeypatch):
 
 
 def program(home, name, actual=None):
-    target = write(home, actual or f"bin/{name}", "#!/bin/sh\nexit 127\n")
+    """A program on the tests' PATH, as a link to `actual` when given. On Windows it is a .cmd, as npm's are, so
+    the PATH lookup finds it."""
+    suffix, body = (".cmd", "@exit /b 127\r\n") if sys.platform == "win32" else ("", "#!/bin/sh\nexit 127\n")
+    target = write(home, f"{actual}{suffix}" if actual else f"bin/{name}{suffix}", body)
     target.chmod(0o755)
     if actual:
-        link = home / "bin" / name
+        link = home / "bin" / f"{name}{suffix}"
         link.parent.mkdir(exist_ok=True)
         link.symlink_to(target)
-    return home / "bin" / name
+    return home / "bin" / f"{name}{suffix}"
 
 
 def servers(home, path=".claude.json", **entries):
@@ -241,7 +245,6 @@ def test_global_skill_bulk_update_backs_up_all_locked_installs(tmp_path, monkeyp
     assert changed.read_text() == "updated"
 
 
-@pytest.mark.posix_only
 def test_gemini_update_backs_up_only_updatable_extension_folders(tmp_path, monkeypatch, commands):
     program(tmp_path, "gemini")
     changed = write(tmp_path, ".gemini/extensions/changed/gemini-extension.json", '{"name":"changed"}')
@@ -298,7 +301,6 @@ def test_failed_standalone_update_preserves_resolved_executable(tmp_path, monkey
     assert S_IMODE(saved.stat().st_mode) == 0o755
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("installed", "available", "expected"), [
     ("1.9.0", "1.10.0", "install"),
     ("1.9.0", "1.9.0", "current"),
@@ -330,7 +332,6 @@ def test_antigravity_plugins_use_the_installed_marketplace(tmp_path, commands, i
         assert commands.lines == []
 
 
-@pytest.mark.posix_only
 def test_antigravity_missing_config_or_disabled(tmp_path, commands):
     program(tmp_path, "agy")
     tools.update_plugins(commands.log, home=tmp_path, enabled=["antigravity"])
@@ -509,7 +510,6 @@ UV_TUV = ["uv", "tool", "upgrade", "tuv==0.3.0"]
 BREW_WGET = ["brew", "upgrade", "--formula", "wget"]
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("setting", "dry", "expected"), [
     (False, False, []),
     (True, False, [NPM_ONE, PIPX_PIX, UV_TUV]),
@@ -580,7 +580,6 @@ def test_mcp_programs_never_update_interpreters_or_switched_off_servers(tmp_path
     assert commands.read == commands.ran == []
 
 
-@pytest.mark.posix_only
 def test_global_homebrew_tools_skip_another_accounts_homebrew(tmp_path, monkeypatch, commands):
     program(tmp_path, "brew", "brew/bin/brew")
     monkeypatch.setattr(tools, "brew_writable", lambda prefix: False)
@@ -601,7 +600,6 @@ def test_antigravity_ids_that_could_be_flags_or_paths_are_never_passed_on(tmp_pa
     assert commands.ran == []
 
 
-@pytest.mark.posix_only
 def test_claude_plugins_update_only_at_user_scope_and_back_up_their_state(tmp_path, monkeypatch, commands):
     from datetime import datetime
 
@@ -670,7 +668,6 @@ def global_npm(tmp_path, commands, releases, *, keep=(), majors=False, dry=False
     return run.questions()
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("released", "installs", "waits"), [
     (SETTLED, True, None),
     (FRESH, False, "it is under 2 days old"),
@@ -683,7 +680,6 @@ def test_same_major_release_installs_once_it_is_two_days_old(tmp_path, commands,
         assert ("info", f"wrangler 4.3.0 (npm) waits: {waits}") in commands.lines
 
 
-@pytest.mark.posix_only
 def test_new_major_is_asked_about_and_only_the_same_major_installs(tmp_path, commands):
     questions = global_npm(tmp_path, commands, {"4.1.0": SETTLED, "4.3.0": SETTLED, "5.0.0": SETTLED})
     assert questions == {WRANGLER_5: ASK_5}
@@ -691,14 +687,12 @@ def test_new_major_is_asked_about_and_only_the_same_major_installs(tmp_path, com
     assert ("WARN", f"approval required to {ASK_5}") in commands.lines
 
 
-@pytest.mark.posix_only
 def test_new_major_under_two_days_old_is_not_asked_about_yet(tmp_path, commands):
     assert global_npm(tmp_path, commands, {"4.1.0": SETTLED, "4.3.0": SETTLED, "5.0.0": FRESH}) == {}
     assert commands.ran == [["npm", "install", "-g", "wrangler@4.3.0"]]
     assert ("info", "wrangler 5.0.0 (npm) waits: it is under 2 days old") in commands.lines
 
 
-@pytest.mark.posix_only
 def test_approved_new_major_installs_and_its_question_is_done(tmp_path, commands):
     state = Config(home=tmp_path).state_dir
     state.mkdir(parents=True)
@@ -709,7 +703,6 @@ def test_approved_new_major_installs_and_its_question_is_done(tmp_path, commands
     assert json.loads((state / pending.FILENAME).read_text()) == {}
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("keep", "asked"), [
     (["upgrade:npm:wrangler"], {}),
     ([WRANGLER_5], {}),
@@ -721,19 +714,16 @@ def test_keep_installed_keeps_the_installed_major(tmp_path, commands, keep, aske
     assert commands.ran == [["npm", "install", "-g", "wrangler@4.3.0"]]
 
 
-@pytest.mark.posix_only
 def test_a_later_major_is_a_new_question_after_keeping_one(tmp_path, commands):
     releases = {"4.1.0": SETTLED, "4.3.0": SETTLED, "5.0.0": SETTLED, "6.0.0": SETTLED}
     assert list(global_npm(tmp_path, commands, releases, keep=[WRANGLER_5])) == ["upgrade:npm:wrangler@6"]
 
 
-@pytest.mark.posix_only
 def test_the_newest_release_in_the_major_wins_over_a_later_published_backport(tmp_path, commands):
     global_npm(tmp_path, commands, {"4.1.0": SETTLED, "4.3.0": SETTLED, "4.1.2": SETTLED, "5.0.0": SETTLED})
     assert commands.ran == [["npm", "install", "-g", "wrangler@4.3.0"]]
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("releases", "left"), [
     ({"4.1.0": SETTLED}, {}),                                                   # current now
     ({"4.1.0": SETTLED, "6.0.0": SETTLED}, {"upgrade:npm:wrangler@6"}),        # a newer major replaces it
@@ -768,14 +758,12 @@ def test_a_failed_listing_ends_no_question(tmp_path, commands):
     assert json.loads((state / pending.FILENAME).read_text()) == saved
 
 
-@pytest.mark.posix_only
 def test_global_major_updates_installs_a_new_major_without_asking(tmp_path, commands):
     assert global_npm(tmp_path, commands, {"4.1.0": SETTLED, "5.0.0": SETTLED}, majors=True) == {}
     assert commands.ran == [["npm", "install", "-g", "wrangler@5.0.0"]]
     assert not any(kind == "WARN" for kind, _ in commands.lines)
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("keep", ["upgrade:npm:wrangler", WRANGLER_5])
 def test_global_major_updates_respects_keep_installed(tmp_path, commands, keep):
     releases = {"4.1.0": SETTLED, "4.3.0": SETTLED, "5.0.0": SETTLED}
@@ -783,7 +771,6 @@ def test_global_major_updates_respects_keep_installed(tmp_path, commands, keep):
     assert commands.ran == [["npm", "install", "-g", "wrangler@4.3.0"]]
 
 
-@pytest.mark.posix_only
 def test_homebrew_upgrades_now_asks_for_a_new_major_and_never_waits(tmp_path, commands):
     program(tmp_path, "brew", "brew/bin/brew")
     commands.output[BREW_JSON] = brew_outdated(
@@ -799,7 +786,6 @@ def test_homebrew_upgrades_now_asks_for_a_new_major_and_never_waits(tmp_path, co
     assert commands.read == [BREW_JSON]          # no release-time lookups for Homebrew
 
 
-@pytest.mark.posix_only
 def test_dry_run_says_what_it_would_upgrade_and_ask_and_records_nothing(tmp_path, monkeypatch, commands, capsys):
     program(tmp_path, "npm")
     npm_releases(commands.output, {"wrangler": ("4.1.0", {"4.1.0": SETTLED, "4.3.0": SETTLED, "5.0.0": SETTLED})})
@@ -841,7 +827,6 @@ def test_one_run_shares_one_npm_cache_for_mcp_pins_and_tools(tmp_path, monkeypat
     assert len({cache for _, cache in caches}) == 1 and None not in {cache for _, cache in caches}
 
 
-@pytest.mark.posix_only
 def test_uv_upgrades_the_existing_tool_at_the_guarded_version(tmp_path, commands, pypi):
     program(tmp_path, "uv")
     commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
@@ -852,7 +837,6 @@ def test_uv_upgrades_the_existing_tool_at_the_guarded_version(tmp_path, commands
     assert commands.ran == [["uv", "tool", "upgrade", "demo==1.1.0"]]
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("receipt_variant", ["bare", "extras", "custom"])
 def test_uv_updates_a_pinned_tool_with_its_installation_requirements(tmp_path, commands, pypi, receipt_variant):
     program(tmp_path, "uv")
@@ -886,7 +870,6 @@ def test_uv_updates_a_pinned_tool_with_its_installation_requirements(tmp_path, c
         assert any("requires a manual upgrade" in message for _, message in commands.lines)
 
 
-@pytest.mark.posix_only
 def test_pipx_keeps_extras_and_leaves_tools_from_a_url_alone(tmp_path, commands, pypi):
     program(tmp_path, "pipx")
     commands.output[PIPX_LIST] = json.dumps({"venvs": {
@@ -916,7 +899,6 @@ def test_pipx_leaves_custom_environments_alone(tmp_path, commands, pypi, locatio
     assert commands.ran == []
 
 
-@pytest.mark.posix_only
 def test_pipx_upgrades_the_suffixed_environment_in_place(tmp_path, commands, pypi):
     program(tmp_path, "pipx")
     commands.output[PIPX_LIST] = json.dumps({"venvs": {
@@ -931,7 +913,6 @@ def test_pipx_upgrades_the_suffixed_environment_in_place(tmp_path, commands, pyp
     assert commands.ran == [["pipx", "install", "--force", "--suffix=-test", "demo[feature]==1.1.0"]]
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("manager", "expected"), [
     ("pipx", ["pipx", "install", "--force", "--python={python}", "demo==1.1.0"]),
     ("uv", ["uv", "tool", "upgrade", "demo==1.1.0"]),
@@ -965,7 +946,6 @@ def test_python_tool_upgrades_to_the_newest_compatible_release(tmp_path, command
     assert commands.ran == [expected]
 
 
-@pytest.mark.posix_only
 def test_pypi_upgrade_waits_for_a_compatible_distribution_to_settle(tmp_path, commands, pypi):
     program(tmp_path, "uv")
     commands.output[UV_LIST] = "demo v1.0.0\n- demo\n"
@@ -981,7 +961,6 @@ def test_pypi_upgrade_waits_for_a_compatible_distribution_to_settle(tmp_path, co
     assert ("info", "demo 1.1.0 (uv) waits: it is under 2 days old") in commands.lines
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize(("installed", "releases", "target"), [
     ("1.2.0.post1", {"1.2.0": SETTLED}, None),          # a post release is newer than its base release
     ("1.0", {"1.0.0": SETTLED}, None),                  # the same release, spelled two ways
@@ -996,7 +975,6 @@ def test_pipx_never_reinstalls_the_same_or_an_older_release(tmp_path, commands, 
     assert commands.ran == ([["pipx", "install", "--force", f"tool=={target}"]] if target else [])
 
 
-@pytest.mark.posix_only
 def test_a_failed_pypi_lookup_skips_the_tool_with_information_only(tmp_path, commands, pypi):
     program(tmp_path, "uv")
     commands.output[UV_LIST] = "tuv v0.2.0\n- tuv\n"
@@ -1006,7 +984,6 @@ def test_a_failed_pypi_lookup_skips_the_tool_with_information_only(tmp_path, com
     assert commands.lines == [("info", "tuv (uv) is skipped this run: its releases could not be looked up")]
 
 
-@pytest.mark.posix_only
 def test_pypi_releases_skip_pre_releases_and_yanked_files(tmp_path, commands, pypi):
     program(tmp_path, "pipx")
     commands.output[PIPX_LIST] = pipx_list(black="1.0.0")
@@ -1021,7 +998,6 @@ def test_pypi_releases_skip_pre_releases_and_yanked_files(tmp_path, commands, py
     assert commands.ran == [["pipx", "install", "--force", "black==1.1.0"]]
 
 
-@pytest.mark.posix_only
 def test_an_unknown_interpreter_version_does_not_block_upgrades(tmp_path, commands, pypi):
     program(tmp_path, "pipx")
     commands.output[PIPX_LIST] = json.dumps({"venvs": {"demo": {"metadata": {
@@ -1033,7 +1009,6 @@ def test_an_unknown_interpreter_version_does_not_block_upgrades(tmp_path, comman
     assert commands.ran == [["pipx", "install", "--force", "demo==1.1.0"]]
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("receipt", [
     '[tool]\nrequirements = [{ name = "demo", specifier = "<2" }]\n',
     '[tool]\nrequirements = [{ name = "demo", specifier = "==1.0.0" }]\nexcludes = ["heavy"]\n',
@@ -1055,7 +1030,6 @@ def test_uv_leaves_ranged_or_excluding_installs_to_a_manual_upgrade(tmp_path, co
     assert any("requires a manual upgrade" in message for _, message in commands.lines)
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("receipt", [
     None,
     "[tool",
@@ -1079,7 +1053,6 @@ def test_uv_skips_unverified_or_custom_receipts(tmp_path, commands, pypi, receip
     assert any("requires a manual upgrade" in message for _, message in commands.lines)
 
 
-@pytest.mark.posix_only
 def test_pipx_leaves_out_an_interpreter_that_moved(tmp_path, commands, pypi):
     program(tmp_path, "pipx")
     commands.output[PIPX_LIST] = json.dumps({"venvs": {"demo": {"metadata": {
@@ -1093,7 +1066,6 @@ def test_pipx_leaves_out_an_interpreter_that_moved(tmp_path, commands, pypi):
     assert commands.ran == [["pipx", "install", "--force", "demo==1.1.0"]]
 
 
-@pytest.mark.posix_only
 def test_uv_does_not_ask_about_a_major_it_cannot_install(tmp_path, commands, pypi):
     program(tmp_path, "uv")
     python = program(tmp_path, "python3.10")
@@ -1113,7 +1085,6 @@ def test_uv_does_not_ask_about_a_major_it_cannot_install(tmp_path, commands, pyp
     assert any("requires a manual upgrade" in message for _, message in commands.lines)
 
 
-@pytest.mark.posix_only
 def test_uv_keeps_the_python_request_and_says_nothing_when_current(tmp_path, commands, pypi):
     program(tmp_path, "uv")
     tool_dir = tmp_path / "uv tools"
@@ -1146,7 +1117,6 @@ def test_npm_listing_skips_linked_packages(tmp_path, monkeypatch):
     assert list(upgrades.npm_listing(published)) == ["wrangler"]
 
 
-@pytest.mark.posix_only
 def test_npm_leaves_globals_at_versions_the_registry_never_published(tmp_path, commands):
     """npm records no source for a global installed from git, a tarball or a fork; a version the registry never
     published is the sign that it isn't the registry's package, so the registry's namesake must not replace it."""
