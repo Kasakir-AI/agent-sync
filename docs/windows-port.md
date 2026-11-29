@@ -129,7 +129,13 @@ macOS and Linux.
 - [x] Unit: the suite passes on Windows (3.11 and 3.13) and Linux. 30 test functions lost their `posix_only`.
 - [x] Task Scheduler on Windows 11 accepts the definition `install` writes (registered disabled under another
       name, read back, deleted). The real PowerShell dialogs return the button clicked and the items checked.
-- [ ] Live on Windows 11: `install`, a scheduled run at login and on the hour, a dialog from it, `uninstall`.
+- [x] Live on Windows 11, a standard account: `install` registers `agent-sync`, and Task Scheduler reads it back
+      with the logon trigger (+2 minutes), the hourly trigger and `conhost.exe --headless ... run --scheduled`.
+      `status --json` then says `schedule_installed: true`. `uninstall` removes the task and `task.xml`, and a
+      second `uninstall` says "Nothing was installed." and exits 0.
+- [x] Live, sandboxed home: a real `run --force` copies the seeded skills, and `run --force --scheduled` started
+      by `conhost.exe --headless`, as the task starts it, finishes in 3 seconds without waiting on its console.
+- [ ] Not yet seen: a dialog opened by a run that Task Scheduler itself started, at login or on the hour.
 - [x] Perf: n/a.
 
 ## What is left

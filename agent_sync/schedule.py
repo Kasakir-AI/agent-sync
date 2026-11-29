@@ -39,7 +39,7 @@ def command(path: str | None = None) -> tuple[list[str], str | None]:
     no command installed, this Python runs this copy of the package."""
     exe = shutil.which("agent-sync", path=path)
     if exe:
-        return [exe], None
+        return [system.disk_name(exe)], None      # agent-sync.exe as the folder spells it, not PATHEXT's .EXE
     return [sys.executable, "-m", "agent_sync"], str(Path(__file__).resolve().parents[1])
 
 
