@@ -23,8 +23,8 @@ macOS and Linux.
 | 1 | The base: `agent_sync/system.py`, locking and private files, UTF-8 subprocess output, a Windows CI job | main | merged |
 | 2 | Files: atomic writes, backups and restore, links and junctions, UTF-8 file text, how paths are shown; `run --dry-run` works. Agents: each agent's folders on Windows, and `setup` with the PowerShell installers (was PR 3) | 1 | merged |
 | 3 | Folded into 2 | | |
-| 4 | Schedule and prompts: Task Scheduler, a desktop prompt or the terminal, and a real `run` | 2 | this one |
-| 5 | Release: `install.ps1`, `update_self` on Windows, docs, and the README platform line | 2, 4 | |
+| 4 | Schedule and prompts: Task Scheduler, a desktop prompt or the terminal, and a real `run` | 2 | merged, #31 |
+| 5 | Release: `install.ps1`, `update_self` on Windows, docs, and the README platform line | 2, 4 | this one |
 
 ## Rules for every PR
 
@@ -103,7 +103,7 @@ macOS and Linux.
       `run --dry-run` plans the whole run with npm's answers and leaves every agent's settings file unchanged.
 - [x] Perf: n/a. `system.tree` replaces `rglob` with one `scandir` per folder.
 
-## PR 4: schedule, prompts and a real run
+## PR 4: schedule, prompts and a real run (merged, #31)
 
 - [x] Depends on: PR 2.
 - [x] A real `run` on Windows: `system.UPKEEP`, `cli.NO_RUN` and `cli.NO_UPKEEP` are gone, with the checks that
@@ -143,6 +143,25 @@ macOS and Linux.
       Automation, so a screen reader may not reach them.
 - [x] Perf: n/a.
 
+## PR 5: install script and the platform line
+
+- [x] `install.ps1` at the repository root, run as `irm .../install.ps1 | iex`. It installs git with winget and
+      uv with uv's installer when they are missing, then agent-sync with `uv tool install --force`, then runs
+      `agent-sync setup`. `AGENT_SYNC_SOURCE` and `AGENT_SYNC_NO_SETUP=1` let CI install the checkout.
+- [x] Windows won't overwrite a running `agent-sync.exe` (a scheduled run, or the status line Claude Code runs):
+      uv fails with "used by another process". The script and `update_self` rename the running programs to
+      `.old` first (`system.set_aside`), put them back when the install fails (`system.put_back`), and delete a
+      `.old` on the next try.
+- [x] The script asks uv for no Python version. Asking for another one than the installed copy has makes uv rebuild
+      the copy's folder, which fails while a program from it runs and leaves the folder broken.
+- [x] `update_self`: `how_installed` knows a `uv tool install` (`/uv/tools/agent-sync`, with either separator), and
+      updates it with `uv tool upgrade agent-sync`, or from git to the newest release with
+      `uv tool install --force git+<repo>@<tag>`. pipx installs are known on Windows too.
+- [x] The README says macOS, Linux and Windows 10 and 11, and `docs/install.md` has a Windows section.
+- [x] CI runs `install.ps1` on `windows-latest` against the checkout.
+- [x] Live on Windows 11, under Windows PowerShell 5.1 with `agent-sync.exe` running: the script installs over it
+      and exits 0, `setup` runs, and the installed copy reports itself as a uv install.
+- [ ] Left: the permanent POSIX-only skip for the tests that check permission bits.
 ## What is left
 
 The 33 functions still marked, by what they need:
