@@ -12,10 +12,12 @@ macOS and Linux.
 - PR 4 is merged (#31): a real `run`, `install` and `uninstall` with Task Scheduler, and the run's questions in
   the terminal or a desktop dialog.
 - PR 5 is merged (#33): `install.ps1`, agent-sync updating itself with uv, and the README's platform line.
-- `posix_only` is gone. A test of what only some systems do carries the mark of those systems and its reason
+- `posix_only` is gone (#34). A test of what only some systems do carries the mark of those systems and its reason
   (`tests/conftest.py`), and runs only there.
-- The suite on Windows 11 (Python 3.11 and 3.13): 797 passed, 33 skipped. On Linux (WSL Ubuntu, Python 3.14):
-  815 passed, 15 skipped. Every skip names its system and why.
+- The gaps found on the way are closed before the first release with Windows (below): npm's `.cmd` programs,
+  uv's tools folder, files saved with a byte order mark, and updating agent-sync with uv while it runs.
+- The suite on Windows 11 (Python 3.11 and 3.13): 809 passed, 29 skipped. On Linux (WSL Ubuntu, Python 3.14):
+  822 passed, 16 skipped. Every skip names its system and why.
 
 ## Landing order
 
@@ -209,7 +211,8 @@ What runs only on some systems, by mark (`pytest -rs` lists each case):
 - `posix`, Homebrew (10): its Cellar and casks exist on macOS and Linux.
 - `posix`, a file name with `*` and `?` (1), which Windows can't hold.
 - `macos` (6): the Desktop launcher, launchd's private output, and setup's Homebrew and Command Line Tools.
-- `windows` (7): junctions, `readlink`'s prefix, the retrying rename, the status line's short names.
+- `windows` (8): junctions, `readlink`'s prefix, the retrying rename, a running program set aside, the status
+  line's short names.
 
 Found on the way, for later:
 
