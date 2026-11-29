@@ -10,9 +10,8 @@
   installs it from PyPI too.
 - Existing installs keep updating as before: Homebrew from the tap, and a copy installed from git to the newest
   release's git tag. pipx and uv name an install after its package, so a copy from git moves to the name
-  `kasakir-agent-sync` with its update to this release, and the old entry, `agent-sync`, stays in `pipx list` or
-  `uv tool list`. Remove a pipx one with `pipx uninstall agent-sync`. Don't remove a uv one with
-  `uv tool uninstall agent-sync`, which deletes the programs the new one uses: delete its folder in `uv tool dir`.
+  `kasakir-agent-sync` with its update to this release. The run after the update removes the old entry,
+  `agent-sync`, from `uv tool list` or `pipx list`.
 - With uv or pipx in `update_global_tools`, upkeep leaves agent-sync to update itself. Before, it also looked up
   a copy from git on PyPI under `agent-sync`, the other project, and said it needed a manual upgrade.
 
