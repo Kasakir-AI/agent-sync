@@ -26,7 +26,7 @@ Windows 10 and 11.
 Requires Python 3.11+, git, and Node (for `npx`).
 
 ```sh
-brew install kasakir-ai/tap/agent-sync    # or: pipx install git+https://github.com/Kasakir-AI/agent-sync.git
+uv tool install kasakir-agent-sync        # or: pipx install kasakir-agent-sync, or: brew install kasakir-ai/tap/agent-sync
 agent-sync setup                          # find your agents; install missing prerequisites and CLIs
 agent-sync run --dry-run                  # see what the first run would change
 agent-sync run --force                    # first run, every step on screen
@@ -45,7 +45,12 @@ agent-sync install                        # schedule it with Task Scheduler
 The schedule wakes hourly and at login and does the work once every 20 hours, so a day the computer was off is
 caught up soon after it starts. On Linux it is a systemd user timer: run `loginctl enable-linger` to let it run
 while you're logged out. On Windows it is a Task Scheduler task that runs without a window, and a run's questions
-come up in a dialog. Installing without Homebrew or pipx, setup options and uninstalling: [install](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/install.md).
+come up in a dialog.
+
+On PyPI the package is `kasakir-agent-sync` (`agent-sync` there is another project); the commands are `agent-sync`
+and `agent-sync-statusline`. A copy installed from git (`pipx install git+https://github.com/Kasakir-AI/agent-sync.git`
+or `uv tool install git+...`) still works and keeps updating to each release's tag. Installing without uv, pipx or
+Homebrew, setup options and uninstalling: [install](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/install.md).
 
 ## Everyday commands
 

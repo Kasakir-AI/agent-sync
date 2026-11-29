@@ -2,15 +2,16 @@
 #
 #   irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex
 #
-# It installs git with winget when it is missing, uv with its own installer when it is missing, and agent-sync with
-# `uv tool install` (uv finds a Python 3.11 or later, or brings its own). Then it runs `agent-sync setup`, which finds your agents and
-# installs Node and the agent CLIs you choose. Run it again to reinstall; agent-sync then updates itself.
+# It installs git with winget when it is missing, uv with its own installer when it is missing, and agent-sync from
+# PyPI, where it is kasakir-agent-sync, with `uv tool install` (uv finds a Python 3.11 or later, or brings its own).
+# Then it runs `agent-sync setup`, which finds your agents and installs Node and the agent CLIs you choose. Run it
+# again to reinstall; agent-sync then updates itself.
 #
-# AGENT_SYNC_SOURCE installs from another place (a checkout's folder, for example), and AGENT_SYNC_NO_SETUP=1 skips
-# `agent-sync setup`.
+# AGENT_SYNC_SOURCE installs from another place (a checkout's folder, or git+https://github.com/Kasakir-AI/agent-sync.git
+# for the newest commit), and AGENT_SYNC_NO_SETUP=1 skips `agent-sync setup`.
 
 $ErrorActionPreference = 'Stop'
-$source = 'git+https://github.com/Kasakir-AI/agent-sync.git'
+$source = 'kasakir-agent-sync'
 if ($env:AGENT_SYNC_SOURCE) { $source = $env:AGENT_SYNC_SOURCE }
 
 function Test-Program([string]$Name) {

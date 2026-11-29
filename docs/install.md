@@ -1,12 +1,18 @@
 # Install
 
-Requires Python 3.11+, git, and Node (for `npx`). Without Homebrew or
-[pipx](https://pipx.pypa.io), give it a virtual environment of its own:
+Requires Python 3.11+, git, and Node (for `npx`). agent-sync is on PyPI as `kasakir-agent-sync` (`agent-sync`
+there is another project); the commands are `agent-sync` and `agent-sync-statusline`. Install it with
+[uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io), or with Homebrew, and it updates itself the same
+way. Without any of them, give it a virtual environment of its own:
 `python3 -m venv ~/.local/share/agent-sync/venv && ~/.local/share/agent-sync/venv/bin/pip install
-git+https://github.com/Kasakir-AI/agent-sync.git`, then link `~/.local/share/agent-sync/venv/bin/agent-sync` into a
-folder on your PATH. 
+kasakir-agent-sync`, then link `~/.local/share/agent-sync/venv/bin/agent-sync` into a folder on your PATH.
+
+A copy installed from git, as these pages said before 0.11 (`pipx install git+https://github.com/Kasakir-AI/agent-sync.git`,
+`uv tool install git+...` or `pip install git+...`), keeps working and keeps updating to the newest release's
+git tag.
+
 ```sh
-brew install kasakir-ai/tap/agent-sync      # or: pipx install git+https://github.com/Kasakir-AI/agent-sync.git
+uv tool install kasakir-agent-sync      # or: pipx install kasakir-agent-sync, or: brew install kasakir-ai/tap/agent-sync
 agent-sync setup                  # discover agents and install missing prerequisites and enabled CLIs
 agent-sync config                 # change the settings by answering questions (optional)
 agent-sync review                 # compare settings across the tools and choose which versions to keep
@@ -33,10 +39,10 @@ while you are logged out.
 ## Windows
 
 In PowerShell, run `irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex`. The script
-installs git with winget when it is missing, then uv with uv's own installer, then agent-sync with
-`uv tool install`. Then it runs `agent-sync setup`. Setup installs Node with winget and each agent with its
+installs git with winget when it is missing, then uv with uv's own installer, then agent-sync from PyPI with
+`uv tool install kasakir-agent-sync`. Then it runs `agent-sync setup`. Setup installs Node with winget and each agent with its
 vendor's PowerShell installer. Run the script again to reinstall. Set `AGENT_SYNC_SOURCE` to install from a checkout's
-folder, and `AGENT_SYNC_NO_SETUP=1` to skip setup.
+folder or from git, and `AGENT_SYNC_NO_SETUP=1` to skip setup.
 
 `agent-sync install` registers the Task Scheduler task `agent-sync`. It runs two minutes after you log in, then
 hourly, without a window. A run's questions come up in a dialog. `agent-sync uninstall` removes the task.
