@@ -7,11 +7,13 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from functools import cache
 from importlib import metadata
 from pathlib import Path
+from typing import NamedTuple
 
-from . import __version__, backups, mcp, pending, system, upgrades
+from . import DISTRIBUTION, __version__, backups, mcp, pending, system, upgrades
 from .registry import DEFAULT_AGENTS, TOOLS, Tool, inside
 from .upgrades import UpdateState
 
@@ -421,22 +423,120 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
 
 def how_installed(prefix: str | None = None) -> tuple[str, str]:
     """How this copy of agent-sync was installed: ("homebrew", brew prefix), ("pipx" or "uv", repo URL when that
-    tool installed it from git, else ""), ("git", repo URL), or ("other", why it can't update itself)."""
+    tool installed it from git, else "" for PyPI), ("git", repo URL), or ("other", why it can't update itself).
+    pipx and uv name the install after the package: kasakir-agent-sync, from PyPI or from git."""
     real = system.path_text(os.path.realpath(prefix or sys.prefix))
     if "/Cellar/agent-sync/" in real + "/":
         return "homebrew", real.split("/Cellar/")[0]
+    # Only where agent_sync was imported from: a uv launcher puts itself on sys.path as a zip, and a lookup there
+    # keeps agent-sync.exe open, so update_self could not set it aside on Windows.
+    site = str(Path(__file__).resolve().parents[1])
     try:
-        direct = json.loads(metadata.distribution("agent-sync").read_text("direct_url.json") or "{}")
-    except (metadata.PackageNotFoundError, ValueError):
+        found = next(iter(metadata.distributions(name=DISTRIBUTION, path=[site])), None)
+        direct = json.loads(found and found.read_text("direct_url.json") or "{}")
+    except ValueError:
         direct = {}
     url = direct.get("url", "") if direct.get("vcs_info", {}).get("vcs") == "git" else ""
-    if "/pipx/venvs/agent-sync" in real:
+    if f"/pipx/venvs/{DISTRIBUTION}" in real:
         return "pipx", url
     if (Path(real) / "uv-receipt.toml").is_file():     # `uv tool install`, as install.ps1 does, in any UV_TOOL_DIR
         return "uv", url
     if url:
         return "git", url
     return "other", "it runs from a source checkout or a plain pip install"
+
+
+REPOSITORY = "https://github.com/Kasakir-AI/agent-sync"
+OLD_NAME = "agent-sync"         # the uv tool or pipx venv of a copy from git before 0.11
+TRASH = ".old-agent-sync"       # where the old uv tool goes on its way out, inside this tool's own folder
+
+
+class Source(NamedTuple):
+    manager: str        # "uv" or "pipx"
+    package: str
+    git: str            # the git URL it was installed from, "" for any other source
+    programs: tuple[Path, ...] = ()
+
+
+def recorded_source(folder: Path) -> Source | None:
+    """What a uv tool's receipt or a pipx venv's metadata records about the package it installed. uv writes
+    `git = "https://github.com/o/r?rev=v1"`, pipx `"package_or_url": "git+https://github.com/o/r@v1"`."""
+    try:
+        if (receipt := folder / "uv-receipt.toml").is_file():
+            tool = tomllib.loads(receipt.read_text(encoding="utf-8-sig"))["tool"]
+            first = tool["requirements"][0]
+            programs = tuple(Path(entry["install-path"]) for entry in tool.get("entrypoints", []))
+            source = Source("uv", first["name"], first.get("git", ""), programs)
+        elif (meta := folder / "pipx_metadata.json").is_file():
+            main = json.loads(meta.read_text(encoding="utf-8-sig"))["main_package"]
+            spec = main["package_or_url"]
+            source = Source("pipx", main["package"], spec.removeprefix("git+") if spec.startswith("git+") else "")
+        else:
+            return None
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return None
+    return source if isinstance(source.package, str) and isinstance(source.git, str) else None
+
+
+def repository(url: str) -> str:
+    """A git URL without its ref, query or .git, so a uv receipt's and a pipx spec's name one repository alike."""
+    url = url.split("#")[0].split("?")[0]
+    head, at, ref = url.rpartition("@")
+    if at and "/" not in ref:                       # git+https://host/o/r@v1, not ssh://git@host/o/r
+        url = head
+    return url.rstrip("/").removesuffix(".git").casefold()
+
+
+def starts_from(program: Path, folder: Path) -> bool:
+    """The program runs the Python in `folder`: a link into it (macOS, Linux), or a uv launcher or script that
+    names it (Windows copies the launcher, which names its Python inside)."""
+    real = Path(os.path.realpath(program))
+    if real.is_relative_to(os.path.realpath(folder)):
+        return True
+    try:
+        data = real.read_bytes().lower()
+    except OSError:
+        return False
+    return any(str(path).encode().lower() in data for path in (folder, folder.as_posix()))
+
+
+def remove_old_tool(log, dry: bool = False, prefix: str | None = None) -> None:
+    """A copy from git that updates to 0.11 lands under the package's name, kasakir-agent-sync, and its old entry,
+    agent-sync, stays beside it. Remove that entry when it came from git, from this copy's repository or
+    Kasakir-AI/agent-sync (`agent-sync` on PyPI is another project): uv's by deleting its folder, since
+    `uv tool uninstall` would delete the programs the two share, and pipx's with `pipx uninstall`, which keeps them.
+    A folder in use stays until the next run."""
+    here = Path(os.path.realpath(prefix or sys.prefix))
+    if here.name != DISTRIBUTION or (mine := recorded_source(here)) is None:
+        return              # not the uv or pipx tool kasakir-agent-sync
+    old = here.parent / OLD_NAME
+    if not dry:
+        shutil.rmtree(here / TRASH, ignore_errors=True)
+    theirs = recorded_source(old)
+    if theirs is None or (theirs.manager, theirs.package) != (mine.manager, OLD_NAME) or not theirs.git:
+        return
+    if repository(theirs.git) not in {repository(url) for url in (REPOSITORY, mine.git) if url}:
+        return
+    entry = f"the old {theirs.manager} entry {OLD_NAME} ({old})"
+    if dry:
+        log("dry", f"would remove {entry}, left behind by the update to {DISTRIBUTION}")
+        return
+    if theirs.manager == "pipx":
+        code, out = sh(["pipx", "uninstall", OLD_NAME], timeout=300)
+        if code:
+            log("info", f"{entry} stays until the next run: {out}")
+            return
+    else:
+        if still := next((p for p in theirs.programs if p.exists() and starts_from(p, old)), None):
+            log("skip", f"{entry} stays: {still} still runs it")
+            return
+        try:
+            old.rename(here / TRASH)        # all at once: uv never sees a tool half deleted
+        except OSError as error:
+            log("info", f"{entry} stays until the next run: {error.strerror or error}")
+            return
+        shutil.rmtree(here / TRASH, ignore_errors=True)
+    log("ok", f"removed {entry}, left behind by the update to {DISTRIBUTION}")
 
 
 def release_number(version: str) -> tuple[int, ...] | None:
@@ -474,9 +574,9 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
             return False
         args = ["brew", "upgrade", "--formula", "agent-sync"]
     elif kind == "pipx" and not where:
-        args = ["pipx", "upgrade", "agent-sync"]
+        args = ["pipx", "upgrade", DISTRIBUTION]          # from PyPI
     elif kind == "uv" and not where:
-        args = ["uv", "tool", "upgrade", "agent-sync"]
+        args = ["uv", "tool", "upgrade", DISTRIBUTION]
     elif kind in ("pipx", "uv", "git"):        # from a git repository: to its newest release, never to main
         tag = latest_release(where)
         if tag is None:

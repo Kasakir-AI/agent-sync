@@ -22,7 +22,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import mcp, pending, system, tools
+from . import DISTRIBUTION, mcp, pending, system, tools
+
+SELF = {"agent-sync", DISTRIBUTION}      # its own pipx folder or uv tool; agent-sync is one from git before 0.11
 
 
 @dataclass(frozen=True)
@@ -386,6 +388,8 @@ def listed(state: UpdateState, manager: str) -> bool:
 def upgrade(log, dry: bool, state: UpdateState, manager: str, name: str, *, majors: bool, why: str = "") -> None:
     """Upgrade one installed package within the guard; `majors` installs a settled new major version without
     asking. Each package is looked at once per run."""
+    if manager in ("pipx", "uv") and name in SELF:
+        return          # agent-sync updates itself, once, with its programs set aside (tools.update_self)
     if (manager, name) in state.handled:
         return
     state.handled.add((manager, name))

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+**On PyPI as kasakir-agent-sync**
+
+- agent-sync is on PyPI as `kasakir-agent-sync` (`agent-sync` there is another project). The commands are still
+  `agent-sync` and `agent-sync-statusline`. Install it with `uv tool install kasakir-agent-sync` or
+  `pipx install kasakir-agent-sync`, and it updates itself with `uv tool upgrade` or `pipx upgrade`. `install.ps1`
+  installs it from PyPI too.
+- Existing installs keep updating as before: Homebrew from the tap, and a copy installed from git to the newest
+  release's git tag. pipx and uv name an install after its package, so a copy from git moves to the name
+  `kasakir-agent-sync` with its update to this release. The run after the update removes the old entry,
+  `agent-sync`, from `uv tool list` or `pipx list`.
+- A copy installed with `uv tool install` from git can't make that move by itself: uv won't give the new name the
+  programs the old entry owns, and the update fails on every run. On Windows, run `install.ps1` again (it works
+  while agent-sync runs). On macOS and Linux, run `uv tool install --force kasakir-agent-sync` once, while no
+  agent-sync program runs. The next run removes the old entry. A copy from pipx or pip moves by itself.
+- With uv or pipx in `update_global_tools`, upkeep leaves agent-sync to update itself. Before, it also looked up
+  a copy from git on PyPI under `agent-sync`, the other project, and said it needed a manual upgrade.
+
 **A security check, and JSON output**
 
 - `agent-sync audit` checks every skill and MCP server your agents load. It finds credentials written out in

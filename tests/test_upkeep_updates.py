@@ -576,6 +576,25 @@ def test_global_tools_update_only_selected_managers(tmp_path, commands, pypi, se
                 (UV_TUV, "tuv 0.2.0 -> 0.3.0 (uv,"), (BREW_WGET, "wget 1.24 -> 1.25 (Homebrew,"))]
 
 
+def test_global_tools_leave_agent_sync_to_update_itself(tmp_path, commands, pypi):
+    """agent-sync updates itself once, with its running programs set aside (tools.update_self). Its pipx folder or
+    uv tool is kasakir-agent-sync, or agent-sync when it came from git before the rename, and the PyPI project
+    agent-sync is someone else's."""
+    for manager in ("pipx", "uv"):
+        program(tmp_path, manager)
+    commands.output[PIPX_LIST] = pipx_list(**{"kasakir-agent-sync": "0.11.0", "agent-sync": "0.10.1", "pix": "2.0.0"})
+    uv_tools(tmp_path, commands, **{"kasakir-agent-sync": "0.11.0", "agent-sync": "0.10.1", "tuv": "0.2.0"})
+    for name in ("kasakir-agent-sync", "agent-sync", "tuv"):
+        uv_receipt(tmp_path, commands, name)
+    pypi.update({"pix": {"2.0.0": SETTLED, "2.1.0": SETTLED}, "tuv": {"0.2.0": SETTLED, "0.3.0": SETTLED},
+                 "kasakir-agent-sync": {"0.11.0": SETTLED, "0.11.1": SETTLED},
+                 "agent-sync": {"0.10.1": SETTLED, "1.2.0": SETTLED}})
+    tools.update_global_tools(commands.log, Config(home=tmp_path, update_global_tools=["pipx", "uv"]), False,
+                              state=tools.UpdateState())
+    assert commands.ran == [PIPX_PIX, UV_TUV]
+    assert not [message for _, message in commands.lines if "agent-sync" in message]
+
+
 @pytest.mark.posix("Homebrew")
 def test_global_tools_run_between_mcp_and_clis_and_reuse_manager_state(tmp_path, monkeypatch, commands):
     program(tmp_path, "npm")
