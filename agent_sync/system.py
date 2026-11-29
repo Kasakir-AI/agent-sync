@@ -3,18 +3,149 @@ picks the version for the running system when it loads, so callers use the name 
 from __future__ import annotations
 
 import os
+import re
+import stat
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+
+WINDOWS = sys.platform == "win32"
+MACOS = sys.platform == "darwin"
 
 if sys.platform == "win32":
     import msvcrt
     import shutil
 
-    UPKEEP = False          # `run` and `install` wait for the Windows file writes and scheduler (docs/windows-port.md)
+    _LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+    _ROAMING = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
+    # Where the agents' own installers put their programs, so a program installed during this run is found by name
+    EXTRA_PATH = [str(Path.home() / ".local/bin"),                  # Claude Code
+                  str(_LOCAL / "Programs/OpenAI/Codex/bin"),        # Codex
+                  str(_LOCAL / "cursor-agent"),                     # Cursor
+                  str(_LOCAL / "agy/bin"),                          # Antigravity
+                  str(_ROAMING / "npm")]                            # npm install -g
+    UPKEEP = False         # `run` and `install` wait for the Windows file writes and scheduler (docs/windows-port.md)
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
     BATCH_SPECIAL = frozenset('"%!&<>^|\r\n')     # what cmd.exe reads in a batch file's arguments
+    SEPARATORS = "/\\"      # what can end a folder's name in a path; Windows takes either
+    DRIVE = re.compile(r"[A-Za-z]:[\\/]")
+    # An absolute path inside a longer setting, such as `--root=C:\tools\app` or `NODE_PATH=C:/lib`
+    ABSOLUTE = re.compile(r"(?<![\w/\\.~-])[A-Za-z]:[\\/][^\s:\"',;{}()\[\]]*")
+
+    def absolute(text: str) -> bool:
+        """Whether `text` starts with a drive's root: `C:\\` or `C:/`."""
+        return DRIVE.match(text) is not None
+
+    def program_name(name: str) -> str:
+        """A program's file name as a command names it: `node.exe` and `Node.EXE` are `node`, `npx.cmd` is `npx`."""
+        stem, dot, suffix = name.lower().rpartition(".")
+        return stem if dot and f".{suffix}" in (".exe", ".cmd", ".bat", ".com") else name.lower()
+
+    PATH_CASE = re.IGNORECASE                   # how a pattern over paths matches: C:\Users is c:\users
+
+    def path_text(text: str) -> str:
+        """A path written by another tool, with / between folders as agent-sync compares them."""
+        return text.replace("\\", "/")
+
+    PLAIN = re.compile(r"[\w@%+=:,./~-]+")      # an argument no shell needs quoted
+
+    def short_name(path: str) -> str:
+        """The 8.3 name of an existing path (C:/Users/JOHNSM~1/...), which has no spaces; `path` when it has none."""
+        import ctypes
+        size = ctypes.windll.kernel32.GetShortPathNameW(path, None, 0)
+        if not size:
+            return path
+        buffer = ctypes.create_unicode_buffer(size)
+        return buffer.value if ctypes.windll.kernel32.GetShortPathNameW(path, buffer, size) else path
+
+    def shell_command(args: list[str]) -> str:
+        """`args` as one command line that Git Bash, PowerShell and cmd all read the same: forward slashes, and the
+        short name of a path with spaces. An agent on Windows runs its status line with one of them (Claude Code:
+        Git Bash, or PowerShell without it; Antigravity: cmd). Only what still needs it is put in double quotes,
+        which PowerShell reads as a string and not a program to start."""
+        words = []
+        for arg in args:
+            word = arg.replace("\\", "/") if absolute(arg) else arg
+            if not PLAIN.fullmatch(word) and absolute(arg) and os.path.exists(arg):
+                # the folders' short names; the file keeps its own, which says what the program is
+                folder, name = os.path.split(arg)
+                word = f"{short_name(folder)}/{name}".replace("\\", "/")
+            words.append(word if PLAIN.fullmatch(word) else f'"{word}"')
+        return " ".join(words)
+
+    def split_command(text: str) -> list[str]:
+        """The arguments of a command line `shell_command` wrote, or one a person wrote for these shells."""
+        import shlex
+        return [word[1:-1] if len(word) > 1 and word[0] == word[-1] and word[0] in "\"'" else word
+                for word in shlex.split(text, posix=False)]
+
+    def same_file(left: str, right: str) -> bool:
+        """Whether two paths name one file: case and / or \\ don't matter on Windows."""
+        return os.path.normcase(os.path.normpath(left)) == os.path.normcase(os.path.normpath(right))
+
+    def outside_parts(path: Path) -> tuple[str, ...]:
+        """The folders a backup keeps an absolute path under: its drive letter, then the rest (C:\\x\\f is C, x,
+        f), so files of the same name on two drives stay apart. A network path starts UNC, server, share."""
+        drive = path.drive
+        head = (drive[0],) if len(drive) == 2 and drive[1] == ":" else ("UNC", *drive.strip("\\/").split("\\"))
+        return (*head, *path.parts[1:])
+
+    def from_outside(parts: tuple[str, ...]) -> Path:
+        """The absolute path `outside_parts` gave `parts` for."""
+        if parts[0] == "UNC":
+            return Path(f"\\\\{parts[1]}\\{parts[2]}\\", *parts[3:])
+        return Path(f"{parts[0]}:\\", *parts[1:])
+
+    def is_junction(path: Path) -> bool:
+        """Whether `path` is a junction (`mklink /J`), the folder link Windows makes without Developer Mode.
+        (os.path.isjunction is Python 3.12 and later.)"""
+        try:
+            return os.lstat(path).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+        except (OSError, ValueError):
+            return False
+
+    def is_link(path: Path) -> bool:
+        """Whether `path` is a link: a symbolic link or a junction. Either can lead out of the folder agent-sync is
+        working in, and Path.is_symlink() is False for a junction."""
+        return os.path.islink(path) or is_junction(path)
+
+    def readlink(path: Path) -> str:
+        """Where a link points, without the `\\\\?\\` or `\\??\\` prefix Windows can store with the target."""
+        target = os.readlink(path)
+        for prefix in ("\\\\?\\UNC\\", "\\??\\UNC\\"):
+            if target.startswith(prefix):
+                return "\\\\" + target[len(prefix):]
+        for prefix in ("\\\\?\\", "\\??\\"):
+            if target.startswith(prefix):
+                return target[len(prefix):]
+        return target
+
+    REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.8)    # seconds; 1.55 in all
+
+    def replace(source: Path, target: Path) -> None:
+        """Rename `source` over `target`. Windows refuses while another program has `target` open without letting
+        it be replaced, as a virus scanner or the search indexer does for a moment, so this tries again a few
+        times before raising PermissionError."""
+        for wait in (*REPLACE_WAITS, None):
+            try:
+                os.replace(source, target)
+                return
+            except PermissionError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
+
+    def disk_name(path: str) -> str:
+        """`path` with its file name spelled as the folder lists it. shutil.which adds the extension as PATHEXT
+        writes it (`claude.EXE` for claude.exe)."""
+        folder, name = os.path.split(path)
+        try:
+            return next((os.path.join(folder, entry) for entry in os.listdir(folder or ".")
+                         if entry.lower() == name.lower()), path)
+        except OSError:
+            return path
 
     def command(args: list[str], path: str) -> list[str]:
         """`args` with the program named in full, as Windows starts it: `npx` is the `npx.cmd` a shell finds on
@@ -23,6 +154,7 @@ if sys.platform == "win32":
         found = shutil.which(args[0], path=path)
         if found is None:
             return args
+        found = disk_name(found)
         if Path(found).suffix.lower() in (".bat", ".cmd") and any(BATCH_SPECIAL & set(arg) for arg in args[1:]):
             raise OSError(f"{Path(found).name} runs through cmd.exe, which would read the quotes or & | < > ^ % ! "
                           "in its arguments")
@@ -56,8 +188,69 @@ else:
     import fcntl
     from stat import S_ISREG
 
+    EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin",
+                  str(Path.home() / ".local/bin"), "/usr/bin", "/bin"]
     UPKEEP = True
     NOFOLLOW = os.O_NOFOLLOW
+    SEPARATORS = "/"
+    # An absolute path inside a longer setting, such as `--root=/opt/app` or `NODE_PATH=/usr/lib/node`
+    ABSOLUTE = re.compile(r"(?<![\w/.~-])/(?!/)[^\s:\"',;{}()\[\]]+")
+
+    def absolute(text: str) -> bool:
+        """Whether `text` starts at the root folder."""
+        return text.startswith("/")
+
+    def program_name(name: str) -> str:
+        """A program's file name as a command names it: the name itself."""
+        return name
+
+    PATH_CASE = 0
+
+    def path_text(text: str) -> str:
+        """A path written by another tool, as agent-sync compares them: as written."""
+        return text
+
+    def shell_command(args: list[str]) -> str:
+        """`args` as one command line for a POSIX shell."""
+        import shlex
+        return shlex.join(args)
+
+    def split_command(text: str) -> list[str]:
+        """The arguments of a command line for a POSIX shell."""
+        import shlex
+        return shlex.split(text)
+
+    def same_file(left: str, right: str) -> bool:
+        """Whether two paths are written the same."""
+        return left == right
+
+    def outside_parts(path: Path) -> tuple[str, ...]:
+        """The folders a backup keeps an absolute path under: the path without its leading /."""
+        return path.parts[1:]
+
+    def from_outside(parts: tuple[str, ...]) -> Path:
+        """The absolute path `outside_parts` gave `parts` for."""
+        return Path("/", *parts)
+
+    def is_junction(path: Path) -> bool:
+        """Junctions are a Windows kind of link."""
+        return False
+
+    def is_link(path: Path) -> bool:
+        """Whether `path` is a symbolic link."""
+        return os.path.islink(path)
+
+    def readlink(path: Path) -> str:
+        """Where a link points."""
+        return os.readlink(path)
+
+    def replace(source: Path, target: Path) -> None:
+        """Rename `source` over `target` in one step."""
+        os.replace(source, target)
+
+    def disk_name(path: str) -> str:
+        """`path`: names are spelled as found."""
+        return path
 
     def command(args: list[str], path: str) -> list[str]:
         """`args` as given: the system finds the program on the PATH the command runs with."""
@@ -100,3 +293,18 @@ else:
             yield True
         finally:
             os.close(fd)
+
+def tree(root: Path) -> Iterator[Path]:
+    """Every file, folder and link below `root`, never going into a link or a junction: the same entries as
+    `root.rglob("*")`, which goes into junctions on Windows. A folder that can't be read is left out."""
+    todo = [root]
+    while todo:
+        try:
+            entries = list(os.scandir(todo.pop()))
+        except OSError:
+            continue
+        for entry in entries:
+            path = Path(entry.path)
+            yield path
+            if not is_link(path) and entry.is_dir(follow_symlinks=False):
+                todo.append(path)

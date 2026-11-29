@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import system
 from .catalog import SKIP
 from .mcp import credential_arg, credential_url
 from .privacy import ASSIGNMENT, secret_rows, secret_values
@@ -138,7 +139,7 @@ def files(root: Path) -> Iterator[tuple[Path, Path | None]]:
         except OSError:
             continue
         for entry in entries:
-            if entry.is_symlink():
+            if system.is_link(entry):
                 yield Path(entry.path), Path(os.path.realpath(entry.path))
             elif entry.is_dir():
                 if entry.name not in SKIP:

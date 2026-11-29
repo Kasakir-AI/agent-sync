@@ -235,7 +235,7 @@ def _mirror_snapshot(home: Path, src: Path, groups: dict[Path, tuple[str, ...]],
                      baselines: Path | None, written: dict[Path, tuple[bytes | None, bytes]]) -> list[str]:
     from . import writes
 
-    names = {path: str(path.relative_to(home)) for path in groups}
+    names = {path: path.relative_to(home).as_posix() for path in groups}     # also the keys of saved baselines
     snapshot, original = {}, {}
     current = {}
     for path in groups:

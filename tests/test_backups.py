@@ -1,9 +1,10 @@
 import json
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
-from agent_sync import agents, backups, cli, mcp, memory, schedule, skills
+from agent_sync import agents, backups, cli, mcp, memory, schedule, skills, system
 from agent_sync.config import Config
 from tests.test_agents import HELPER
 from tests.test_inventory import write
@@ -11,7 +12,6 @@ from tests.test_memory import setup as memory_setup
 from tests.test_skills import make_skill
 
 
-@pytest.mark.posix_only
 def test_save_keeps_first_bytes_links_and_outside_paths(tmp_path):
     home, outside = tmp_path / "home", tmp_path / "outside"
     nested = write(home, "tree/file", "first")
@@ -40,7 +40,7 @@ def test_save_keeps_first_bytes_links_and_outside_paths(tmp_path):
     assert (saved / "tree/neighbor").read_text() == "original"
     assert not (saved / "tree/link").is_symlink()
     assert not (saved / "tree/new").exists()
-    assert (saved / "_outside" / outside.relative_to("/")).read_text() == "outside original"
+    assert (saved / "_outside" / Path(*system.outside_parts(outside))).read_text() == "outside original"
 
 
 def test_retention_uses_only_valid_backup_directories(tmp_path):
@@ -152,7 +152,7 @@ def test_a_folder_backup_keeps_links_and_an_empty_run_folder_goes(tmp_path):
         plugin.joinpath("latest").unlink()
         plugin.joinpath("latest").symlink_to("missing")
     saved = root / "run-20261101-000000/plugins/notes/1.0.0"
-    assert (saved / "SKILL.md").read_text() == "notes" and (saved / "latest").readlink().name == "SKILL.md"
+    assert (saved / "SKILL.md").read_text() == "notes" and Path(system.readlink(saved / "latest")).name == "SKILL.md"
 
     unchanged = write(home, "unchanged/file", "same")
     with backups.during(home, root, now=datetime(2026, 11, 2)):
@@ -160,7 +160,6 @@ def test_a_folder_backup_keeps_links_and_an_empty_run_folder_goes(tmp_path):
     assert [folder.name for folder in root.iterdir()] == ["run-20261101-000000"]
 
 
-@pytest.mark.posix_only
 def test_paths_through_symlinks_use_the_real_home_relative_path(tmp_path):
     home, home_link = tmp_path / "home", tmp_path / "home-link"
     original = write(home, "folder/file", "old")
@@ -178,7 +177,7 @@ def test_paths_through_symlinks_use_the_real_home_relative_path(tmp_path):
 
     saved, = root.iterdir()
     assert (saved / "folder/file").read_text() == "old"
-    assert (saved / "_outside" / outside.relative_to("/")).read_text() == "original"
+    assert (saved / "_outside" / Path(*system.outside_parts(outside))).read_text() == "original"
     assert sorted(path.name for path in saved.iterdir()) == ["_outside", "folder"]
 
 

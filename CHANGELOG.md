@@ -20,8 +20,25 @@
 **The start of Windows support**
 
 - agent-sync starts on Windows. `status`, `pending`, `inventory`, `audit`, `review --list` and `skill` work there.
-  `run` and `install` say they aren't supported on Windows yet. The plan is in
+  `install` and a real `run` say they aren't supported on Windows yet. The plan is in
   [docs/windows-port.md](docs/windows-port.md).
+- `agent-sync run --dry-run` works on Windows: it shows everything a run would do and changes nothing.
+- `agent-sync setup` on Windows installs each agent with its vendor's PowerShell installer (Claude Code, Codex,
+  Cursor, Antigravity; Gemini CLI with npm), and git and Node with winget. `agent-sync agents` finds the agents
+  there, Antigravity's desktop app included.
+- On Windows a junction counts as a link: backups, cleanup and skill copies skip it, never go into it and never
+  delete what it leads to. A link's target is read without the `\\?\` prefix Windows can store.
+- On Windows, writing a settings file waits briefly when another program (a virus scanner, the search indexer) has
+  it open for a moment, instead of failing.
+- On Windows, the status line agent-sync sets up reads the same in Git Bash, PowerShell and cmd.
+- Backups keep the drive of a file outside your home folder (`_outside/C/...`), so files of one name on two
+  drives stay apart.
+- Every text file agent-sync reads or writes is UTF-8 with `\n` line endings. On Windows they used the console
+  code page (cp1252) and `\r\n`, so a note with an em dash or an emoji couldn't be read.
+- Paths in your home folder are shown with `/` on every system (`~/.claude/CLAUDE.md`), and the paths a review
+  choice names match on every system.
+- An MCP server whose stale copy names a Windows path (`C:\...`) is found and repaired as on macOS and Linux, and
+  one started by `node.exe` is never taken for the server's own program.
 
 ## 0.10.1 (2026-11-28)
 

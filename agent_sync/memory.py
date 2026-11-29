@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import backups, pending, writes
+from . import backups, pending, system, writes
 from .config import Config
 from .instructions import MEMORY_END, MEMORY_START, files, rendered, split_front
 from .privacy import secret_rows, secret_values, sensitive
@@ -37,7 +37,7 @@ def digest(data: bytes) -> str:
 def manifest(marker: Path) -> dict[str, str] | None:
     """The note digests agent-sync wrote, or None for a malformed manifest."""
     try:
-        files = json.loads(marker.read_text()).get("files")
+        files = json.loads(marker.read_text(encoding="utf-8")).get("files")
     except FileNotFoundError:
         return {}
     except (ValueError, AttributeError):
@@ -84,7 +84,7 @@ def question(cfg: Config) -> str | None:
     others = [TOOLS[tool].name for tool in cfg.agents if tool != "claude"]
     if cfg.mirror_memory is not None or not others:
         return None
-    if not any(path.is_file() and not path.is_symlink() for path in notes(cfg.home).glob("*.md")):
+    if not any(path.is_file() and not system.is_link(path) for path in notes(cfg.home).glob("*.md")):
         return None
     names = others[0] if len(others) == 1 else " and ".join(others) if len(others) == 2 else (
         ", ".join(others[:-1]) + ", and " + others[-1])
@@ -104,8 +104,8 @@ def mirror(home: Path, dry: bool, *, enabled, private_memory=(), share_memory=()
     dest = home / ".agents/memory"
     marker = dest / MARKER
     exists = dest.exists()
-    if (dest.is_symlink() or not inside(home, dest)
-            or (exists and (marker.is_symlink() or not marker.is_file()))):
+    if (system.is_link(dest) or not inside(home, dest)
+            or (exists and (system.is_link(marker) or not marker.is_file()))):
         if not sharing:
             return messages
         pending.incomplete()
@@ -115,7 +115,7 @@ def mirror(home: Path, dry: bool, *, enabled, private_memory=(), share_memory=()
 
     action = "would update" if dry else "updated"
     source_files = {path.name: path.read_bytes() for path in sorted(source.glob("*.md"))
-                    if path.is_file() and not path.is_symlink()} if sharing else {}
+                    if path.is_file() and not system.is_link(path)} if sharing else {}
     index = source_files.pop("MEMORY.md", None)
     private_notes, chosen = {}, set()        # chosen: notes you listed in share_memory, by name or file name
     for filename, data in source_files.items():
@@ -153,11 +153,11 @@ def mirror(home: Path, dry: bool, *, enabled, private_memory=(), share_memory=()
     written = dict(owned)
 
     def check_dest() -> None:
-        if dest.is_symlink() or dest.resolve() != resolved_dest:
+        if system.is_link(dest) or dest.resolve() != resolved_dest:
             raise writes.Raced(dest)
 
     def skip_link(path: Path) -> bool:
-        if not path.is_symlink():
+        if not system.is_link(path):
             return False
         messages.append(f"WARN  skipped symlink {path}")
         pending.incomplete()
@@ -226,7 +226,7 @@ def mirror(home: Path, dry: bool, *, enabled, private_memory=(), share_memory=()
         elif not dry:
             copied = True
     written = {name: value for name, value in written.items()
-               if (dest / name).exists() or (dest / name).is_symlink()}
+               if (dest / name).exists() or system.is_link(dest / name)}
     if copied:
         messages.append(f"{action} memory copy ({len(source_files)} files)")
     if not dry and (written != owned or malformed):
@@ -260,7 +260,7 @@ def mirror_index(locations: dict[str, Path], claude: Path, index_text: str, dry:
 
         try:
             if dry:
-                current = path.read_text() if path.exists() else ""
+                current = path.read_text(encoding="utf-8") if path.exists() else ""
                 changed = change(current) != current
             else:
                 def plan(data: bytes | None) -> bytes | None:

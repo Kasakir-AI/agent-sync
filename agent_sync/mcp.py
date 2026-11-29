@@ -82,7 +82,7 @@ def read(home: Path, tool: str) -> dict[str, dict]:
     if agent.mcp is None:
         return {}
     path = home / agent.mcp
-    return READERS[agent.mcp_format](path.read_text()) if path.exists() else {}
+    return READERS[agent.mcp_format](path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def settings_problem(path: Path, error: Exception) -> str:
@@ -261,7 +261,7 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
 
         try:
             if dry:
-                add(path.read_text() if path.exists() else "")
+                add(path.read_text(encoding="utf-8") if path.exists() else "")
             else:
                 writes.update_text(path, add, new_mode=0o600)
         except writes.Raced as raced:
@@ -593,7 +593,7 @@ def pins(home: Path, dry: bool, *, enabled=DEFAULT_AGENTS, keep: list[str], late
 
         try:
             if dry:
-                bump(path.read_text())
+                bump(path.read_text(encoding="utf-8"))
             else:
                 writes.update_text(path, bump)
         except writes.Raced as raced:

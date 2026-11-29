@@ -89,10 +89,10 @@ def find(folders: list[str], skill: dict) -> str | None:
 def main() -> int:
     args = sys.argv[1:]
     moving = set(args[args.index("--update") + 1:]) if "--update" in args else None    # empty: every source
-    sources = tomllib.loads(SOURCES.read_text())
-    excluded = tomllib.loads(EXCLUDED.read_text()).get("excluded", {}) if EXCLUDED.exists() else {}
+    sources = tomllib.loads(SOURCES.read_text(encoding="utf-8"))
+    excluded = tomllib.loads(EXCLUDED.read_text(encoding="utf-8")).get("excluded", {}) if EXCLUDED.exists() else {}
     sources["skills"] = [skill for skill in sources["skills"] if skill["id"] not in excluded]
-    previous_pins = json.loads(OUTPUT.read_text()).get("sources", {}) if OUTPUT.exists() else {}
+    previous_pins = json.loads(OUTPUT.read_text(encoding="utf-8")).get("sources", {}) if OUTPUT.exists() else {}
     previous = {repo: pin for repo, pin in previous_pins.items()
                 if moving is None or (moving and repo not in moving)}
     commits, folders, problems = {}, {}, []
@@ -140,7 +140,7 @@ def main() -> int:
         "technologies": [tech for tech in technologies if tech["id"] in kept],
         "combos": [combo for combo in combos if combo["skills"] and set(combo["requires"]) <= kept],
     }
-    OUTPUT.write_text(json.dumps(catalog, indent=1, ensure_ascii=False) + "\n")
+    OUTPUT.write_text(json.dumps(catalog, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     for problem in problems:
         print(f"left out: {problem}")
     moved = sorted(repo for repo in catalog["sources"]

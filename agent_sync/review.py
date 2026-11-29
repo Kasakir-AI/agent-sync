@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 from enum import StrEnum
 from pathlib import Path
 
-from . import duplicates, instructions, inventory, mcp, roles, skills
+from . import duplicates, instructions, inventory, mcp, roles, skills, system
 from .config import Config
 from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths, paths
 from .textmerge import (
@@ -186,7 +186,7 @@ def rule_location(home: Path, name: str, tool: str) -> Path | None:
     if tool in RULES:
         folder, suffix = RULES[tool]
         path = home / folder / (name + suffix)
-        if not path.exists() and not path.is_symlink():
+        if not path.exists() and not system.is_link(path):
             return path
     return None
 
@@ -212,8 +212,8 @@ def scan_roles(home: Path, cfg: Config, locked: dict) -> Iterator[tuple[str, Ver
 
 
 def current(path: Path) -> Content | None:
-    if path.is_symlink():
-        return Link(os.readlink(path))
+    if system.is_link(path):
+        return Link(system.readlink(path))
     return path.read_bytes() if path.is_file() else None
 
 
@@ -221,8 +221,10 @@ def skill_files(path: Path) -> dict[str, Content]:
     """Every file and link in a skill folder by relative path, without the marker and .DS_Store."""
     files = {}
     for root, dirs, names in os.walk(path):
-        dirs[:] = sorted(set(dirs) - SKILL_IGNORES)
-        for name in sorted((set(names) - SKILL_IGNORES) | set(dirs)):
+        listed = (set(names) | set(dirs)) - SKILL_IGNORES
+        # a linked folder is listed as a link, and not walked into (os.walk would go into a junction)
+        dirs[:] = sorted(name for name in set(dirs) - SKILL_IGNORES if not system.is_link(Path(root) / name))
+        for name in sorted(listed):
             entry = Path(root) / name
             if (data := current(entry)) is not None:
                 files[os.fspath(entry.relative_to(path))] = data
@@ -256,8 +258,8 @@ def skill_version(home: Path, name: str, tools: tuple[str, ...], path: Path) -> 
         reviewed = marker_text.startswith(skills.REVIEW_MARK)
         marker_text = marker_text.removeprefix(skills.REVIEW_MARK)
         source = marker_text.split("\n", 1)[0].removeprefix(skills.COPY_MARK)
-        if source.startswith(f"{home}/"):
-            source = "~/" + source.removeprefix(f"{home}/")
+        if Path(source).is_absolute():
+            source = shown(home, Path(source))
         note = f"copied from {source}" if source else ""
         if marker_text.startswith(skills.PLUGIN_MARK):
             origin = Origin.PLUGIN
@@ -313,7 +315,8 @@ def portable(server: dict) -> dict | None:
     return None
 
 
-ABSOLUTE = re.compile(r"(?<![\w/.~-])/(?!/)[^\s:\"',;{}()\[\]]+")
+ABSOLUTE = system.ABSOLUTE
+SEPARATOR = f"[{re.escape(system.SEPARATORS)}]"     # one character that ends a folder's name
 
 
 def missing_paths(server: dict) -> tuple[str, ...]:
@@ -325,15 +328,15 @@ def missing_paths(server: dict) -> tuple[str, ...]:
         return ()
     found = []
     for text in [server["command"], *server["args"], *server.get("env", {}).values()]:
-        if text.startswith("/") and os.path.exists(text):
+        if system.absolute(text) and os.path.exists(text):
             continue
-        found += text.split(os.pathsep) if text.startswith("/") else ABSOLUTE.findall(text)
-    return tuple(path for path in dict.fromkeys(found) if path.startswith("/") and not os.path.exists(path)
+        found += text.split(os.pathsep) if system.absolute(text) else ABSOLUTE.findall(text)
+    return tuple(path for path in dict.fromkeys(found) if system.absolute(path) and not os.path.exists(path)
                  and (path == server["command"] or not os.path.isdir(os.path.dirname(path))))
 
 
 VERSION = re.compile(r"\d+(?:\.\d+)+")
-VERSION_FOLDER = re.compile(r"(?<=/)\d+(?:\.\d+)+(?=/|$)")
+VERSION_FOLDER = re.compile(rf"(?<={SEPARATOR})\d+(?:\.\d+)+(?={SEPARATOR}|$)")
 
 
 def app_versions(version: Version) -> tuple[str, list[str]]:
@@ -384,7 +387,7 @@ def moved(stale: Version, working: Version) -> bool:
         if not (new.startswith(head) and new.endswith(tail)) or len(new) <= len(head) + len(tail):
             return None
         before, after = Path(found[0]).parts, Path(new[len(head):len(new) - len(tail)]).parts
-        if after[:1] != ("/",) or not os.path.exists(os.path.join(*after)):
+        if not after or not system.absolute(after[0]) or after[0] == "//" or not os.path.exists(os.path.join(*after)):
             return None
         same = 0
         while same < min(len(before), len(after)) - 1 and before[-1 - same] == after[-1 - same]:
@@ -403,8 +406,8 @@ def moved(stale: Version, working: Version) -> bool:
     def follows(old: str, new: str) -> bool:
         """`new` is `old` with the moved folder swapped, and the old place is gone: a setting such as TOOL_HOME,
         or `--cwd ~/tool`. A path that still exists, such as a log file, is a choice for review."""
-        swapped = re.sub(rf"(?<![^\s=:'\"]){re.escape(root)}(?=/|$|[\s:'\"])", lambda _: to, old)
-        paths = [old] if old.startswith("/") else [path for path in ABSOLUTE.findall(old) if path.startswith(root)]
+        swapped = re.sub(rf"(?<![^\s=:'\"]){re.escape(root)}(?={SEPARATOR}|$|[\s:'\"])", lambda _: to, old)
+        paths = [old] if system.absolute(old) else [path for path in ABSOLUTE.findall(old) if path.startswith(root)]
         gone = all(not os.path.exists(path) for path in paths)
         return swapped == new and swapped != old and gone
     return all(move(old, new) == (root, to) or follows(old, new) for old, new, _ in pairs)
@@ -466,11 +469,12 @@ def scan_mcp(home: Path, cfg: Config, configured: dict) -> Iterator[tuple[str, V
 
 
 def shown(home: Path, path: Path) -> str:
-    """`path` with the home folder written as ~ (also when one of them goes through a link, as /var does on macOS)."""
+    """`path` with the home folder written as ~ (also when one of them goes through a link, as /var does on macOS),
+    and with / between folders on every system, so output, --json and the paths a review choice names match."""
     for base in (home, home.resolve()):
         if path.is_relative_to(base):
-            return str(Path("~") / path.relative_to(base))
-    return str(path)
+            return (Path("~") / path.relative_to(base)).as_posix()
+    return path.as_posix()
 
 
 def fixed(version: Version) -> bool:

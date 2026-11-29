@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
-from . import backups, pending, writes
+from . import backups, pending, system, writes
 from .config import AgentModels
 from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths
 from .tomledit import basic_string
@@ -76,7 +76,7 @@ class Agent:
 
 def write_if_changed(path: Path, text: str, dry: bool = False) -> bool:
     if dry:
-        return not path.exists() or path.read_text() != text
+        return not path.exists() or path.read_text(encoding="utf-8") != text
     return writes.update_text(path, lambda _: text)
 
 
@@ -116,7 +116,7 @@ def mirror_agent(path: Path, text: str, package: str, key: str, dry: bool, chang
     digest = sha256(content).hexdigest()
     marker = f"# agent-sync: {package} {digest}\n"
     marked = ("---\n" + marker + text[4:] if text.startswith("---\n") else marker + text).encode()
-    if path.is_symlink() or (path.exists() and not path.is_file()):
+    if system.is_link(path) or (path.exists() and not path.is_file()):
         changes.append(f"WARN  {path} is not an agent owned by {package}; left alone")
         return
 
@@ -162,7 +162,7 @@ def mirror(package_dir: Path, package: str, home: Path, models: AgentModels, ver
     With dry=True nothing is written and the lines say "would ..."."""
     changes: list[str] = []
     verb = "would update" if dry else "updated"
-    agents = [Agent.parse(f.read_text()) for f in sorted((package_dir / "agents").glob("*.md"))]
+    agents = [Agent.parse(f.read_text(encoding="utf-8")) for f in sorted((package_dir / "agents").glob("*.md"))]
     slug = package.split("/")[-1]
     targets = grouped_paths({tool.id: home / tool.agents_dir.format(pkg=slug)
                              for tool in TOOLS.values() if tool.id in enabled and tool.agents_dir})
@@ -176,7 +176,7 @@ def mirror(package_dir: Path, package: str, home: Path, models: AgentModels, ver
                 continue
             suffix, render = FORMATS[fmt]
             path = folder / (a.name + suffix)
-            key = f"agent:{folder.relative_to(home)}:{a.name}"
+            key = f"agent:{folder.relative_to(home).as_posix()}:{a.name}"
             mirror_agent(path, render(a, models), package, key, dry, changes)
     for folder, readers in targets.items():
         if not agents or TOOLS[readers[0]].agent_format != "cursor-plugin":
@@ -191,10 +191,10 @@ def mirror(package_dir: Path, package: str, home: Path, models: AgentModels, ver
         for old in folder.glob("*.md"):
             if old.name in names:
                 continue
-            if old.is_symlink() or not old.is_file() or ownership(old.read_bytes(), package) is None:
+            if system.is_link(old) or not old.is_file() or ownership(old.read_bytes(), package) is None:
                 changes.append(f"WARN  {old} is not an agent owned by {package}; left alone")
                 continue
-            key = f"agent:{folder.relative_to(home)}:{old.stem}"
+            key = f"agent:{folder.relative_to(home).as_posix()}:{old.stem}"
             what = f"Cursor agent {old} (no longer in {package})"
             if pending.due(key, what) and not dry:
                 backups.save(old)

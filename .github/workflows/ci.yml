@@ -10,6 +10,8 @@ jobs:
         os: [macos-latest, ubuntu-latest, windows-latest]
         python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"     # the tests' own files are UTF-8 on Windows too (tests/conftest.py)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

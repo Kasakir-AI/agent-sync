@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import backups, pending
+from . import backups, pending, system
 from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths, inside, paths
 
 EXTRA_ROOTS = {"codex": ".codex/skills", "cursor": ".cursor/skills", "gemini": ".gemini/skills"}
@@ -39,14 +39,21 @@ REVIEW_MARK = "kept by agent-sync review\n"
 DIGEST = "files: "   # a marker's second line: the digest of the files agent-sync copied
 
 
+def no_junctions(*names: str):
+    """A copytree ignore for `names`, and for junctions, whose contents copytree would copy (Windows)."""
+    def ignore(source: str, entries: list[str]) -> set[str]:
+        return {entry for entry in entries if entry in names or system.is_junction(Path(source) / entry)}
+    return ignore
+
+
 def tree_digest(folder: Path) -> str:
     """A digest of a skill folder's files (names, link targets and bytes), without the marker."""
     digest = hashlib.sha256()
-    for path in sorted(folder.rglob("*")):
-        if path.name in (MARKER, ".DS_Store") or (path.is_dir() and not path.is_symlink()):
+    for path in sorted(system.tree(folder)):
+        if path.name in (MARKER, ".DS_Store") or (path.is_dir() and not system.is_link(path)):
             continue
         digest.update(os.fsencode(path.relative_to(folder)) + b"\0")
-        digest.update(os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes())
+        digest.update(os.fsencode(system.readlink(path)) if system.is_link(path) else path.read_bytes())
         digest.update(b"\0")
     return digest.hexdigest()
 
@@ -81,7 +88,7 @@ def locked(home: Path) -> dict[str, dict]:
     """The skills a package installed, from the `skills` CLI's lock file."""
     p = lock_file(home)
     try:
-        data = json.loads(p.read_text())
+        data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError, AttributeError):
         return {}
     entries = data.get("skills") if isinstance(data, dict) else None
@@ -101,7 +108,7 @@ def own(home: Path, source: str, skip: list[str]) -> dict[str, Path]:
             if d.name.startswith(".") or d.name in seen or not (d / "SKILL.md").is_file():
                 continue
             seen.add(d.name)
-            if d.name not in pkg and d.name not in skip and not d.is_symlink() and not (d / MARKER).exists():
+            if d.name not in pkg and d.name not in skip and not system.is_link(d) and not (d / MARKER).exists():
                 out[d.name] = d
     return out
 
@@ -109,11 +116,12 @@ def own(home: Path, source: str, skip: list[str]) -> dict[str, Path]:
 def plugin_installs(home: Path) -> dict[str, tuple[Path, str, bool]]:
     """The path, version and enabled state of each installed Claude Code user plugin."""
     try:
-        installed = json.loads((home / ".claude/plugins/installed_plugins.json").read_text()).get("plugins") or {}
+        installed = json.loads((home / ".claude/plugins/installed_plugins.json")
+                               .read_text(encoding="utf-8")).get("plugins") or {}
     except (OSError, ValueError, AttributeError):
         return {}
     try:
-        enabled = json.loads((home / ".claude/settings.json").read_text()).get("enabledPlugins") or {}
+        enabled = json.loads((home / ".claude/settings.json").read_text(encoding="utf-8")).get("enabledPlugins") or {}
     except (OSError, ValueError, AttributeError):
         enabled = {}
     out = {}
@@ -140,7 +148,7 @@ def plugin_skill_dirs(root: Path) -> dict[str, Path]:
     """name -> folder of each skill in a plugin: its skills/ folder plus the `skills` paths in its plugin.json."""
     paths = [root / "skills"]
     try:
-        extra = json.loads((root / ".claude-plugin/plugin.json").read_text()).get("skills") or []
+        extra = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8")).get("skills") or []
     except (OSError, ValueError):
         extra = []
     if isinstance(extra, str):
@@ -164,7 +172,7 @@ def plugin_skill_dirs(root: Path) -> dict[str, Path]:
 
 def marker_text(d: Path) -> str:
     try:
-        return (d / MARKER).read_text()
+        return (d / MARKER).read_text(encoding="utf-8")
     except OSError:
         return ""
 
@@ -200,7 +208,7 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
     changes: list[str] = []
 
     def remove_copy(dest: Path, reason: str) -> None:
-        key = f"skill-copy:{dest.parent.relative_to(home)}:{dest.name}"
+        key = f"skill-copy:{dest.parent.relative_to(home).as_posix()}:{dest.name}"
         what = (f"skill {dest.name} from {dest.parent} "
                 f"({reason}{'; you edited this copy' if edited(dest, home) else ''})")
         if pending.due(key, what) and not dry:
@@ -216,7 +224,7 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
         wanted, in_source = plan[target], target == source_dir
         for name, (src, mark, note) in wanted.items():
             dest = target / name
-            if dest.is_symlink():
+            if system.is_link(dest):
                 if os.path.realpath(dest) != os.path.realpath(src):   # realpath, unlike resolve(), allows loops
                     changes.append(f"WARN  {dest} is a link agent-sync did not make; left alone")
                 continue                                   # a link to the source is already the same folder
@@ -243,9 +251,10 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
             if dest.exists() and same_tree(src, dest):
                 if marker_text(dest) != mark and not dry:
                     backups.save(dest)
-                    (dest / MARKER).write_text(mark)       # same files from a new place (a plugin's new version)
+                    # same files from a new place (a plugin's new version)
+                    (dest / MARKER).write_text(mark, encoding="utf-8", newline="\n")
                 continue
-            key = f"skill-copy:{target.relative_to(home)}:{name}"
+            key = f"skill-copy:{target.relative_to(home).as_posix()}:{name}"
             if dest.exists() and edited(dest, home):
                 if not pending.due(key, f"your edits to the copy of skill {name} in {target} (its source changed; "
                                         "the new version replaces them)") or dry:
@@ -255,23 +264,23 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
                 target.mkdir(parents=True, exist_ok=True)
                 with TemporaryDirectory(prefix=f".{name}.agent-sync-", dir=target) as staged:
                     tmp = Path(staged) / name
-                    shutil.copytree(src, tmp, symlinks=True, ignore=shutil.ignore_patterns(".DS_Store"))
-                    (tmp / MARKER).write_text(mark)
+                    shutil.copytree(src, tmp, symlinks=True, ignore=no_junctions(".DS_Store"))
+                    (tmp / MARKER).write_text(mark, encoding="utf-8", newline="\n")
                     old = Path(f"{staged}.previous")
                     if dest.exists():
-                        dest.rename(old)
+                        system.replace(dest, old)
                     try:
-                        tmp.rename(dest)
+                        system.replace(tmp, dest)
                     except OSError:
                         if old.exists():
-                            old.rename(dest)
+                            system.replace(old, dest)
                         raise
                     if old.exists():
                         shutil.rmtree(old)
                 pending.removed(key)
             changes.append(f"{verb('copied', 'would copy')} skill {name}{note} to {target}")
         for d in sorted(target.iterdir()) if target.is_dir() else []:
-            if not (d / MARKER).is_file() or d.is_symlink() or d.name in wanted:
+            if not (d / MARKER).is_file() or system.is_link(d) or d.name in wanted:
                 continue
             marker = marker_text(d)
             if marker.startswith(REVIEW_MARK):
@@ -318,8 +327,8 @@ def backup_installs(home: Path, enabled, names) -> None:
 
 def entry_state(path: Path) -> str | None:
     """What a skill folder entry holds: nothing, a link's target, or a digest of its files."""
-    if path.is_symlink():
-        return "link " + os.readlink(path)
+    if system.is_link(path):
+        return "link " + system.readlink(path)
     if path.is_dir():
         return "folder " + tree_digest(path)
     return "file " + hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
@@ -341,28 +350,28 @@ def put_back(path: Path, saved: Path | None) -> None:
     aside = path.with_name(f".{path.name}.agent-sync-old")
     staged = path.with_name(f".{path.name}.agent-sync-new")
     for leftover in (aside, staged):
-        if leftover.is_dir() and not leftover.is_symlink():
+        if leftover.is_dir() and not system.is_link(leftover):
             shutil.rmtree(leftover)
-        elif leftover.exists() or leftover.is_symlink():
+        elif leftover.exists() or system.is_link(leftover):
             leftover.unlink()
     if saved is not None:
         copy_entry(saved, staged)
-    if path.exists() or path.is_symlink():
-        path.rename(aside)
+    if path.exists() or system.is_link(path):
+        system.replace(path, aside)
     if saved is not None:
-        staged.rename(path)
-    if aside.is_dir() and not aside.is_symlink():
+        system.replace(staged, path)
+    if aside.is_dir() and not system.is_link(aside):
         shutil.rmtree(aside)
-    elif aside.exists() or aside.is_symlink():
+    elif aside.exists() or system.is_link(aside):
         aside.unlink()
 
 
 def copy_entry(src: Path, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if src.is_symlink():
-        os.symlink(os.readlink(src), dest)
+    if system.is_link(src):
+        os.symlink(system.readlink(src), dest)
     elif src.is_dir():
-        shutil.copytree(src, dest, symlinks=True)
+        shutil.copytree(src, dest, symlinks=True, ignore=no_junctions())
     else:
         shutil.copy2(src, dest)
 
@@ -371,7 +380,7 @@ def unlock(home: Path, before: dict[str, dict], names: set[str]) -> None:
     """Give the lock file's entries for `names` back the values they had before the install."""
     path = lock_file(home)
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
     entries = data.get("skills") if isinstance(data, dict) else None
@@ -384,9 +393,9 @@ def unlock(home: Path, before: dict[str, dict], names: set[str]) -> None:
             entries.pop(name, None)
     target = path.resolve()
     staged = target.with_name(f".{target.name}.agent-sync")
-    staged.write_text(json.dumps(data, indent=2) + "\n")
+    staged.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     os.chmod(staged, target.stat().st_mode & 0o777)
-    staged.replace(target)
+    system.replace(staged, target)
 
 
 class Guard:
@@ -429,7 +438,7 @@ def guard_installs(home: Path, enabled, packages: set[str], allowed: set[str], w
     guard = Guard()
     work.mkdir(parents=True, exist_ok=True)
     for leftover in work.glob("skill-guard.*"):        # from a run that was killed; runs never overlap
-        if leftover.is_dir() and not leftover.is_symlink():
+        if leftover.is_dir() and not system.is_link(leftover):
             backups.save(leftover)                      # it may hold the only copy of a skill the install replaced
             shutil.rmtree(leftover)
     with TemporaryDirectory(dir=work, prefix="skill-guard.") as tmp:
@@ -471,7 +480,7 @@ def internal(folder: Path) -> bool:
     if os.environ.get("INSTALL_INTERNAL_SKILLS") in {"1", "true"}:
         return False
     try:
-        text = (folder / "SKILL.md").read_text(errors="replace").lstrip("\ufeff")
+        text = (folder / "SKILL.md").read_text(errors="replace", encoding="utf-8").lstrip("\ufeff")
     except OSError:
         return False
     front = re.match(r"^---\n(.*?)\n---", text, re.S)
