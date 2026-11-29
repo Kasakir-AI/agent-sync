@@ -20,9 +20,12 @@
 **The start of Windows support**
 
 - agent-sync starts on Windows. `status`, `pending`, `inventory`, `audit`, `review --list` and `skill` work there.
-  `install` and a real `run` say they aren't supported on Windows yet. The plan is in
-  [docs/windows-port.md](docs/windows-port.md).
-- `agent-sync run --dry-run` works on Windows: it shows everything a run would do and changes nothing.
+  The plan is in [docs/windows-port.md](docs/windows-port.md).
+- `agent-sync run` works on Windows, and `run --dry-run` shows everything a run would do and changes nothing.
+- `agent-sync install` on Windows schedules the upkeep in Task Scheduler, hourly and two minutes after you log in,
+  and `uninstall` removes it. The run opens no window.
+- On Windows, a run's questions (what may be removed, new warnings, whether to share memory) are asked in the
+  terminal when you run it there, and in a desktop dialog when the schedule runs it.
 - `agent-sync setup` on Windows installs each agent with its vendor's PowerShell installer (Claude Code, Codex,
   Cursor, Antigravity; Gemini CLI with npm), and git and Node with winget. `agent-sync agents` finds the agents
   there, Antigravity's desktop app included.
