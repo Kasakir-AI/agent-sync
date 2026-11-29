@@ -101,11 +101,38 @@ jobs:
           page = urllib.request.urlopen(url).read().decode()
           review.terminate()
           sys.exit(0 if 'id="scan"' in page else "the page is missing from the installed package")
+  package:
+    # release.yml's build and checks, with the tag a release of this version would have, so a package that
+    # wouldn't publish fails here and not on the tag. The wheel is installed on the oldest Python it supports.
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0    # v7.1.0
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d    # v10.4.0
+      - run: uv build
+      - name: the tag is v + agent_sync.__version__, and dist holds its sdist and wheel
+        run: python scripts/release.py check "v$(python -c 'import agent_sync; print(agent_sync.__version__)')" dist
+      - name: the wheel installs into a new environment and runs
+        run: python scripts/release.py smoke dist
+      - name: the version's changelog section, for the GitHub release
+        run: python scripts/release.py notes "v$(python -c 'import agent_sync; print(agent_sync.__version__)')"
   tests-pass:
-    # The one check main's ruleset requires. It passes only when every test job above passed,
+    # The one check main's ruleset requires. It passes only when every test and package job above passed,
     # so the matrix can change without touching the ruleset.
     if: always()
-    needs: test
+    needs: [test, package]
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.test.result }}" = success
+      - run: test "${{ needs.test.result }}" = success && test "${{ needs.package.result }}" = success
