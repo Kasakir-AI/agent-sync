@@ -54,6 +54,7 @@ def install_executable(directory):
     return exe
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize("tool", ["claude", "cursor", "antigravity"])
 def test_adds_status_line_and_backs_up_settings(tmp_path, monkeypatch, tool):
     exe = install_executable(tmp_path / "bin path")
@@ -76,6 +77,7 @@ def test_adds_status_line_and_backs_up_settings(tmp_path, monkeypatch, tool):
     assert saved.read_text(encoding="utf-8") == original
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize("old", [
     "'/old path/agent-sync-statusline' claude",
     "/old/bin/python3 -m agent_sync.statusline",
@@ -95,6 +97,7 @@ def test_updates_managed_path_to_stable_homebrew_link(tmp_path, monkeypatch, old
     assert saved.read_text() == original
 
 
+@pytest.mark.posix_only
 @pytest.mark.parametrize("tool,original", [
     ("claude", '{"statusLine":{"type":"command","command":"custom --own"}}'),
     ("codex", '[tui]\nstatus_line = ["model"] # keep this comment\nnotifications = true\n'),
@@ -212,6 +215,7 @@ def test_status_line_defaults_on_and_can_be_disabled(tmp_path):
         parse('status_line = "false"', path, tmp_path)
 
 
+@pytest.mark.posix_only
 def test_cli_approval_replaces_the_status_line_at_the_next_run(tmp_path, monkeypatch, capsys):
     cfg = Config(home=tmp_path, agents=["claude"], skill_packages=[], mirror_skills=False, mirror_roles=False,
                  mirror_mcp=False, update_plugins=False, update_mcp_programs=False, update_global_tools=False,

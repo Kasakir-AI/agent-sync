@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from agent_sync import catalog, cli, tools
 from agent_sync.catalog import Catalog, Combo, Skill, Technology
 
@@ -189,6 +191,7 @@ def test_install_never_replaces_a_skill_of_yours_without_asking(tmp_path, monkey
     assert len(ran) == 1
 
 
+@pytest.mark.posix_only
 def test_restore_puts_back_permissions_and_skips_paths_behind_a_new_link(tmp_path):
     import os
 

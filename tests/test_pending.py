@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from agent_sync import pending
 
 
@@ -69,6 +71,7 @@ def test_legacy_pending_entries_and_changed_reasons_require_approval(tmp_path):
     }
 
 
+@pytest.mark.posix_only
 def test_package_skill_removals_require_approval_and_save_the_originals(tmp_path, monkeypatch, capsys):
     from agent_sync import cli, tools
     from agent_sync.config import Config
@@ -179,6 +182,7 @@ def test_a_package_prefix_keeps_every_major_version_of_it(tmp_path):
             assert pending.keeps("upgrade:npm:wrangler@5") is kept
 
 
+@pytest.mark.posix_only
 def test_state_records_are_private_when_created_or_unchanged(tmp_path):
     from stat import S_IMODE
 

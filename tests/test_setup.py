@@ -34,6 +34,7 @@ def labels(steps):
     return [(s.item, s.command[0] if s.command else None) for s in steps]
 
 
+@pytest.mark.posix_only
 def test_empty_mac_gets_homebrew_then_everything_from_it(mac):
     steps = setup.plan(Config(home=mac))
     assert [s.item for s in steps] == ["homebrew", "node", "claude", "codex", "cursor"]
@@ -41,6 +42,7 @@ def test_empty_mac_gets_homebrew_then_everything_from_it(mac):
     assert steps[2].command[-2:] == ["--cask", "claude-code"] and steps[4].command[-1] == "cursor-cli"
 
 
+@pytest.mark.posix_only
 def test_homebrew_of_another_account_means_official_installers(mac):
     prefix = fake_brew(mac, writable=False)
     try:
@@ -59,6 +61,7 @@ def test_own_brew_installs_casks_for_enabled_agents(mac):
     assert labels(steps) == [("node", str(prefix / "bin/brew")), ("codex", str(prefix / "bin/brew"))]
 
 
+@pytest.mark.posix_only
 def test_your_own_install_command_runs(mac, monkeypatch):
     monkeypatch.setattr(setup, "brew_prefix", lambda: None)
     done = mac / "installed"

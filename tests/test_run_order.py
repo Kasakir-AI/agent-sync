@@ -1,8 +1,11 @@
+import pytest
+
 from agent_sync import cli, inventory
 from agent_sync.config import Config
 from tests.test_inventory import codex_plugin
 
 
+@pytest.mark.posix_only
 def test_plugins_update_before_the_checks_and_one_snapshot_serves_them(tmp_path, monkeypatch):
     cfg = Config(home=tmp_path, skill_packages=[], update_clis=False, update_mcp_programs=False, update_self=False)
     monkeypatch.setattr(cli, "load", lambda: cfg)

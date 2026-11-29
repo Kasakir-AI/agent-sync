@@ -7,6 +7,34 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "posix_only: can't pass on Windows yet. Each Windows port pull request removes "
+                            "the marks for what it ported (docs/windows-port.md).")
+
+
+def pytest_runtest_setup(item):
+    if sys.platform == "win32" and item.get_closest_marker("posix_only"):
+        pytest.skip("not ported to Windows yet")
+
+
+@pytest.fixture(autouse=True)
+def home_from_home_variable(monkeypatch):
+    """Tests choose the home folder by setting HOME, which Windows ignores: it finds the home folder with USERPROFILE.
+    On Windows `~` follows HOME too, so those tests stay out of the real home folder."""
+    if sys.platform != "win32":
+        return
+    expand = os.path.expanduser
+    monkeypatch.setenv("HOME", expand("~"))
+
+    def expanduser(path):
+        text, home = os.fspath(path), os.environ.get("HOME")
+        if home and text[:1] == "~" and text[1:2] in ("", "/", "\\"):
+            return home + text[1:]
+        return expand(path)
+
+    monkeypatch.setattr(os.path, "expanduser", expanduser)
+
+
 @pytest.fixture(autouse=True)
 def disable_live_notifications(monkeypatch):
     from agent_sync import notify

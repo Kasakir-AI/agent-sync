@@ -28,6 +28,7 @@ def seed(home, relative, content=""):
     return path
 
 
+@pytest.mark.posix_only
 def test_list_detects_by_path_and_command_without_a_terminal(home, capsys):
     seed(home, ".gemini/antigravity/config")
     seed(home, "bin/codex", "#!/bin/sh\n").chmod(0o755)
@@ -95,6 +96,7 @@ def test_setup_offers_before_planning_but_dry_run_only_plans(home, monkeypatch):
                      ["claude", "codex", "cursor", "gemini"]]
 
 
+@pytest.mark.posix_only
 def test_run_reports_installed_agents_once_as_information(home, monkeypatch, capsys):
     seed(home, ".gemini/settings.json", "{}")
     seed(home, ".gemini/antigravity/config")

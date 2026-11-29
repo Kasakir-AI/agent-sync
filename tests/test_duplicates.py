@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from agent_sync import duplicates
 from tests.test_skills import make_plugin, make_skill
 
@@ -36,6 +38,7 @@ def test_a_pack_installed_as_a_package_and_a_codex_plugin_is_reported(tmp_path):
         "~/.agents/skills (package someone/skills): grilling, tdd"]
 
 
+@pytest.mark.posix_only
 def test_switched_off_and_allowed_skills_are_not_reported(tmp_path):
     package(tmp_path, "someone/skills", ["grilling", "tdd"])
     codex_plugin(tmp_path, "pack@someone", ["grilling", "tdd"])
