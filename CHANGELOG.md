@@ -53,6 +53,8 @@
 - A settings file saved with a UTF-8 byte order mark (Notepad, Windows PowerShell 5's `Out-File`) is read instead
   of reported as broken. agent-sync leaves the mark alone in a file it has nothing to change in, and writes a
   file it changes without one.
+- agent-sync installed from git never updates itself to an older release. A copy newer than the newest tag (from
+  main after a release raised the version, before the tag was pushed) stays as it is.
 
 ## 0.10.1 (2026-11-28)
 
