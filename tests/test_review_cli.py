@@ -89,6 +89,15 @@ def test_scan_failure_warns_without_failing_upkeep(upkeep_home, capsys):
     assert "no problems" in output
 
 
+@pytest.mark.parametrize("command", [["run", "--force"], ["run", "--dry-run"], ["install"]])
+def test_run_and_install_stop_with_one_line_where_upkeep_is_unsupported(home, monkeypatch, capsys, command):
+    monkeypatch.setattr(cli.system, "UPKEEP", False)
+    monkeypatch.setattr(cli.schedule, "install", lambda *args: pytest.fail("scheduled the upkeep"))
+    assert cli.main(command) == 1
+    assert capsys.readouterr() == ("", "Upkeep and scheduling aren't supported on Windows yet.\n")
+    assert list(home.iterdir()) == []
+
+
 def test_run_recovers_an_abandoned_lock(upkeep_home, capsys):
     cfg = load(home=upkeep_home)
     lock = cfg.state_dir / "lock"

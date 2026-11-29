@@ -11,6 +11,7 @@ from pathlib import Path
 if sys.platform == "win32":
     import msvcrt
 
+    UPKEEP = False          # `run` and `install` wait for the Windows file writes and scheduler (docs/windows-port.md)
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
 
     def private_file(path: Path) -> None:
@@ -41,6 +42,7 @@ else:
     import fcntl
     from stat import S_ISREG
 
+    UPKEEP = True
     NOFOLLOW = os.O_NOFOLLOW
 
     def private_file(path: Path) -> None:
