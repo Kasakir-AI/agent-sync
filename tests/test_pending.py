@@ -71,7 +71,6 @@ def test_legacy_pending_entries_and_changed_reasons_require_approval(tmp_path):
     }
 
 
-@pytest.mark.posix_only
 def test_package_skill_removals_require_approval_and_save_the_originals(tmp_path, monkeypatch, capsys):
     from agent_sync import cli, tools
     from agent_sync.config import Config

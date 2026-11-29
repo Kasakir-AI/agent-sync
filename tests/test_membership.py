@@ -95,7 +95,6 @@ def test_setup_offers_before_planning_but_dry_run_only_plans(home, monkeypatch):
                      ["claude", "codex", "cursor", "gemini"]]
 
 
-@pytest.mark.posix_only
 def test_run_reports_installed_agents_once_as_information(home, monkeypatch, capsys):
     seed(home, ".gemini/settings.json", "{}")
     seed(home, ".gemini/antigravity/config")
