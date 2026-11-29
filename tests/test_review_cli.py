@@ -69,7 +69,6 @@ def test_review_list_says_which_lines_the_kept_version_no_longer_has(home, capsy
     assert "Global instructions (instructions, differ)" in output
     assert "  Claude Code no longer has 1 line that Codex and Cursor still have\n" in output
 
-@pytest.mark.posix_only
 def test_run_reports_differences_after_mirroring(upkeep_home, capsys):
     put(upkeep_home, ".claude/CLAUDE.md", "Use the project checklist.\nOnly publish when asked.\n")
     put(upkeep_home, ".cursor/rules/agent-sync-instructions.mdc", "Draft a different workflow.\n")
@@ -82,7 +81,6 @@ def test_run_reports_differences_after_mirroring(upkeep_home, capsys):
     assert summary in load(home=upkeep_home).log_file.read_text()
 
 
-@pytest.mark.posix_only
 def test_scan_failure_warns_without_failing_upkeep(upkeep_home, capsys):
     put(upkeep_home, ".claude/CLAUDE.md", "bad bytes follow").write_bytes(b"\xff")
     assert cli.main(["run", "--force", "--echo"]) == 0
@@ -100,7 +98,6 @@ def test_a_dry_run_changes_nothing(upkeep_home, capsys):
     assert {path: path.read_bytes() for path in upkeep_home.rglob("*") if path.is_file()} == before
 
 
-@pytest.mark.posix_only
 def test_run_recovers_an_abandoned_lock(upkeep_home, capsys):
     cfg = load(home=upkeep_home)
     lock = cfg.state_dir / "lock"
@@ -110,7 +107,6 @@ def test_run_recovers_an_abandoned_lock(upkeep_home, capsys):
     assert not lock.exists() and (cfg.state_dir / "last-run").exists()
 
 
-@pytest.mark.posix_only
 def test_run_shares_the_review_lock_but_dry_run_uses_its_own(upkeep_home, capsys):
     cfg = load(home=upkeep_home)
     lock = cfg.state_dir / "lock"
@@ -126,7 +122,6 @@ def test_run_shares_the_review_lock_but_dry_run_uses_its_own(upkeep_home, capsys
     assert not lock.exists()
 
 
-@pytest.mark.posix_only
 def test_tool_made_skills_are_listed_but_not_counted(upkeep_home, capsys):
     claude = put(upkeep_home, ".claude/skills/clipper/SKILL.md", "---\nallowed-tools: Bash\n---\nRead the inbox.\n")
     codex = put(upkeep_home, ".agents/skills/clipper/SKILL.md", "Read the inbox with the command.\n")
@@ -145,7 +140,6 @@ def test_tool_made_skills_are_listed_but_not_counted(upkeep_home, capsys):
     assert '0 settings differ between the tools, 1 to check once and 0 are only in one' in capsys.readouterr().out
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("scheduler", [{"XPC_SERVICE_NAME": "io.github.agent-sync"}, {"INVOCATION_ID": "1"}])
 def test_a_run_that_is_not_due_says_why_unless_the_schedule_started_it(upkeep_home, capsys, monkeypatch,
                                                                          scheduler):

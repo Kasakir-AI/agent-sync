@@ -120,7 +120,6 @@ def servers(home, path=".claude.json", **entries):
     write(home, path, json.dumps({"mcpServers": {name: {"command": cmd} for name, cmd in entries.items()}}))
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("dry", [False, True])
 def test_run_updates_global_skills_once_after_packages(tmp_path, monkeypatch, commands, capsys, dry):
     write(tmp_path, ".agents/.skill-lock.json", '{"skills":{"example":{}}}')
@@ -489,7 +488,6 @@ def test_run_shares_brew_refresh_and_updates_npm_after_node(tmp_path, monkeypatc
                             "npm@11.1.0", "agent-sync"]
 
 
-@pytest.mark.posix_only
 def test_run_can_disable_mcp_program_updates(tmp_path, monkeypatch, commands):
     own = program(tmp_path, "plannotator")
     servers(tmp_path, own="plannotator")
@@ -801,7 +799,6 @@ def test_dry_run_says_what_it_would_upgrade_and_ask_and_records_nothing(tmp_path
     assert not (cfg.state_dir / pending.FILENAME).exists()
 
 
-@pytest.mark.posix_only
 def test_one_run_shares_one_npm_cache_for_mcp_pins_and_tools(tmp_path, monkeypatch, commands):
     import os
 

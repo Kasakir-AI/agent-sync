@@ -94,7 +94,6 @@ def removable_items(upkeep, monkeypatch):
     return paths
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("channel", ["terminal", "osascript", "zenity"])
 def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
         channel, upkeep, removable_items, monkeypatch, capsys):
@@ -196,7 +195,6 @@ def test_dry_run_prints_without_prompting_posting_or_writing(upkeep, removable_i
     assert all(path.exists() for path in removable_items.values())
 
 
-@pytest.mark.posix_only
 def test_inbox_button_approves_one_item_for_the_next_run(upkeep, removable_items, monkeypatch):
     available(monkeypatch, "plannotator")
     processes = inbox(monkeypatch, {"result": {}}, {"result": {}})
@@ -215,7 +213,6 @@ def test_inbox_button_approves_one_item_for_the_next_run(upkeep, removable_items
     assert list(pending.load(upkeep.state_dir)) == ["skill:second"]
 
 
-@pytest.mark.posix_only
 def test_expired_warning_acknowledgement_is_removed(upkeep, monkeypatch, capsys):
     state = upkeep.state_dir / "acknowledged-warnings.json"
     state.parent.mkdir(parents=True)
@@ -228,7 +225,6 @@ def test_expired_warning_acknowledgement_is_removed(upkeep, monkeypatch, capsys)
     assert json.loads(state.read_text()) == {}
 
 
-@pytest.mark.posix_only
 def test_a_failing_step_is_logged_the_run_goes_on_and_pending_items_stay(upkeep, monkeypatch, capsys):
     cfg = upkeep
     cfg.mirror_roles = True
@@ -255,7 +251,6 @@ def test_a_failing_step_is_logged_the_run_goes_on_and_pending_items_stay(upkeep,
     assert "memory:old.md" not in pending.load(cfg.state_dir)        # a clean run asked nothing about it
 
 
-@pytest.mark.posix_only
 def test_disabled_step_retains_approval_and_completed_owner_expires_it(upkeep, monkeypatch):
     cfg = upkeep
     key = "memory:old.md"
@@ -289,7 +284,6 @@ def test_disabled_step_retains_approval_and_completed_owner_expires_it(upkeep, m
     assert not pending.load(cfg.state_dir)[key]["approved"]
 
 
-@pytest.mark.posix_only
 @pytest.mark.parametrize("delete_file", [False, True])
 def test_malformed_mcp_file_preserves_only_its_own_stale_approval(upkeep, monkeypatch, delete_file):
     from tests.test_inventory import codex_plugin, write
@@ -327,7 +321,6 @@ def test_malformed_mcp_file_preserves_only_its_own_stale_approval(upkeep, monkey
     assert not pending.load(cfg.state_dir)[codex_key]["approved"]
 
 
-@pytest.mark.posix_only
 def test_launcher_and_npm_cache_failures_leave_later_steps_running(upkeep, monkeypatch):
     upkeep.launcher = True
     upkeep.mirror_mcp = True

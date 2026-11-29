@@ -2,8 +2,6 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-import pytest
-
 from agent_sync import agents, backups, cli, mcp, memory, schedule, skills, system
 from agent_sync.config import Config
 from tests.test_agents import HELPER
@@ -59,7 +57,6 @@ def test_retention_uses_only_valid_backup_directories(tmp_path):
     assert ("WARN", f"skipped symlink {root / 'run-20250202-000000'}") in messages
 
 
-@pytest.mark.posix_only
 def test_upkeep_writers_share_one_pre_run_backup(tmp_path, monkeypatch, capsys):
     cfg = Config(home=tmp_path, skill_packages=["example/pack"], mirror_instructions=True, mirror_memory=True,
                  launcher=True, update_plugins=False, update_mcp_programs=False, update_clis=False,
