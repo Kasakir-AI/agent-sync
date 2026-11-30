@@ -68,3 +68,82 @@ def test_release_notes_are_the_versions_changelog_section(tmp_path):
     assert release.notes("v1.1.0", changelog) == "- older"
     assert release.notes("v1.3.0", changelog) == ""
     assert release.notes("v0.10.1").startswith("**")         # the real changelog's last release
+
+
+TAP = "https://github.com/Kasakir-AI/agent-sync/archive/refs/tags"
+# The head of the tap's Formula/agent-sync.rb, with a resource, whose url and sha256 are its own
+FORMULA = f"""class AgentSync < Formula
+  include Language::Python::Virtualenv
+
+  desc "Keep AI coding agents in step: skills, plugins, MCP servers, memory and CLIs"
+  homepage "https://github.com/Kasakir-AI/agent-sync"
+  url "{TAP}/v0.10.1.tar.gz"
+  sha256 "{'e' * 64}"
+  license "MIT"
+
+  depends_on "python@3.14"
+
+  resource "helper" do
+    url "https://files.pythonhosted.org/packages/helper-1.0.tar.gz"
+    sha256 "{'1' * 64}"
+  end
+end
+"""
+
+
+def test_the_formula_moves_to_the_release_archive_and_keeps_the_rest(tmp_path):
+    release = load_release()
+    path = tmp_path / "agent-sync.rb"
+    path.write_bytes(FORMULA.encode())
+    assert release.main(["formula", str(path), f"{TAP}/v0.11.1.tar.gz", "a" * 64]) == 0
+    assert path.read_bytes().decode() == FORMULA.replace(f"{TAP}/v0.10.1", f"{TAP}/v0.11.1").replace("e" * 64,
+                                                                                                    "a" * 64)
+
+
+def test_a_formula_already_at_the_release_is_left_as_it_is(tmp_path):
+    release = load_release()
+    path = tmp_path / "agent-sync.rb"
+    path.write_bytes(FORMULA.encode())
+    before = path.stat().st_mtime_ns
+    assert release.formula(path, f"{TAP}/v0.10.1.tar.gz", "e" * 64) == []
+    assert path.stat().st_mtime_ns == before and path.read_bytes().decode() == FORMULA
+
+
+def release_jobs() -> tuple[str, dict[str, str]]:
+    """release.yml's text, and each job's lines (those under `jobs:`, two spaces in) by its name."""
+    text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8-sig")
+    jobs = text.split("\njobs:\n", 1)[1]
+    return text, dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)*)", jobs, re.MULTILINE))
+
+
+def test_the_tap_moves_only_after_pypi_takes_the_release_and_only_with_its_own_key():
+    text, jobs = release_jobs()
+    assert set(jobs) == {"build", "publish", "github-release", "homebrew"}
+    homebrew = jobs["homebrew"]
+    for line in ("needs: publish", "environment: homebrew", "permissions: {}"):
+        assert f"\n    {line}\n" in f"\n{homebrew}"
+    assert "\n    needs: publish\n" in f"\n{jobs['github-release']}"
+    assert [name for name, job in jobs.items() if "HOMEBREW_TAP_DEPLOY_KEY" in job] == ["homebrew"]
+    install, test, push = (homebrew.index(step) for step in ("brew install --build-from-source", "brew test",
+                                                             "git -C \"$TAP\" push"))
+    assert install < test < push
+    actions = re.findall(r"uses: (\S+)", text)
+    pinned = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")      # owner/repo[/path]@commit
+    assert actions and [action for action in actions if not pinned.fullmatch(action)] == []
+
+
+@pytest.mark.parametrize("url, sha256, text, problem", [
+    (f"{TAP}/v0.11.1.zip", "a" * 64, FORMULA, "is not the https URL of a .tar.gz"),
+    (f"{TAP}/v0.11.1.tar.gz", "A" * 64, FORMULA, "is not a SHA-256 in hex"),
+    (f"{TAP}/v0.11.1.tar.gz", "a" * 63, FORMULA, "is not a SHA-256 in hex"),
+    (f"{TAP}/v0.11.1.tar.gz", "a" * 64, FORMULA.replace("  url", "  # url", 1), 'has 0 lines `  url "..."`'),
+    (f"{TAP}/v0.11.1.tar.gz", "a" * 64, FORMULA + f'  sha256 "{"b" * 64}"\n', 'has 2 lines `  sha256 "..."`'),
+])
+def test_a_formula_the_release_cant_name_is_not_written(tmp_path, url, sha256, text, problem):
+    release = load_release()
+    path = tmp_path / "agent-sync.rb"
+    path.write_bytes(text.encode())
+    problems = release.formula(path, url, sha256)
+    assert len(problems) == 1 and problem in problems[0]
+    assert path.read_bytes().decode() == text
+    assert release.main(["formula", str(path), url, sha256]) == 1

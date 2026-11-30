@@ -274,13 +274,8 @@ def uv_install(package: Package, version: str) -> list[str] | None:
     ):
         return None
     python = receipt.get("python")      # the request it was installed with, such as "3.14", stays as written
-    if not (isinstance(python, str) and python):
-        try:
-            python = (directory / "bin/python").resolve(strict=True)
-            if python.is_relative_to(directory.resolve()):
-                return None
-        except (OSError, RuntimeError):
-            return None
+    if not (isinstance(python, str) and python) and (python := system.base_python(directory)) is None:
+        return None
     return ["uv", "tool", "install", "--force", "--python", str(python),
             *(f"--with={spec}" for spec in specs[1:]), specs[0]]
 
