@@ -176,6 +176,7 @@ def publish(tag: str, run: str | None = None) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    system.utf8_stdio()      # CHANGELOG.md has characters the Windows code page lacks
     match argv:
         case ["check", tag, dist]:
             problems = check(tag, Path(dist))
