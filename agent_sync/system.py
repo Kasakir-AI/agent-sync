@@ -31,7 +31,8 @@ if WINDOWS:
     def which(cmd: str, path: str | None = None) -> str | None:
         """shutil.which, but never a program in the current folder: listing the current folder last stops
         shutil.which putting it first, and a program found there is refused."""
-        folders = (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
+        folders = [folder for folder in (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
+                   if folder not in ("", os.curdir)]
         found = shutil.which(cmd, path=os.pathsep.join([*folders, os.curdir]))
         return None if found is None or Path(found).parent == Path(os.curdir) else found
 
@@ -149,7 +150,7 @@ if WINDOWS:
             if not (folder and getattr(error, "winerror", None) == 1314):
                 raise
             import _winapi
-            _winapi.CreateJunction(str((link.parent / target).resolve()), str(link))
+            _winapi.CreateJunction(os.path.abspath(link.parent / target), str(link))
 
     def saved_path() -> list[str]:
         """The folders in PATH as Windows keeps it for new programs, machine's first: what an installer that ran

@@ -172,7 +172,9 @@ def test_a_program_in_the_current_folder_is_never_found(tmp_path, monkeypatch):
         (folder / name).chmod(0o755)
     monkeypatch.chdir(planted)
     assert system.which("agent-sync-probe", path=str(tmp_path / "empty")) is None
-    assert system.which("agent-sync-probe", path=str(real)) == str(real / name)
+    assert os.path.normcase(system.which("agent-sync-probe", path=str(real))) == os.path.normcase(real / name)
+    # a `.` in PATH hides nothing found later
+    assert system.which("agent-sync-probe", path=os.pathsep.join([os.curdir, str(real)])) is not None
 
 
 def test_agent_sync_looks_programs_up_only_through_system_which():

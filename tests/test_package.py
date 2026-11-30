@@ -158,12 +158,23 @@ def test_a_formula_the_release_cant_name_is_not_written(tmp_path, url, sha256, t
     assert release.main(["formula", str(path), url, sha256]) == 1
 
 
-def fake_gh(monkeypatch, release, *, files=None, run_passes=True, author="Kasakir-AI"):
+def fake_gh(monkeypatch, release, *, files=None, run_passes=True, author="Kasakir-AI", login="Kasakir-AI",
+            run_tree="t1"):
     """A stand-in for gh: one release workflow run whose `dist` holds `files`; records what was released."""
     made = {}
 
     def gh(*args):
         match args:
+            case ("repo", "view", *_):
+                return '{"nameWithOwner": "Kasakir-AI/agent-sync", "owner": {"login": "Kasakir-AI"}}'
+            case ("api", "user", *_):
+                return login + "\n"
+            case ("run", "view", "7", *_):
+                return '{"headSha": "abc", "event": "push", "workflowName": "release"}'
+            case ("api", "repos/Kasakir-AI/agent-sync/commits/abc", *_):
+                return run_tree + "\n"
+            case ("api", "repos/Kasakir-AI/agent-sync/commits/v0.11.1", *_):
+                return "t1\n"
             case ("run", "list", *_):
                 return '[{"databaseId": 7}]'
             case ("run", "watch", "7", "--exit-status"):
@@ -205,12 +216,15 @@ def test_publish_makes_the_release_with_the_runs_files_and_their_sums(monkeypatc
     ({"env": True}, "never from a workflow"),
     ({"run_passes": False}, "did not pass"),
     ({"files": DIST_0_11_1[:1]}, "not ['kasakir_agent_sync-0.11.1-py3-none-any.whl'"),
-    ({"author": "github-actions[bot]"}, "made by github-actions[bot]"),
+    ({"author": "github-actions[bot]"}, "made by github-actions[bot], not Kasakir-AI"),
+    ({"login": "someone-else"}, "signed in as someone-else, not Kasakir-AI"),
+    ({"run_tree": "t0"}, "is not a release workflow run of v0.11.1's files"),
 ])
 def test_publish_refuses_a_workflow_a_failed_run_other_files_and_a_bot(monkeypatch, capsys, setup, problem):
     release = load_release()
     fake_gh(monkeypatch, release, files=setup.get("files", DIST_0_11_1), run_passes=setup.get("run_passes", True),
-            author=setup.get("author", "Kasakir-AI"))
+            author=setup.get("author", "Kasakir-AI"), login=setup.get("login", "Kasakir-AI"),
+            run_tree=setup.get("run_tree", "t1"))
     if setup.get("env"):
         monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert release.main(["publish", "v0.11.1"]) == 1

@@ -119,12 +119,21 @@ def publish(tag: str, run: str | None = None) -> list[str]:
     if not (text := notes(tag)):
         return [f"CHANGELOG.md has no section for {version}"]
     try:
+        repo = json.loads(gh("repo", "view", "--json", "nameWithOwner,owner"))
+        login = gh("api", "user", "--jq", ".login").strip()
+        if login != repo["owner"]["login"]:
+            return [f"gh is signed in as {login}, not {repo['owner']['login']}, who owns {repo['nameWithOwner']}"]
         if run is None:
             runs = json.loads(gh("run", "list", "--workflow", "release.yml", "--branch", tag, "--event", "push",
                                  "--json", "databaseId", "--limit", "1"))
             if not runs:
                 return [f"no release workflow run for {tag}"]
             run = str(runs[0]["databaseId"])
+        info = json.loads(gh("run", "view", run, "--json", "headSha,event,workflowName"))
+        tree = gh("api", f"repos/{repo['nameWithOwner']}/commits/{info['headSha']}", "--jq", ".commit.tree.sha")
+        tag_tree = gh("api", f"repos/{repo['nameWithOwner']}/commits/{tag}", "--jq", ".commit.tree.sha")
+        if (info["event"], info["workflowName"], tree) != ("push", "release", tag_tree):
+            return [f"run {run} is not a release workflow run of {tag}'s files"]
         try:
             gh("run", "watch", run, "--exit-status")
         except subprocess.CalledProcessError:
@@ -144,8 +153,8 @@ def publish(tag: str, run: str | None = None) -> list[str]:
         author = gh("release", "view", tag, "--json", "author", "--jq", ".author.login").strip()
     except subprocess.CalledProcessError as error:
         return [f"gh {' '.join(error.cmd[1:3])} failed: {(error.stderr or '').strip()}"]
-    if author.endswith("[bot]"):
-        return [f"the release was made by {author}, not a person's account"]
+    if author != login:
+        return [f"the release was made by {author}, not {login}"]
     print(f"{tag}: released by {author}, with {', '.join(files)} and SHA256SUMS")
     return []
 
