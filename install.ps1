@@ -90,11 +90,12 @@ if ($failed) {
 & uv tool update-shell | Out-Null     # puts uv's program folder on your PATH, for new windows
 Update-SessionPath
 if (-not (Test-Program 'agent-sync')) { $env:Path = "$bin;$env:Path" }
-& agent-sync --version
+$agentSync = Join-Path $bin 'agent-sync.exe'      # the copy just installed, even if PATH lists an older one first
+& $agentSync --version
 
 if ($env:AGENT_SYNC_NO_SETUP -ne '1') {
     Write-Host '== agent-sync setup'
-    & agent-sync setup
+    & $agentSync setup
 }
 
 Write-Host @'
