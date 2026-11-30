@@ -1,50 +1,105 @@
 # Approvals and backups
 
-Before a run changes a file in your setup, it saves the original in
-`~/.local/state/agent-sync/backups/run-<date-time>/`. Backups use paths relative to your resolved home folder.
-Files outside your home go under `_outside/`. On macOS, upkeep uses APFS clones for folders when it can.
-Global skill updates back up the skills with reported updates. When the Skills CLI updates only in bulk or
-upkeep cannot read the update list, upkeep backs up every locked skill before updating.
-A standalone update from `program_updates` backs up the resolved executable and its dedicated install folder under `~/.local` or `/usr/local/opt`, if present.
-Upkeep prunes unchanged copies at the end of the run. A run with no changed originals leaves no backup folder.
+agent-sync backs up each file before it changes it, and asks before it removes or replaces what you installed.
 
-Every `agent-sync run` checks retention, even when upkeep is skipped, offline, or fails. Backups expire after
-30 days (`backup_days`). If the backup folder exceeds 500 MiB (`backup_max_mb`), upkeep deletes the oldest
-agent-sync backup folders until it reaches the limit or exhausts eligible backups, starting with the large ones
-(over a tenth of the limit), so one big program backup doesn't push out small ones. The current run and any
-folders you add yourself can keep the total above the limit. Upkeep skips symlinked backup folders and entries
-and asks you to acknowledge the warning. Run `agent-sync status` to see backup size, folder count, and both limits.
+## What needs your approval
 
-Cleanup also drops cached checkouts for packages you remove from `skill_packages`. It checks the checkout name
-and Git origin before deleting a folder. Warning acknowledgements and Inbox notification records expire after
-30 days. Log lines expire after `log_days`. On macOS, the scheduler's own output file (`launchd.out` in the state
-folder, which holds only crash output) is cut to its newest 256 KiB once it passes 1 MiB. A dry run reports the
-cleanup it would do.
+A run never does these until you approve:
 
-A run never removes something you or another program installed until you approve it. This covers an MCP settings
-entry that a plugin already brings, a Codex plugin replaced by Codex's own version, a skill a package dropped, an
-edited skill or memory copy, a deletion from your source instructions, and replacing your own status line. A run
-also never installs a new major version of a program it upgrades (`upgrade:<manager>:<package>@<major>`) until you
-approve it. Keeping that key stays on your major version until an even newer one comes out; keeping
-`upgrade:<manager>:<package>` stays on it for good.
+- Remove a skill that a package dropped, or a copy of your own skill whose source is gone.
+- Replace a skill, subagent, or memory copy that you edited, or a skill or subagent that a package didn't install.
+- Remove an MCP settings entry that a plugin already brings.
+- Remove a Codex plugin that Codex's own version replaces.
+- Share a deletion from your source instructions.
+- Replace a status line of yours.
+- Install a new major version of a program.
+- Share Claude Code's memory with the other agents.
 
-- **Scheduled run (macOS):** a window lists what is waiting. Select what may go ahead and click **Approve selected**, or
-  click **Keep all for now**. Anything you don't select is asked about again at the next run.
-- **Terminal and the Desktop launcher:** the run asks yes or no for each item. The default is no.
-- **Plannotator Inbox:** when Plannotator is installed, each run with something new posts to the Inbox thread
-  "agent-sync upkeep" with a button to approve and a button to keep each item.
-- **Any time:** `agent-sync pending` lists what is waiting. `agent-sync pending --approve <key>` lets the next run
-  remove it. `agent-sync pending --keep <key>` adds it to `keep_installed`, which keeps it for good.
+## How you are asked
 
-Approvals expire when upkeep confirms the item is gone. For MCP duplicates, upkeep checks each settings file
-independently. A skipped step or an unreadable file preserves the approvals it could not check.
+A run asks through the first channel that can reach you. The next run asks again about anything
+you don't approve.
 
-Each batch of deletions from the source instructions gets one `instructions:<digest>` key. Removing one of two
-identical lines counts as one deletion. All instruction edits wait for that batch to be decided. Approve to apply
-the deletion and share the other edits on the next run. Keep to restore the shared lines and resume sharing. Add
-`"instructions"` to `keep_installed` to keep the lines in every deletion batch. Moving a shared line into a local,
-private, or memory section that did not already contain it leaves the other tools' copies in place.
+| Where the run happens | How it asks |
+| --- | --- |
+| A terminal, or the Desktop launcher | A yes or no question for each item. The default is no. |
+| Scheduled on macOS | A window lists the items. Select the ones to allow and click **Approve selected**, or click **Keep all for now**. |
+| Scheduled on Linux with a desktop | A zenity dialog with the same choices |
+| Scheduled on Windows | A dialog with the same choices |
 
-New warnings appear in a macOS alert that stays until you click **OK** (in a terminal, until you press Enter), and in
-the Inbox. A warning you acknowledge stays quiet for 30 days unless its text changes. `agent-sync pending --ack`
-acknowledges the recent warnings. `notify = false` turns off desktop windows and Inbox messages.
+When [Plannotator](https://github.com/backnotprop/plannotator) is installed, a run with something new also posts to
+the Inbox thread "agent-sync upkeep", with an approve and a keep button for each item.
+
+`notify = false` turns off the windows, dialogs, and Inbox messages, so only a run in a terminal asks.
+
+## Act on items with `agent-sync pending`
+
+`agent-sync pending` lists what waits for you: removals, the memory-sharing choice, and recent warnings. Each item
+has a key, such as `skill:my-skill`.
+
+| Command | What it does |
+| --- | --- |
+| `agent-sync pending --json` | Lists the same as JSON |
+| `agent-sync pending --approve <key>` | Lets the next run do it |
+| `agent-sync pending --keep <key>` | Keeps the item for good by adding its key to `keep_installed` |
+| `agent-sync pending --ack` | Acknowledges the recent warnings |
+
+`--approve` and `--keep` take one or more keys. An approval ends when upkeep sees the item is gone.
+
+## New major versions
+
+A new major version has a key like `upgrade:npm:<package>@<major>`. Keep that key to stay on your major version
+until a newer one comes out. Keep `upgrade:npm:<package>` to stay on it for good. Keys for `homebrew`, `pipx`, and
+`uv` work the same way.
+
+## Deletions from your instructions
+
+With `mirror_instructions` on, a deletion in the source instruction file waits for you. Each batch of deletions
+gets one `instructions:<digest>` key, and other instruction edits wait for it too.
+
+- Approve it to apply the deletion and share the other edits on the next run.
+- Keep it to put the shared lines back in the source file and resume sharing.
+- Add `"instructions"` to `keep_installed` to keep the lines of every deletion batch.
+
+## Warnings
+
+Warnings appear where approvals do. A terminal waits for Enter, and a window waits for **OK**.
+A warning you acknowledge stays quiet for 30 days unless its text changes.
+
+## Backups
+
+Before a run changes a file, it saves the original in `backups/run-<date-time>/` in the
+[state folder](configuration.md#where-agent-sync-keeps-its-files), `~/.local/state/agent-sync` by default.
+
+- Files keep their path relative to your home folder. Files outside it go under `_outside/`.
+- A run that changed nothing leaves no backup folder.
+- Review, restore, and skill installs make their own `review-`, `restore-`, and `skill-` folders.
+
+| Limit | Setting | Default |
+| --- | --- | --- |
+| Age | `backup_days` | 30 days |
+| Total size | `backup_max_mb` | 500 MiB |
+
+Every `agent-sync run` applies the limits, even a skipped or failed one. Expired folders go first. If the total
+is still over the limit, big folders go before small ones, oldest first. The current run's folder and folders you add yourself are never deleted.
+`agent-sync status` shows the backup size, folder count, and limits.
+
+## Restore a backup
+
+| Command | What it does |
+| --- | --- |
+| `agent-sync restore` | Lists the newest 20 backups with file counts and sizes |
+| `agent-sync restore <name>` | Puts that backup's files back after you confirm |
+| `agent-sync restore latest` | Puts the newest backup's files back |
+| `agent-sync restore <name> --only <path>` | Restores only these files or folders |
+| `agent-sync restore <name> --dry-run` | Shows what would be restored |
+| `agent-sync restore <name> --yes` | Restores without asking |
+
+A restore backs up the files it replaces in a `restore-` folder, so you can undo it. It skips
+files that already match, never removes files added since the backup, and doesn't run during an upkeep run.
+
+## Other cleanup
+
+Each run deletes cached checkouts of packages you removed from `skill_packages`, log lines older than `log_days`,
+and warning acknowledgements and Inbox records older than 30 days. `agent-sync run --dry-run` shows what it would
+delete.

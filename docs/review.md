@@ -1,51 +1,72 @@
 # Review differences
 
-Run `agent-sync review` to open a local page. Compare global instructions, rule files, pstack model roles, your
-skills, and MCP servers side by side. You can also see which plugins are installed and see what packages keep up to date automatically. The upkeep log points you to the page when settings
-differ or a tool is missing a copy.
+`agent-sync review` opens a page in your browser that compares your settings across the agents. Choose which
+version to keep, see the exact changes, and apply them. The upkeep log tells you when to run it.
 
-Each version shows its tools, path, date, length, and origin. The origin label identifies your edits, copies
-agent-sync made, copies you edited, package updates, plugin skills, and entries from a tool's settings file.
-A copy can look newer because agent-sync rewrote it. Recommendations consider origin first and use the date to
-compare edits.
+## Commands
 
-Each card says in one sentence what differs, for example "Codex has 85 lines Claude Code doesn't; Claude Code has
-1 line Codex doesn't." Choose a version to keep across the tools, or leave the setting as it is.
+| Command | What it does |
+| --- | --- |
+| `agent-sync review` | Opens the review page |
+| `agent-sync review --no-open` | Prints the page's address so you can open it yourself |
+| `agent-sync review --list` | Prints the comparison and recommendations in the terminal, settings that need a choice first |
 
-Keeping a version writes only the differences. A line you edited takes the chosen text, and lines the chosen
-version adds are added. Lines, notes and files that only one tool has stay.
+The page runs on your own computer (`127.0.0.1`) at an address with a random token. It stops when you quit it, press
+Ctrl-C, or leave it unused for 30 minutes.
 
-Rules that apply only in certain files or contexts stay in the tool that defines them. Review lists each
-scoped rule separately under **Only in one tool**.
+## What it compares
 
-Lines only one tool has may be that tool's own notes, or old rules you removed elsewhere before agent-sync could
-see it happen. So the first time a version only adds lines to another, the card is listed under **Check once**
-("Codex has 12 lines Claude Code doesn't that you haven't checked yet") with those lines open. Switch any outdated
-line to **Remove** and apply; applying with every line kept writes nothing and only records that you checked them.
-From then on the setting counts as the same ("Codex keeps 12 lines of its own") until a line nobody checked shows
-up in a tool.
+The page compares global instructions, rule files, pstack model roles, your skills, and MCP servers. It also has a
+**Plugins** tab with each agent's installed plugins, and a **Kept in step automatically** tab with the package skills
+and subagents that upkeep updates every day.
 
-A line you delete from the version you keep can go from the other tools too. Each time you apply a choice, the
-review remembers the kept version in `~/.local/state/agent-sync/review/baselines.json`. Until it has one, it uses
-agent-sync's own copy of the source tool, such as the Cursor `agent-sync-instructions.mdc`. A line that another
-tool still has, that the last sync had, and that the kept version no longer has was deleted, so the card marks
-the setting as differing, for example "Claude Code no longer has 1 line that Codex still has". Every other line
-only one tool has is that tool's own. Under each version, **Lines only Codex has** lists those lines with a
-**Keep** / **Remove** switch for each. Deleted lines start on **Remove**, and the tool's own lines start on
-**Keep**. Review changes shows the lines that will be removed in red. In a skill, the rule applies to each text
-file, and files only one tool has stay.
-If a reviewed skill keeps local notes or files, upkeep leaves that copy in place.
+Each setting is in one group:
 
-Some plugins and installers write a separate version of a skill for each tool on purpose. For example, a Claude Code
-copy uses `allowed-tools` while the Codex copy has `agents/openai.yaml`. The review lists these under **The same**
-as "Made separately for each tool", leaves them alone by default, and does not count them as differences. MCP servers
-a Claude Code plugin brings count as kept in step, not as choices. A copy of an MCP server that points at files
-that no longer exist is marked stale and never recommended.
+| Group | Meaning |
+| --- | --- |
+| **Differ** | The versions differ and you can choose one |
+| **Check once** | One agent has lines the others lack, and you haven't checked them yet |
+| **Only in one tool** | Only one agent has it, or it is a rule scoped to certain files or contexts |
+| **The same** | Every agent has the same version, or each has a version made for it on purpose |
 
-Select **Review changes** to see the exact lines each file gains or loses before you apply them. The review saves
-a copy of each file it changes under `~/.local/state/agent-sync/backups/review-YYYYmmdd-HHMMSS/`. On Linux, the
-backups follow `XDG_STATE_HOME` when it is set.
+## How to read a card
 
-- `agent-sync review --list` prints the comparison and recommendations in your terminal, the settings that
-  need a choice first.
-- `agent-sync review --no-open` prints a local URL you can open yourself.
+Each card says in one sentence what differs, for example "Codex has 85 lines Claude Code doesn't." Each version shows
+its agents, path, date, length, and origin. The origin says whether you edited it, agent-sync copied it, you edited
+a copy, a package updated it, a plugin updated it, or it came from an agent's settings file.
+
+The recommendation weighs the origin before the date, because a copy can look newer only because agent-sync
+rewrote it.
+
+A skill that a plugin or installer writes separately for each agent on purpose appears under **The same** as
+"Made separately for each tool" and is left alone.
+
+An MCP server that a Claude Code plugin brings counts as kept in step. A copy of an MCP server that names files that
+no longer exist is marked stale and never recommended.
+
+## Lines only one agent has
+
+These lines can be that agent's own notes, or old rules you removed elsewhere. Under each version, **Lines only
+Codex has** (or the agent's name) lists them, each with a **Keep** or **Remove** switch.
+
+- A line that the last sync had and the kept version no longer has was deleted. It starts on **Remove**, and the
+  card says, for example, "Claude Code no longer has 1 line that Codex still has".
+- Every other line is that agent's own. It starts on **Keep**.
+- The first time a version only adds lines, the card is under **Check once** with those lines open. Switch outdated
+  lines to **Remove** and apply. Applying with every line kept writes nothing and records that you checked them.
+  After that, the setting counts as the same until a new unchecked line appears.
+
+In a skill, these rules apply to each text file, and files only one agent has stay.
+
+## Apply your choices
+
+1. Choose a version to keep on each card, or choose **Leave as it is**.
+2. Select **Review changes** to see the lines each file gains or loses. Removed lines are red.
+3. Select **Apply**.
+
+Applying writes only the differences. A line you edited takes the chosen text, and lines the chosen version adds
+are added. Lines, notes, and files that only one agent has stay, and upkeep leaves a reviewed skill with local
+notes or files in place.
+
+Review backs up each file it changes in a `review-` backup folder. To undo a review, see
+[Restore a backup](approvals-and-backups.md#restore-a-backup).

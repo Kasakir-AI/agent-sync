@@ -1,158 +1,180 @@
 # agent-sync
 
-Keep your AI coding agents in step: one set of skills, MCP servers, subagents, instructions and memory for
-**Claude Code**, **Codex**, **Cursor**, **Gemini CLI** and **Antigravity**, kept up to date on a schedule.
+Keep your AI coding agents in step. agent-sync gives **Claude Code**, **Codex**, **Cursor**, **Gemini CLI** and
+**Antigravity** one set of skills, MCP servers, subagents, instructions and memory, and keeps them up to date on a
+schedule.
 
-You pick the agents and one source agent. agent-sync copies what you set up there to the others, installs and
-updates your skill packages, plugins and CLIs, and asks before it removes anything. It runs on macOS, Linux and
-Windows 10 and 11.
+You pick the agents and one source agent. agent-sync copies what you set up in the source agent to the others. It
+installs and updates your skill packages, plugins and CLIs. It asks before it removes anything. It runs on macOS,
+Linux, and Windows 10 and 11.
 
-> Status: 0.11.2. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
+> Status: 0.11.3. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
 
-## At a glance
+## What it keeps in step
 
-| What | How it's kept in step |
+| What | How |
 | --- | --- |
-| Skills | Skill packages install for every agent; skills you write in the source agent are copied to the others |
-| Subagents | Package agents are written in each agent's own format, with the models you choose |
-| MCP servers | Added where they're missing; stale copies repaired; pinned versions moved up within their major |
-| Instructions | Optional: one set of global instructions shared by every agent |
-| Memory | Optional: Claude Code's memory notes shared, with private ones kept back |
-| Status line | One status line with model, limits, context and cost in every CLI that supports it |
-| Updates | Plugins, extensions, CLIs, MCP programs and agent-sync itself, held to your major versions |
+| Skills | Installs your skill packages for every agent. Copies skills you write in the source agent to the others. |
+| Subagents | Writes package subagents in each agent's own format, with the models you choose. |
+| MCP servers | Adds servers that are missing and repairs stale copies. Moves pinned versions up within their major version. |
+| Instructions | Optional. Shares one set of global instructions with every agent. |
+| Memory | Optional. Shares Claude Code's memory notes and keeps private ones back. |
+| Status line | Sets one status line in Claude Code, Codex, Cursor and Antigravity. |
+| Updates | Updates plugins, extensions, CLIs, MCP programs and agent-sync itself within your major versions. |
 
 ## Install
 
-Requires Python 3.11+, git, and Node (for `npx`).
+On macOS, use Homebrew:
 
 ```sh
-uv tool install kasakir-agent-sync        # or: pipx install kasakir-agent-sync, or: brew install kasakir-ai/tap/agent-sync
-agent-sync setup                          # find your agents; install missing prerequisites and CLIs
-agent-sync run --dry-run                  # see what the first run would change
-agent-sync run --force                    # first run, every step on screen
-agent-sync install --launcher             # schedule it; --launcher adds "Agent Upkeep" to the Desktop (macOS)
+brew install kasakir-ai/tap/agent-sync
 ```
 
-On Windows, in PowerShell:
+On macOS or Linux without Homebrew, use uv or pipx. The PyPI package is `kasakir-agent-sync`. The `agent-sync`
+package on PyPI is another project.
+
+```sh
+uv tool install kasakir-agent-sync        # or: pipx install kasakir-agent-sync
+```
+
+On Windows, run this in PowerShell. It installs git and uv when they are missing, then agent-sync, then runs
+`agent-sync setup`.
 
 ```powershell
-irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex    # git, uv and agent-sync, then setup
-agent-sync run --dry-run
-agent-sync run --force
-agent-sync install                        # schedule it with Task Scheduler
+irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex
 ```
 
-The schedule wakes hourly and at login and does the work once every 20 hours, so a day the computer was off is
-caught up soon after it starts. On Linux it is a systemd user timer: run `loginctl enable-linger` to let it run
-while you're logged out. On Windows it is a Task Scheduler task that runs without a window, and a run's questions
-come up in a dialog.
+agent-sync needs Python 3.11 or later. Homebrew and uv bring their own. Other ways to install, setup options and
+uninstalling are in [install](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/install.md).
 
-On PyPI the package is `kasakir-agent-sync` (`agent-sync` there is another project); the commands are `agent-sync`
-and `agent-sync-statusline`. A copy installed from git (`pipx install git+https://github.com/Kasakir-AI/agent-sync.git`
-or `uv tool install git+...`) still works and keeps updating to each release's tag; a uv copy takes the package's
-new name once by hand: run `install.ps1` again on Windows, or `uv tool install --force kasakir-agent-sync`. Installing without uv, pipx or
-Homebrew, setup options and uninstalling: [install](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/install.md).
+## First run
+
+1. Find your agents and install what is missing. On macOS and Windows, `setup` installs git, Node and the agent
+   CLIs you choose. On Linux without Homebrew, install git and Node with
+   your package manager.
+
+   ```sh
+   agent-sync setup
+   ```
+
+2. See what the first run would change, without changing it.
+
+   ```sh
+   agent-sync run --dry-run
+   ```
+
+3. Run it, with every step on screen.
+
+   ```sh
+   agent-sync run --force
+   ```
+
+4. Schedule it. On macOS, `--launcher` also puts a double-click "Agent Upkeep" on the Desktop.
+
+   ```sh
+   agent-sync install --launcher
+   ```
+
+The schedule wakes every hour and at login. A run does the work once every 20 hours, so a day the computer was off
+is caught up soon after it starts. On Linux the schedule is a systemd user timer. Run `loginctl enable-linger` to
+let it run while you are logged out. On Windows it is a Task Scheduler task that runs without a window, and a
+run's questions come up in a dialog.
 
 ## Everyday commands
 
 ```sh
-agent-sync review                 # compare settings across agents in a local page and choose what to keep
-agent-sync pending                # what's waiting for your approval, and recent warnings
-agent-sync pending --approve KEY  # let the next run go ahead with one item (--keep KEY: never)
-agent-sync inventory              # what each agent loads, duplicates and outdated pins
-agent-sync status                 # the last run, versions, log and backup size
-agent-sync audit                  # check what the agents load for credentials, curl | sh and paths outside a skill
-agent-sync config                 # change the settings by answering questions
-agent-sync agents add gemini      # keep another agent in step (agents remove ... to stop)
-agent-sync skill suggest          # skills that fit the project you're in
 agent-sync run --dry-run          # what the next run would change, without changing it
+agent-sync pending                # what waits for your approval, and recent warnings
+agent-sync pending --approve KEY  # let the next run go ahead with one item (--keep KEY: never)
+agent-sync review                 # compare settings across agents in a local page and choose what to keep
+agent-sync status                 # the last run, versions, log and backup size
+agent-sync inventory              # what each agent loads, duplicates and outdated pins
+agent-sync audit                  # check skills and MCP settings for credentials and risky commands
+agent-sync restore                # list backups; agent-sync restore latest puts the newest one back
+agent-sync config                 # change the settings by answering questions
+agent-sync agents add gemini      # keep another agent in step (agents remove gemini to stop)
+agent-sync skill suggest          # skills that fit the project you are in
 ```
 
 `status`, `inventory`, `pending` and `audit` print JSON with `--json`. `audit` exits 1 when it finds something.
+`agent-sync uninstall` removes the schedule and the launcher.
 
 ## Skills
 
-agent-sync comes with a catalog of 130+ skills for 80+ technologies. A skill is a small bundle of instructions
-that teaches an agent one kind of work. agent-sync spots what a project uses from its manifests and files
-(`package.json`, `pyproject.toml`, `Cargo.toml`, a `Dockerfile` and more) and suggests the skills that fit.
+agent-sync has a catalog of 130+ skills for 80+ technologies. A skill is a small bundle of instructions that teaches
+an agent one kind of work. `agent-sync skill suggest` reads the project's files, such as `package.json`,
+`pyproject.toml`, `Cargo.toml` and `Dockerfile`, and suggests the skills that fit.
 
 ```sh
-# Spot the project's technologies and see the skills that fit
-agent-sync skill suggest
-
-# Install a skill
-agent-sync skill install docker-expert
-
-# Install every suggestion without asking
-agent-sync skill suggest --install --all
-
-# Search the catalog
-agent-sync skill list kubernetes
+agent-sync skill suggest                   # suggest skills for this project
+agent-sync skill suggest --install --all   # install every suggestion without asking
+agent-sync skill install docker-expert     # install one skill
+agent-sync skill list kubernetes           # search the catalog
 ```
 
-- **Most skills come from their makers.** About 100 of them install from their makers' own repositories, such as
-  Angular, Vercel, Cloudflare, Anthropic, Clerk, Prisma, Supabase and WordPress, so you get the original, not a
-  copy. `agent-sync skill list` shows where each one comes from.
-- **[Kasakir-AI/agent-sync-skills](https://github.com/Kasakir-AI/agent-sync-skills)** fills the gaps, with skills
-  for technologies whose makers don't publish one. Improvements and new skills are welcome as pull requests.
-- **Each skill is pinned to the commit that was reviewed.** `agent-sync skill install` installs that exact commit,
-  and the `skills` CLI records it with a hash of the files. Upkeep doesn't move a pinned skill to a newer commit.
-  To get a skill's newer pin from a later agent-sync release, install it again.
-- **What the review leaves out.** The catalog build runs the same checks as `agent-sync audit` on every listed
-  skill and flags what it finds. A person then reads each flagged skill and decides. Skills that steer agents to
-  paid services, install other skills or MCP servers, pre-approve commands or run them when they load, or give
-  unsafe advice are left out. The list and the reasons are in [`catalog/excluded.toml`](https://github.com/Kasakir-AI/agent-sync/blob/main/catalog/excluded.toml).
-  The official command that starts a new project, such as `npx @angular/cli@latest new`, stays in.
-- Skills still tell your agent to run your project's own tools, such as `npx playwright test`, which use the
-  version your project pins. Your agent asks before running a command, as it always does.
+- About 100 skills install from their makers' own repositories, such as Angular, Cloudflare, Prisma, Supabase and
+  Vercel. [Kasakir-AI/agent-sync-skills](https://github.com/Kasakir-AI/agent-sync-skills) fills the gaps. `agent-sync
+  skill list` shows where each skill comes from.
+- Each catalog skill is pinned to the commit that was reviewed. Upkeep does not move a pinned skill to a newer
+  commit. To get a newer pin from a later agent-sync release, install the skill again.
+- The review leaves out skills that steer agents to paid services, install other skills or MCP servers,
+  pre-approve or auto-run commands, or give unsafe advice. The list and the reasons are in
+  [`catalog/excluded.toml`](https://github.com/Kasakir-AI/agent-sync/blob/main/catalog/excluded.toml).
+- `skill install` writes into the project you are in, for each agent you keep in step. Add `--global` to install
+  for every project.
+- `agent-sync skill install owner/repo/name` installs a skill the catalog does not list, from that repository's
+  newest commit, unpinned.
 
-Skills install into the project you're in, for each agent you keep in step. Add `--global` to install for every
-project. `agent-sync skill install owner/repo/name` installs a skill the catalog doesn't list (`name` is the one in
-its `SKILL.md`), from that repository's newest commit, unpinned.
-
-Skill packages you want everywhere go in `skill_packages` (default: [pstack](https://github.com/backnotprop/pstack)).
-Upkeep installs and updates them for every agent. If a package install would replace a skill it didn't install,
-such as one you wrote, upkeep puts yours back and asks whether the package's version should replace it.
+Skill packages you want everywhere go in `skill_packages`. The default is
+[pstack](https://github.com/backnotprop/pstack). If a package would replace a skill it did not install, such as
+one you wrote, upkeep puts yours back and asks whether the package's version should replace it.
 
 ## Approvals and backups
 
 - A run never removes something you or another program installed, and never installs a new major version, until
-  you approve it. It asks in the terminal, in a desktop window, or in the
+  you approve it. It asks in the terminal, in a desktop dialog, or in the
   [Plannotator](https://github.com/backnotprop/plannotator) Inbox when you have it.
-- Before changing a file, a run saves the original under `~/.local/state/agent-sync/backups/`. Backups expire
-  after 30 days or when they pass 500 MiB, starting with the largest.
-- Values that look like secrets stay in the agent where they are: they aren't copied to MCP settings, shared
-  memory or instructions.
+- Before a run changes a file, it saves the original. `agent-sync restore` puts a backup back. Backups are
+  kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`).
+- Values that look like secrets stay in their agent. agent-sync does not copy them to MCP settings, shared memory
+  or instructions.
 
-Details: [approvals and backups](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/approvals-and-backups.md), [memory and privacy](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/memory-and-privacy.md).
+More in [approvals and backups](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/approvals-and-backups.md) and [memory and privacy](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/memory-and-privacy.md).
 
 ## Review differences
 
 `agent-sync review` opens a local page that compares instructions, rules, model roles, skills and MCP servers
-across your agents. Each card says in one sentence what differs. Pick a version to keep, check the exact lines
-each file gains or loses, and apply. Only the lines that differ are written, and every changed file is backed up
-first. `agent-sync review --list` prints the same comparison in the terminal. More in [review](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/review.md).
+across your agents. Pick the version to keep, check the lines each file gains or loses, and apply. agent-sync
+writes only the lines that differ and backs up each file first. `agent-sync review --list` prints the comparison
+in the terminal. More in [review](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/review.md).
 
-## Configure
+## Settings
 
-Run `agent-sync config` to change settings by answering questions, or edit `~/.config/agent-sync/config.toml`
-yourself (start from [`config.example.toml`](https://github.com/Kasakir-AI/agent-sync/blob/main/config.example.toml)). Every key is optional. The most used:
+Run `agent-sync config` to change settings by answering questions. You can also edit
+`~/.config/agent-sync/config.toml` yourself. Start from
+[`config.example.toml`](https://github.com/Kasakir-AI/agent-sync/blob/main/config.example.toml). Every key is
+optional. These are the most used:
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `agents` | `["claude", "codex", "cursor"]` | the agents to keep in step |
-| `source` | `"claude"` | the agent the others follow |
-| `skill_packages` | `["backnotprop/pstack"]` | skill packages installed for every agent |
-| `mirror_instructions` | `false` | share global instructions |
-| `mirror_memory` | unset | share Claude Code's memory notes (asked once) |
-| `keep_installed` | `[]` | items upkeep never removes or replaces |
-| `update_global_tools` | `false` | also update your global npm, pipx, uv (and Homebrew) tools |
+| `agents` | `["claude", "codex", "cursor"]` | The agents to keep in step. |
+| `source` | `"claude"` | The agent the others follow. |
+| `skill_packages` | `["backnotprop/pstack"]` | Skill packages installed for every agent. |
+| `mirror_instructions` | `false` | Share global instructions. |
+| `mirror_memory` | unset | Share Claude Code's memory notes. The first run asks. |
+| `keep_installed` | `[]` | Items upkeep never removes or replaces. |
+| `update_global_tools` | `false` | `true` also updates your global npm, pipx and uv tools. A list such as `["npm", "homebrew"]` picks the managers. |
 
-Every setting: [configuration](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/configuration.md). Your own steps, models and notes:
-[make it yours](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/customizing.md). The full list of what's kept in step and how:
-[what it keeps in step](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/what-it-keeps-in-step.md). The status line: [status line](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/status-line.md).
+More pages:
+
+- [Configuration](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/configuration.md): every setting.
+- [Make it yours](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/customizing.md): your own steps, models and notes.
+- [What it keeps in step](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/what-it-keeps-in-step.md): everything it keeps in step, and how.
+- [Status line](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/status-line.md): what the status line shows.
 
 ## What it changes
+
+Paths start in your home folder. On Windows, that is `%USERPROFILE%`.
 
 | Agent | Files |
 | --- | --- |
@@ -163,17 +185,23 @@ Every setting: [configuration](https://github.com/Kasakir-AI/agent-sync/blob/mai
 | Antigravity | `~/.gemini/config/skills/*`, `~/.gemini/config/agents/*.md`, `~/.agents/pstack-models.md`, `~/.gemini/config/mcp_config.json`, `~/.gemini/antigravity-cli/settings.json` (`statusLine`), Antigravity plugins, `~/.gemini/GEMINI.md` (opt-in, memory index) |
 | All | `~/.agents/memory/*` (memory copies), MCP server programs and global tools through their package managers |
 
-`agent-sync skill install` writes only into the project's skill folders (`.claude/skills`, `.agents/skills` and
-the like), or into the ones above with `--global`.
+`agent-sync skill install` writes only into the project's skill folders, such as `.claude/skills` and
+`.agents/skills`. With `--global`, it writes into the folders above.
 
-State, backups and pending approvals live in `~/.local/state/agent-sync/`. The log is
-`~/Library/Logs/agent-sync.log` on macOS and `~/.local/state/agent-sync/agent-sync.log` on Linux.
+agent-sync keeps its own files in the same places on every system:
+
+- Settings: `~/.config/agent-sync/config.toml`
+- State, backups and pending approvals: `~/.local/state/agent-sync/`
+- Log: `~/Library/Logs/agent-sync.log` on macOS, `agent-sync.log` in the state folder elsewhere
+
+`XDG_CONFIG_HOME` and `XDG_STATE_HOME` replace `~/.config` and `~/.local/state` when set.
 
 ## Safety
 
-Skills, skill packages and the `skills` CLI run with your agents' full permissions, so install only what you
-trust and read a skill before you rely on it. You can pin `skills_cli` to choose when it updates. Read
-[SECURITY.md](https://github.com/Kasakir-AI/agent-sync/blob/main/SECURITY.md) for how to report a problem.
+Skills, skill packages and the `skills` CLI run with your agents' full permissions. Install only what you trust,
+and read a skill before you rely on it. Pin `skills_cli` to choose when the `skills` CLI updates. Read
+[SECURITY.md](https://github.com/Kasakir-AI/agent-sync/blob/main/SECURITY.md) for more and for how to report a
+problem.
 
 ## Support
 
@@ -190,5 +218,5 @@ All sponsors: [SPONSORS.md](https://github.com/Kasakir-AI/.github/blob/main/SPON
 
 ## License
 
-MIT, see [LICENSE](https://github.com/Kasakir-AI/agent-sync/blob/main/LICENSE). Skills in the catalog keep their makers' licenses. pstack and the `skills` CLI are
-separate projects with their own licenses.
+MIT, see [LICENSE](https://github.com/Kasakir-AI/agent-sync/blob/main/LICENSE). Skills in the catalog keep their
+makers' licenses. pstack and the `skills` CLI are separate projects with their own licenses.

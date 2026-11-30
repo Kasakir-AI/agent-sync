@@ -1,12 +1,23 @@
 # Status line
 
-`agent-sync-statusline <tool>` draws one status line from the data each CLI passes it: the model and mode, the
-5-hour and weekly limits used with their reset times, the context left, the cost, and running agents and tasks. On a
-wide terminal it uses one line. On narrower ones it shortens labels, then wraps between parts, so the whole line
-stays visible.
+agent-sync sets up one status line in each agent CLI that supports a custom one. `status_line` turns it on and off
+(on by default).
 
-With `status_line` (on by default), upkeep sets it up in Claude Code (`~/.claude/settings.json`), Cursor CLI
-(`~/.cursor/cli-config.json`) and Antigravity (`~/.gemini/antigravity-cli/settings.json`). Cursor does not pass plan
-limits or cost, so its line shows the model and the context. Codex has no custom status line command, so upkeep sets
-its built-in items in `~/.codex/config.toml`: model, 5-hour limit, weekly limit, context, tokens and cost. Gemini CLI
-has no custom status line. If a tool already has a status line of yours, upkeep asks before replacing it.
+## What it shows
+
+`agent-sync-statusline <tool>` draws the line from the data the CLI passes it, so each agent shows the parts in
+the table below. Limits show the 5-hour and weekly use with their reset times. On a narrow terminal the line
+shortens its labels, then wraps between parts, so it stays visible.
+
+## Where it is set up
+
+| Agent | How | Settings file | Shows |
+| --- | --- | --- | --- |
+| Claude Code | `agent-sync-statusline claude` | `~/.claude/settings.json` | Model, limits, context, cost |
+| Cursor CLI | `agent-sync-statusline cursor` | `~/.cursor/cli-config.json` | Model, mode, context |
+| Antigravity | `agent-sync-statusline antigravity` | `~/.gemini/antigravity-cli/settings.json` | Model, mode, limits, context, cost, subagents, tasks |
+| Codex | Codex's built-in status items | `~/.codex/config.toml` | Model with reasoning level, 5-hour and weekly limits, context left, tokens used, estimated cost |
+| Gemini CLI | Not set up | | Gemini CLI has no custom status line |
+
+If an agent already has a status line of yours, upkeep asks before it replaces it. See
+[Approvals and backups](approvals-and-backups.md).

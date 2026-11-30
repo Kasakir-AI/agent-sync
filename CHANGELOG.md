@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.3 (2026-11-30)
+
+**Documents brought up to date**
+
+- The README and every page in `docs/` were checked against the code and rewritten to be shorter, with clear
+  sections. Corrections include the backup limits, what `update_global_tools = true` updates, the Windows paths
+  and dialogs, the full `[agent_models]` keys and the catalog's counts.
+- `docs/windows-port.md` is gone: the port is finished. Its user-facing notes are in `docs/install.md`.
+- `scripts/check_docs.py` checks the documents against the code: every command, flag and setting they name, and
+  every link into the repository. The test suite runs it.
+- A daily check fails when the README on `main` differs from the one PyPI shows, because PyPI takes a new README
+  only with a release.
+
 ## 0.11.2 (2026-11-30)
 
 **Windows fixes from a review of the port, and release files to download**
@@ -71,7 +84,7 @@
 **Windows support**
 
 - agent-sync starts on Windows. `status`, `pending`, `inventory`, `audit`, `review --list` and `skill` work there.
-  The plan is in [docs/windows-port.md](docs/windows-port.md).
+  The plan is in [docs/windows-port.md](https://github.com/Kasakir-AI/agent-sync/blob/v0.11.1/docs/windows-port.md).
 - `agent-sync run` works on Windows, and `run --dry-run` shows everything a run would do and changes nothing.
 - `agent-sync install` on Windows schedules the upkeep in Task Scheduler, hourly and two minutes after you log in,
   and `uninstall` removes it. The run opens no window.

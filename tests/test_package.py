@@ -234,3 +234,13 @@ def test_publish_refuses_a_workflow_a_failed_run_other_files_and_a_bot(monkeypat
         monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert release.main(["publish", "v0.11.1"]) == 1
     assert problem in capsys.readouterr().err
+
+
+def test_readme_says_when_pypi_shows_an_older_readme(monkeypatch, capsys):
+    release = load_release()
+    current = (ROOT / "README.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(release, "pypi_readme", lambda: ("0.11.2", current))
+    assert release.main(["readme"]) == 0
+    monkeypatch.setattr(release, "pypi_readme", lambda: ("0.11.2", current + "older text"))
+    assert release.main(["readme"]) == 1
+    assert "shows the README of 0.11.2" in capsys.readouterr().err

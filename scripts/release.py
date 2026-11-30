@@ -8,6 +8,8 @@
   python scripts/release.py formula FILE URL SHA256
                                                  point the Homebrew formula FILE at the source archive URL, whose
                                                  SHA-256 is SHA256; a formula that already does is left as it is
+  python scripts/release.py readme              PyPI's page shows this checkout's README.md; it takes a new one
+                                                 only with a release
   python scripts/release.py publish vX.Y.Z [RUN]
                                                  once the tag's release workflow run (or run RUN) passed: the GitHub
                                                  release, made by the account gh is signed in to (never a workflow),
@@ -114,6 +116,21 @@ def pypi_sums(version: str) -> dict[str, str]:
         return {file["filename"]: file["digests"]["sha256"] for file in json.load(answer)["urls"]}
 
 
+def pypi_readme() -> tuple[str, str]:
+    """The newest release on PyPI and the README its page shows."""
+    with urllib.request.urlopen(f"https://pypi.org/pypi/{DISTRIBUTION}/json", timeout=60) as answer:
+        info = json.load(answer)["info"]
+    return info["version"], info["description"]
+
+
+def readme() -> list[str]:
+    version, shown = pypi_readme()
+    if shown == (ROOT / "README.md").read_text(encoding="utf-8-sig"):
+        return []
+    return [f"PyPI's page shows the README of {version}, and README.md has changed since. PyPI takes a new README "
+            "only with a release: release a patch (tools/release.sh X.Y.Z, then scripts/release.py publish)."]
+
+
 def gh(*args: str) -> str:
     program = system.which("gh")       # never a gh.exe in the current folder
     if program is None:
@@ -191,6 +208,8 @@ def main(argv: list[str]) -> int:
             problems = [f"CHANGELOG.md has no section for {tag.removeprefix('v')}"]
         case ["formula", file, url, sha256]:
             problems = formula(Path(file), url, sha256)
+        case ["readme"]:
+            problems = readme()
         case ["publish", tag, *run] if len(run) <= 1:
             problems = publish(tag, *run)
         case _:

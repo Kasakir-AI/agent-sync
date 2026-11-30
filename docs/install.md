@@ -1,84 +1,155 @@
 # Install
 
-Requires Python 3.11+, git, and Node (for `npx`). agent-sync is on PyPI as `kasakir-agent-sync` (`agent-sync`
-there is another project); the commands are `agent-sync` and `agent-sync-statusline`. Install it with
-[uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io), or with Homebrew, and it updates itself the same
-way. Without any of them, give it a virtual environment of its own:
-`python3 -m venv ~/.local/share/agent-sync/venv && ~/.local/share/agent-sync/venv/bin/pip install
-kasakir-agent-sync`, then link `~/.local/share/agent-sync/venv/bin/agent-sync` into a folder on your PATH.
+agent-sync needs Python 3.11 or later, git, and Node (for `npx`). It runs on macOS, Linux, and Windows 10 and 11.
+The PyPI package is `kasakir-agent-sync`. It installs the `agent-sync` and `agent-sync-statusline` commands.
 
-A copy installed from git, as these pages said before 0.11 (`pipx install git+https://github.com/Kasakir-AI/agent-sync.git`,
-`uv tool install git+...` or `pip install git+...`), keeps working and keeps updating to the newest release's
-git tag. A uv copy takes the package's new name once by hand: run `install.ps1` again on Windows, or
-`uv tool install --force kasakir-agent-sync` on macOS and Linux (see the [changelog](../CHANGELOG.md)).
+Pick one way to install. agent-sync then updates itself the same way.
+
+## Homebrew
 
 ```sh
-uv tool install kasakir-agent-sync      # or: pipx install kasakir-agent-sync, or: brew install kasakir-ai/tap/agent-sync
-agent-sync setup                  # discover agents and install missing prerequisites and enabled CLIs
-agent-sync config                 # change the settings by answering questions (optional)
-agent-sync review                 # compare settings across the tools and choose which versions to keep
-agent-sync run --dry-run          # see what it would change first
-agent-sync run --force            # first run, with every step on screen
-agent-sync install --launcher     # schedule it (hourly + at login, works once a day); --launcher adds
-                                  # a double-click "Agent Upkeep" to the Desktop (macOS)
-agent-sync launcher               # just the Desktop launcher, if you want it without reinstalling
-agent-sync inventory              # what each agent loads, and any duplicates or outdated pins
-agent-sync pending                # removals and memory sharing waiting for a choice, plus warnings
+brew install kasakir-ai/tap/agent-sync
 ```
 
-In a terminal, `agent-sync setup` first offers to add installed agents you haven't enabled. It then offers to
-install missing prerequisites and CLIs for all enabled agents. With `--dry-run` it lists the installation plan.
-With `--yes` it installs from the current list without prompting.
+## uv or pipx (macOS, Linux, and Windows)
 
-On macOS, installing Homebrew requires an administrator. Once Homebrew is available, setup uses its
-`claude-code`, `codex`, and `cursor-cli` casks. Gemini CLI uses the `gemini-cli` formula. Setup uses each CLI's
-official installer when Homebrew is unavailable to your account. Antigravity always uses its official installer.
+```sh
+uv tool install kasakir-agent-sync
+pipx install kasakir-agent-sync
+```
 
-On Linux, `agent-sync install` sets up a systemd user timer. Run `loginctl enable-linger` if it should also run
-while you are logged out.
+## Windows installer script
 
-## Windows
+In PowerShell, run:
 
-In PowerShell, run `irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex`. The script
-installs git with winget when it is missing, then uv with winget (or uv's own installer without winget), then agent-sync from PyPI with
-`uv tool install kasakir-agent-sync`. Then it runs `agent-sync setup`. Setup installs Node with winget and each agent with its
-vendor's PowerShell installer. Run the script again to reinstall. Set `AGENT_SYNC_SOURCE` to install from a checkout's
-folder or from git, and `AGENT_SYNC_NO_SETUP=1` to skip setup.
+```powershell
+irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex
+```
 
-`agent-sync install` registers the Task Scheduler task `agent-sync`. It runs two minutes after you log in, then
-hourly, without a window. A run's questions come up in a dialog. `agent-sync uninstall` removes the task.
+The script installs git and uv when they are missing, installs agent-sync with `uv tool install`, and runs
+`agent-sync setup`. uv finds a Python 3.11 or later, or downloads one.
 
-agent-sync updates itself with uv. Windows won't overwrite a running program, so agent-sync renames its running
-`agent-sync.exe` to `agent-sync.exe.old.1` first (`.old.2` when an earlier one still runs), and the next update
-deletes each one nothing runs any more. When the script can't install
-because a program still runs agent-sync, close that program and run the script again. Claude Code runs agent-sync's
-status line, for example.
+To reinstall, run the script again. If it fails because a program such as Claude Code's status line runs
+agent-sync, close that program and try again.
 
-`agent-sync run --dry-run` previews file changes, commands, cleanup, and questions.
-`agent-sync status` shows the last run, log location, backup totals and limits, and enabled CLI versions.
-`agent-sync uninstall` removes the schedule and the launcher and turns off the launcher setting.
+| Variable | Effect |
+| --- | --- |
+| `AGENT_SYNC_SOURCE` | Install from another place: a checkout's folder, or `git+https://github.com/Kasakir-AI/agent-sync.git` for the newest commit |
+| `AGENT_SYNC_NO_SETUP=1` | Skip `agent-sync setup` |
 
-## Choose your agents
+## From git
 
-`agent-sync agents` shows which agents are installed, which are in step, and which is the source. In a terminal,
-it offers to add installed agents that are outside sync. The **Agents** section in `agent-sync config` also lets
-you change the list.
+```sh
+pipx install git+https://github.com/Kasakir-AI/agent-sync.git
+```
+
+`uv tool install` and `pip install` into a virtual environment take the same URL. A copy from git updates itself to
+the newest release's tag, never to unreleased commits.
+
+## Without uv, pipx, or Homebrew (macOS and Linux)
+
+```sh
+python3 -m venv ~/.local/share/agent-sync/venv
+~/.local/share/agent-sync/venv/bin/pip install kasakir-agent-sync
+```
+
+Then link `~/.local/share/agent-sync/venv/bin/agent-sync` into a folder on your PATH. This copy can't update
+itself. To update it, run `~/.local/share/agent-sync/venv/bin/pip install --upgrade kasakir-agent-sync`.
+
+## Set up your agents
+
+Run `agent-sync setup` after you install. It offers to add installed agents that agent-sync doesn't keep in step
+yet, lists the missing git, Node, and agent CLIs, and asks before it installs them. `--dry-run` only lists the
+plan. `--yes` installs without asking.
+
+Setup uses Homebrew when your account can write to it. On macOS, an administrator account gets Homebrew first,
+in a terminal only, because it asks for your password.
+
+| Item | With Homebrew | Without Homebrew |
+| --- | --- | --- |
+| git | `git` formula | macOS: `xcode-select --install`. Windows: winget. Linux: use your package manager. |
+| Node | `node` formula | Windows: winget. macOS and Linux: install it yourself. |
+| Claude Code, Codex, Cursor | macOS: the `claude-code`, `codex`, and `cursor-cli` casks. Linux: the official installer. | The official installer. On Windows, the vendor's PowerShell installer. |
+| Gemini CLI | `gemini-cli` formula | `npm install -g @google/gemini-cli` |
+| Antigravity | The official installer | The official installer |
+
+To use your own command for an item, set [`install_commands`](customizing.md#your-own-install-commands). On
+Windows, open a new terminal afterward to use the installed tools by name.
+
+### Choose your agents
+
+Claude Code, Codex, and Cursor are enabled by default. `agent-sync agents` shows each agent, whether it is
+installed and in step, and which one is the source.
 
 ```sh
 agent-sync agents add gemini antigravity
 agent-sync agents remove cursor
 ```
 
-Claude Code, Codex, and Cursor are enabled by default. You can add an agent before installing it and then run
-`agent-sync setup`. Removing an agent stops upkeep of its own files and leaves them in place. A shared file
-continues to receive updates while an enabled agent uses it.
+You can add an agent before you install it. Removing an agent leaves its files in place.
+To remove the source agent, first pick another source with `agent-sync config`.
 
-Choose a new source under **Source tool** in `agent-sync config` before removing the current source. Any
-enabled agent can be the source, and Cursor skips the optional global instructions mirror when it is the source.
+### First run
 
-## Check what each agent loads
+```sh
+agent-sync config            # optional: change the settings
+agent-sync review            # choose which version of each setting to keep
+agent-sync run --dry-run     # see what the first run would change
+agent-sync run --force       # run now, with every step on screen
+```
 
-`agent-sync inventory` lists, for each enabled agent, the plugins it loads (with the version and the tool each was
-made for), its MCP servers (from its settings or from a plugin, with pinned package versions and newer ones), and
-the number of skills it loads. It reports duplicates, outdated pins, and settings files it could not read. A
-duplicate skill from two plugins awaiting a replacement approval appears as an informational message.
+## Schedule upkeep
+
+`agent-sync install` schedules upkeep. The schedule starts agent-sync hourly and soon after you log in. A run does
+the work only when the last run is 20 or more hours old, so a day the computer was off is caught up soon after it
+starts. `agent-sync run --force` runs now.
+
+| System | What `agent-sync install` adds |
+| --- | --- |
+| macOS | A launchd agent, `~/Library/LaunchAgents/io.github.agent-sync.plist` |
+| Linux | A systemd user timer, `~/.config/systemd/user/agent-sync.timer` and `.service`. It runs only while you are logged in, unless you run `loginctl enable-linger`. |
+| Windows | A Task Scheduler task named `agent-sync`, which runs without a window |
+
+A scheduled run asks for approvals in a dialog. See
+[How you are asked](approvals-and-backups.md#how-you-are-asked). `agent-sync status` shows the last run, the
+log's location, backup totals, and the version of each enabled CLI.
+
+### Desktop launcher (macOS)
+
+`agent-sync install --launcher`, or `agent-sync launcher` alone, puts **Agent Upkeep** on the Desktop and turns on
+the [`launcher`](configuration.md#runs-logs-and-backups) setting. Double-click it to run the upkeep with every step
+on screen, then press `r` to review differences or `s` to change the settings. On Linux and Windows, run
+`agent-sync run --force --echo` instead.
+
+## Update agent-sync
+
+Each run updates agent-sync the way you installed it. Set `update_self = false` to stop this.
+
+| Installed with | Update command a run uses |
+| --- | --- |
+| Homebrew | `brew upgrade --formula agent-sync`, when your account can write to Homebrew |
+| uv from PyPI | `uv tool upgrade kasakir-agent-sync` |
+| pipx from PyPI | `pipx upgrade kasakir-agent-sync` |
+| uv, pipx, or pip from git | Installs the newest release tag. A copy newer than every release stays as it is. |
+
+A copy installed with `uv tool install` from git before 0.11 moves to the new package name once, by hand. Run
+`uv tool install --force kasakir-agent-sync` while no agent-sync program runs, or `install.ps1` again on Windows.
+
+## Windows notes
+
+- Without Developer Mode, agent-sync links folders with junctions.
+- Files agent-sync writes inherit your profile folder's permissions, so other standard accounts can't read them.
+- Updates work while agent-sync runs. The running program becomes `agent-sync.exe.old.1`, and a later update
+  deletes it.
+
+## Uninstall
+
+1. Run `agent-sync uninstall`. It removes the schedule and the Desktop launcher and turns off `launcher`.
+2. Remove the package the way you installed it:
+   - Homebrew: `brew uninstall agent-sync`
+   - uv: `uv tool uninstall kasakir-agent-sync`
+   - pipx: `pipx uninstall kasakir-agent-sync`
+   - A virtual environment: delete `~/.local/share/agent-sync`
+
+Your settings, log, and backups stay. To remove them, delete the folders listed in
+[Where agent-sync keeps its files](configuration.md#where-agent-sync-keeps-its-files).
