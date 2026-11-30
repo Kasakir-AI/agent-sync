@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- On Windows, upkeep upgrades a uv tool installed at a pinned version (`uv tool install name==1.0`), as it does
+  on macOS and Linux. It looked for the tool's Python only where macOS and Linux keep it, and left the tool for a
+  manual upgrade.
+
 ## 0.11.0 (2026-11-29)
 
 **On PyPI as kasakir-agent-sync**

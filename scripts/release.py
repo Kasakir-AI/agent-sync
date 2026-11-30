@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from agent_sync import DISTRIBUTION, __version__  # noqa: E402
+from agent_sync import DISTRIBUTION, __version__, system  # noqa: E402
 
 FILE_NAME = DISTRIBUTION.replace("-", "_")
 RUNTIME_FILES = ("agent_sync/review.html", "agent_sync/skill_catalog.json")
@@ -53,7 +53,7 @@ def smoke(dist: Path) -> list[str]:
     with tempfile.TemporaryDirectory() as folder:
         env = Path(folder) / "env"
         venv.create(env, with_pip=True)
-        scripts = env / ("Scripts" if sys.platform == "win32" else "bin")
+        scripts = env / system.VENV_PROGRAMS
         subprocess.run([scripts / "python", "-m", "pip", "install", "--quiet", "--no-index", wheel], check=True)
         version = subprocess.run([scripts / "agent-sync", "--version"], capture_output=True, encoding="utf-8")
         catalog = subprocess.run([scripts / "python", "-I", "-c",
