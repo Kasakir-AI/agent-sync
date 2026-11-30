@@ -8,8 +8,11 @@
   sections. Corrections include the backup limits, what `update_global_tools = true` updates, the Windows paths
   and dialogs, the full `[agent_models]` keys and the catalog's counts.
 - `docs/windows-port.md` is gone: the port is finished. Its user-facing notes are in `docs/install.md`.
-- `scripts/check_docs.py` checks the documents against the code: every command, flag and setting they name, and
-  every link into the repository. The test suite runs it.
+- `scripts/check_docs.py` checks the documents against the code: every command, flag and setting they name, every
+  default in a settings table, the key numbers (run interval, release wait, backup limits), and every link and
+  heading. The test suite runs it.
+- CI asks that a pull request changing `agent_sync/` also update a document or the changelog, or say "No
+  user-visible change" in its description.
 - A daily check fails when the README on `main` differs from the one PyPI shows, because PyPI takes a new README
   only with a release.
 

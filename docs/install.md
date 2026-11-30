@@ -138,9 +138,12 @@ A copy installed with `uv tool install` from git before 0.11 moves to the new pa
 ## Windows notes
 
 - Without Developer Mode, agent-sync links folders with junctions.
-- Files agent-sync writes inherit your profile folder's permissions, so other standard accounts can't read them.
-- Updates work while agent-sync runs. The running program becomes `agent-sync.exe.old.1`, and a later update
-  deletes it.
+- agent-sync's settings, state, backups and log are in your profile folder, and inherit its permissions.
+- Use uv, as `install.ps1` does. A uv copy updates while agent-sync runs: the running program becomes
+  `agent-sync.exe.old.1`, and a later update deletes it.
+- A pipx copy from git can't update itself on Windows, because pipx can't rebuild a folder whose Python runs. With
+  no agent-sync program running, move it to uv: remove it with `pipx uninstall` (`pipx list` shows its name), then
+  run `install.ps1`.
 
 ## Uninstall
 

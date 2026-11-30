@@ -114,12 +114,43 @@ jobs:
       - name: the old copies' code, main before the rename and v0.10.1
         run: git fetch --no-tags --depth=1 origin a7db962fe29148041f5104819f0a06f7633f0ac4 +refs/tags/v0.10.1:refs/tags/v0.10.1
       - run: python scripts/crossover.py ${{ matrix.manager }} ${{ matrix.old == 'v0.10.1' && '--old v0.10.1' || '' }}
+  docs:
+    # A change to what agent-sync does updates its documents in the same pull request. tests/test_docs.py proves the
+    # names, defaults and numbers they give; this asks for the descriptions. A pull request that changes nothing a
+    # user sees says "No user-visible change" in its description (edit it, then re-run this job).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: a change under agent_sync/ comes with a change to a document or the changelog
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          grep -q '^agent_sync/' <<<"$changed" || exit 0
+          grep -qE '^(docs/|README\.md|CHANGELOG\.md|SECURITY\.md|config\.example\.toml)' <<<"$changed" && exit 0
+          body=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          if grep -qi 'no user-visible change' <<<"$body"; then
+            echo "agent_sync/ changed with no document change; the description says no user-visible change"
+            exit 0
+          fi
+          echo "::error::agent_sync/ changed, but no document did. Update the page that describes this (docs/, README.md) or CHANGELOG.md, or say \"No user-visible change\" in the pull request's description."
+          exit 1
   tests-pass:
-    # The one check main's ruleset requires. It passes only when every test, package and crossover job above passed,
-    # so the matrix can change without touching the ruleset.
+    # The one check main's ruleset requires. It passes only when every test, package and crossover job above passed
+    # (and the docs job, which runs on pull requests only), so the matrix can change without touching the ruleset.
     if: always()
-    needs: [test, package, crossover]
+    needs: [test, package, crossover, docs]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.test.result }}" = success && test "${{ needs.package.result }}" = success &&
-          test "${{ needs.crossover.result }}" = success
+          test "${{ needs.crossover.result }}" = success &&
+          { test "${{ needs.docs.result }}" = success || test "${{ needs.docs.result }}" = skipped; }

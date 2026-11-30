@@ -1,6 +1,8 @@
 """Check the Markdown documents against the code: every `agent-sync` command and flag they show exists, every
-setting they name is one agent-sync reads, every link into the repository leads to a file, and the README's status
-line is the current version.
+setting they name is one agent-sync reads, every default a settings table gives is the code's default, the numbers
+in FACTS are the code's numbers, every link into the repository leads to a file and heading, and the README's
+status line is the current version. What a sentence says a command does is still up to the person who changes it:
+a change of behavior updates its page in the same pull request (CI's docs job asks for that).
 
   python scripts/check_docs.py        prints each problem; exits 1 when there is one
 
@@ -18,13 +20,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from agent_sync import __version__, cli, config  # noqa: E402
+from agent_sync import __version__, cli, config, mcp, reviewpage  # noqa: E402
 
 REPO_URL = "https://github.com/Kasakir-AI/agent-sync/blob/main/"
 SKIPPED = {"CHANGELOG.md", "THIRD_PARTY_LICENSES.md"}
 # snake_case names in backticks that are not settings: files, functions and other programs' keys
 NOT_SETTINGS = {"skill_catalog", "pending_removals", "last_run", "node_repl"}
 RETIRED = {"plugin_skills"}       # read only to warn that it is no longer used
+DEFAULTS = config.Config()
+# Numbers the documents state, from the code that decides them: (pattern every listed file must match, files)
+FACTS = [
+    (rf"\b{cli.DUE_HOURS} (or more )?hours", ["README.md", "docs/install.md"]),
+    (rf"\b{mcp.SETTLE_DAYS} days", ["SECURITY.md", "docs/what-it-keeps-in-step.md"]),
+    (rf"\b{reviewpage.IDLE_SECONDS // 60} minutes", ["docs/review.md"]),
+    (rf"\b{DEFAULTS.backup_days} days", ["README.md", "docs/approvals-and-backups.md"]),
+    (rf"\b{DEFAULTS.backup_max_mb} MiB", ["README.md", "docs/approvals-and-backups.md"]),
+]
 
 
 def commands() -> dict[tuple[str, ...], set[str]]:
@@ -74,10 +85,27 @@ def check_command(words: list[str], known: dict[tuple[str, ...], set[str]]) -> s
         path = (*path, word)
     if not path and words and not words[0].startswith("-"):
         return f"no command {words[0]!r}"
+    rest = [word for word in words[len(path):] if not word.startswith("-")]
+    if rest and any(other[:len(path)] == path and len(other) > len(path) for other in known):
+        return f"no command {' '.join((*path, rest[0]))!r}"
     for word in words:
         flag = word.split("=", 1)[0]
         if flag.startswith("--") and flag not in known[path]:
             return f"`agent-sync {' '.join(path)}` has no {flag}"
+    return None
+
+
+def default_problem(key: str, cell: str) -> str | None:
+    """What is wrong with `cell` as the documented default of `key`: a TOML value in backticks, or `unset`."""
+    want = getattr(DEFAULTS, key)
+    if cell == "unset":
+        return None if want is None else f"`{key}` defaults to {want!r}, not unset"
+    try:
+        given = tomllib.loads(f"value = {cell.strip('`')}")["value"]
+    except tomllib.TOMLDecodeError:
+        return f"`{key}`'s default {cell} is not a TOML value in backticks or `unset`"
+    if given != (list(want) if isinstance(want, tuple) else want):
+        return f"`{key}` defaults to {want!r}, not {cell}"
     return None
 
 
@@ -95,10 +123,14 @@ def problems() -> list[str]:
         code = re.findall(r"```[^\n]*\n(.*?)```", text, re.DOTALL) + re.findall(r"`([^`\n]+)`", text)
         for snippet in code:
             for line in snippet.splitlines():
-                for match in re.finditer(r"(?<![\w/.-])agent-sync((?: +[\w=./:@*-]+)*)", line.split("#", 1)[0]):
+                for match in re.finditer(r"(?<![\w/.-])agent-sync((?: +[\w=./:@*<>\[\]-]+)*)", line.split("#", 1)[0]):
                     words = [w for w in match.group(1).split() if not w.startswith(("<", "["))]
                     if problem := check_command(words, known):
                         found.append(f"{name}: {problem} (in `{match.group(0).strip()}`)")
+        for key, cell in re.findall(r"^\| `([a-z_]+)` \| ([^|]+) \|", text, re.MULTILINE):
+            if key in keys - {f.name for f in dataclasses.fields(config.AgentModels)} and \
+                    (problem := default_problem(key, cell.strip())):
+                found.append(f"{name}: {problem}")
         for word in set(re.findall(r"`([a-z]+(?:_[a-z]+)+)`", text)) - keys - NOT_SETTINGS:
             found.append(f"{name}: `{word}` is not a setting agent-sync reads")
         for target in re.findall(r"\]\(([^)\s]+)\)", text):
@@ -116,6 +148,9 @@ def problems() -> list[str]:
                 found.append(f"{name}: the link {target} leads to no file")
             elif "#" in target and path.suffix == ".md" and target.split("#", 1)[1] not in anchors(path):
                 found.append(f"{name}: the link {target} leads to no heading")
+    for pattern, files in FACTS:
+        found += [f"{file}: no {pattern!r}, the code's number" for file in files
+                  if not re.search(pattern, (ROOT / file).read_text(encoding="utf-8-sig"))]
     status = re.search(r"Status: (\d+\.\d+\.\d+)", (ROOT / "README.md").read_text(encoding="utf-8-sig"))
     if not status or status.group(1) != __version__:
         found.append(f"README.md: the status line is not {__version__}")

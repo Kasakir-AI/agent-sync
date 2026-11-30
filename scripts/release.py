@@ -128,7 +128,7 @@ def readme() -> list[str]:
     if shown == (ROOT / "README.md").read_text(encoding="utf-8-sig"):
         return []
     return [f"PyPI's page shows the README of {version}, and README.md has changed since. PyPI takes a new README "
-            "only with a release: release a patch (tools/release.sh X.Y.Z, then scripts/release.py publish)."]
+            "only with a release, so release a patch version."]
 
 
 def gh(*args: str) -> str:
