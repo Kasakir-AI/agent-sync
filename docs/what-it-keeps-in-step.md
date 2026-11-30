@@ -17,7 +17,7 @@ enable (`agents`), and updates what they use. A run does the work once a day. Se
 | Memory | Claude Code's notes shared with the others, if you choose | `mirror_memory` (asks) |
 | Status line | One status line in each CLI that supports it | `status_line` (on) |
 | Plugins and extensions | Updated | `update_plugins` (on) |
-| CLIs and programs | Updated within their major version | `update_clis`, `update_mcp_programs` (on) |
+| CLIs and programs | Updated. git, Node, npm and MCP programs stay in their major version. Agent CLIs use their own updaters. | `update_clis`, `update_mcp_programs` (on) |
 | agent-sync | [Updated the way you installed it](install.md#update-agent-sync) | `update_self` (on) |
 
 A run asks before it removes or replaces something you or another program installed.

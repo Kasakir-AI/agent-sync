@@ -22,7 +22,8 @@ Your answer is saved as `mirror_memory = true` or `false`. Set it yourself to sk
 - Upkeep copies each shareable note to `~/.agents/memory/`, and adds an index of the shared notes to the other
   agents' instruction files.
 - It manages only the copies it made, and asks before it replaces or removes a copy you edited.
-- If you set `mirror_memory = false` later, upkeep removes the index and its copies, with a backup.
+- If you set `mirror_memory = false` later, upkeep removes the index and the copies it made, with a backup. A copy
+  you edited waits for your approval.
 
 ## Which notes stay in Claude Code
 

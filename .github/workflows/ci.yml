@@ -135,14 +135,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD)
-          grep -q '^agent_sync/' <<<"$changed" || exit 0
+          grep -qE '^(agent_sync/|install\.ps1)' <<<"$changed" || exit 0
           grep -qE '^(docs/|README\.md|CHANGELOG\.md|SECURITY\.md|config\.example\.toml)' <<<"$changed" && exit 0
           body=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
           if grep -qi 'no user-visible change' <<<"$body"; then
             echo "agent_sync/ changed with no document change; the description says no user-visible change"
             exit 0
           fi
-          echo "::error::agent_sync/ changed, but no document did. Update the page that describes this (docs/, README.md) or CHANGELOG.md, or say \"No user-visible change\" in the pull request's description."
+          echo "::error::agent_sync/ or install.ps1 changed, but no document did. Update the page that describes this (docs/, README.md) or CHANGELOG.md, or say \"No user-visible change\" in the pull request's description."
           exit 1
   tests-pass:
     # The one check main's ruleset requires. It passes only when every test, package and crossover job above passed
