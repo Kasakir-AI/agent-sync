@@ -118,11 +118,10 @@ def release_jobs() -> tuple[str, dict[str, str]]:
 
 def test_the_tap_moves_only_after_pypi_takes_the_release_and_only_with_its_own_key():
     text, jobs = release_jobs()
-    assert set(jobs) == {"build", "publish", "github-release", "homebrew"}
+    assert set(jobs) == {"build", "publish", "homebrew"}
     homebrew = jobs["homebrew"]
     for line in ("needs: publish", "environment: homebrew", "permissions: {}"):
         assert f"\n    {line}\n" in f"\n{homebrew}"
-    assert "\n    needs: publish\n" in f"\n{jobs['github-release']}"
     assert [name for name, job in jobs.items() if "HOMEBREW_TAP_DEPLOY_KEY" in job] == ["homebrew"]
     install, test, push = (homebrew.index(step) for step in ("brew install --build-from-source", "brew test",
                                                              "git -C \"$TAP\" push"))
@@ -130,6 +129,14 @@ def test_the_tap_moves_only_after_pypi_takes_the_release_and_only_with_its_own_k
     actions = re.findall(r"uses: (\S+)", text)
     pinned = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")      # owner/repo[/path]@commit
     assert actions and [action for action in actions if not pinned.fullmatch(action)] == []
+
+
+def test_the_github_release_is_never_made_by_the_workflow():
+    """The maintainer's account makes the GitHub release, with the run's `dist` artifact: a release by
+    github-actions[bot] would credit a bot."""
+    text, jobs = release_jobs()
+    assert "contents: write" not in text and "gh release" not in text
+    assert "name: dist" in jobs["build"]
 
 
 @pytest.mark.parametrize("url, sha256, text, problem", [

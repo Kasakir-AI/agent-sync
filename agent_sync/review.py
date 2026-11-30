@@ -315,7 +315,6 @@ def portable(server: dict) -> dict | None:
     return None
 
 
-ABSOLUTE = system.ABSOLUTE
 SEPARATOR = f"[{re.escape(system.SEPARATORS)}]"     # one character that ends a folder's name
 
 
@@ -330,7 +329,7 @@ def missing_paths(server: dict) -> tuple[str, ...]:
     for text in [server["command"], *server["args"], *server.get("env", {}).values()]:
         if system.absolute(text) and os.path.exists(text):
             continue
-        found += text.split(os.pathsep) if system.absolute(text) else ABSOLUTE.findall(text)
+        found += text.split(os.pathsep) if system.absolute(text) else system.ABSOLUTE.findall(text)
     return tuple(path for path in dict.fromkeys(found) if system.absolute(path) and not os.path.exists(path)
                  and (path == server["command"] or not os.path.isdir(os.path.dirname(path))))
 
@@ -407,7 +406,8 @@ def moved(stale: Version, working: Version) -> bool:
         """`new` is `old` with the moved folder swapped, and the old place is gone: a setting such as TOOL_HOME,
         or `--cwd ~/tool`. A path that still exists, such as a log file, is a choice for review."""
         swapped = re.sub(rf"(?<![^\s=:'\"]){re.escape(root)}(?={SEPARATOR}|$|[\s:'\"])", lambda _: to, old)
-        paths = [old] if system.absolute(old) else [path for path in ABSOLUTE.findall(old) if path.startswith(root)]
+        paths = ([old] if system.absolute(old)
+                 else [path for path in system.ABSOLUTE.findall(old) if path.startswith(root)])
         gone = all(not os.path.exists(path) for path in paths)
         return swapped == new and swapped != old and gone
     return all(move(old, new) == (root, to) or follows(old, new) for old, new, _ in pairs)

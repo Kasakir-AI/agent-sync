@@ -320,7 +320,7 @@ def backup_installs(home: Path, enabled, names) -> None:
     backups.save(lock_file(home), follow=True)
     roots = install_roots(home, enabled)
     for name in names:
-        if name in {"", ".", ".."} or "/" in name:
+        if name in {"", ".", ".."} or any(char in name for char in system.NOT_IN_NAME):
             continue
         for root in sorted(roots):
             backups.save(root / name)
@@ -370,7 +370,7 @@ def put_back(path: Path, saved: Path | None) -> None:
 def copy_entry(src: Path, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if system.is_link(src):
-        os.symlink(system.readlink(src), dest)
+        system.make_link(system.readlink(src), dest)
     elif src.is_dir():
         shutil.copytree(src, dest, symlinks=True, ignore=no_junctions())
     else:

@@ -40,7 +40,7 @@ while you are logged out.
 ## Windows
 
 In PowerShell, run `irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex`. The script
-installs git with winget when it is missing, then uv with uv's own installer, then agent-sync from PyPI with
+installs git with winget when it is missing, then uv with winget (or uv's own installer without winget), then agent-sync from PyPI with
 `uv tool install kasakir-agent-sync`. Then it runs `agent-sync setup`. Setup installs Node with winget and each agent with its
 vendor's PowerShell installer. Run the script again to reinstall. Set `AGENT_SYNC_SOURCE` to install from a checkout's
 folder or from git, and `AGENT_SYNC_NO_SETUP=1` to skip setup.

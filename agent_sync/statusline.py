@@ -356,6 +356,10 @@ def render(status: Status, now: float) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if sys.platform == "win32":     # a CLI reads this through a pipe, where Python uses the ANSI code page: no │
+        for stream in (sys.stdin, sys.stdout):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:] if argv is None else argv
     if args == ["-h"] or args == ["--help"]:
         print("usage: agent-sync-statusline [claude|cursor|antigravity|generic]")

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.2 (2026-11-30)
+
+**Windows fixes from a review of the port, and release files to download**
+
+- On Windows, agent-sync no longer runs a program from the folder you start it in. Windows looks there before
+  PATH, so a `git.exe` in that folder would run in place of the real one. A planted `agent-sync.exe` could even
+  end up in the scheduled task.
+- On Windows, the status line no longer fails when Claude Code, Cursor or Antigravity reads it. Python wrote to the
+  pipe in the ANSI code page, which has no `│`. agent-sync's own output is UTF-8 too.
+- On Windows, a skill that `npx skills` linked with a junction is backed up as a link. Before, the backup failed and
+  stopped the step. Without Developer Mode, putting a folder link back makes a junction.
+- On Windows, `agent-sync setup` finds Git and Node right after winget installs them. Before, it said they were
+  still missing, and the Gemini CLI install after Node failed.
+- On Windows, a plugin or skill id with `\` or a drive (`C:name`) is refused, as one with `/` is everywhere.
+- `install.ps1` installs uv with winget, which checks the download's SHA-256, when winget is there. It keeps the
+  machine's PATH ahead of yours and keeps this window's own PATH entries. If the install stops partway, it still
+  puts back the programs it set aside.
+- Each GitHub release now has the wheel and source archive that went to PyPI, and a `SHA256SUMS` file. agent-sync
+  has no DMG or other per-system file: Homebrew, PyPI and `install.ps1` install it everywhere.
+
 ## 0.11.1 (2026-11-29)
 
 **Pinned uv tools on Windows, and Homebrew on release day**

@@ -147,6 +147,8 @@ def run(cfg, dry: bool = False, yes: bool = False) -> int:
             problems += 1
         if s.item == "homebrew" and code == 0:
             tools.PATH = os.pathsep.join([*(f"{p}/bin" for p in ("/opt/homebrew", "/usr/local")), tools.PATH])
+        if code == 0:       # winget's Git and Node: the folders it saved in PATH, for the steps and checks below
+            tools.PATH = os.pathsep.join(dict.fromkeys([*tools.PATH.split(os.pathsep), *system.saved_path()]))
     still = [s.label for s in plan(cfg) if s.command]
     print()
     if still:

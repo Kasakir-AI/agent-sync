@@ -5,7 +5,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -93,7 +92,11 @@ def copy(path: Path, home: Path, folder: Path, *, seen: set[Path] | None = None)
                     or system.is_junction(Path(source) / name)}
 
         shutil.copytree(path, dest, symlinks=True, dirs_exist_ok=seen is not None, ignore=ignore)
-    elif not (dest.exists() or system.is_link(dest)):
+    elif dest.exists() or system.is_link(dest):
+        return
+    elif system.is_link(path):          # copy2 would open a junction as a file
+        system.make_link(system.readlink(path), dest)
+    else:
         try:
             shutil.copy2(path, dest, follow_symlinks=False)
         except OSError:
@@ -104,7 +107,7 @@ def copy(path: Path, home: Path, folder: Path, *, seen: set[Path] | None = None)
 def clone(path: Path, dest: Path) -> bool:
     """Copy a folder as an APFS clone (macOS clonefile: the copy shares the original's blocks, so it costs almost no
     space until one of them changes). False when it can't, after removing any part copy."""
-    if sys.platform != "darwin":
+    if not system.MACOS:
         return False
     try:
         done = subprocess.run(["/bin/cp", "-c", "-R", "-P", str(path), str(dest)], capture_output=True,
@@ -281,7 +284,7 @@ def restore(folder: Path, home: Path, root: Path, only: list[str], dry: bool) ->
                 if staged.exists() or system.is_link(staged):
                     staged.unlink()
                 if system.is_link(saved):
-                    os.symlink(system.readlink(saved), staged)
+                    system.make_link(system.readlink(saved), staged)
                 else:
                     shutil.copy2(saved, staged)
                 system.replace(staged, target)

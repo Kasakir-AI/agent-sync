@@ -959,6 +959,7 @@ def install_skills(cfg: Config, chosen: list, root: Path | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    system.utf8_stdio()
     ap = argparse.ArgumentParser(prog="agent-sync", description=__doc__.split("\n")[0])
     ap.add_argument("--version", action="version", version=f"agent-sync {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)

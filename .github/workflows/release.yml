@@ -1,6 +1,7 @@
 name: release
-# A tag vX.Y.Z publishes kasakir-agent-sync X.Y.Z to PyPI, then makes the GitHub release with the version's
-# CHANGELOG.md section and moves the Homebrew tap's formula to the tag. PyPI trusts this file and the `pypi`
+# A tag vX.Y.Z publishes kasakir-agent-sync X.Y.Z to PyPI and moves the Homebrew tap's formula to the tag. The
+# GitHub release is made by the maintainer's account, never this workflow, with the `dist` artifact this run keeps
+# (the files PyPI got) and the version's CHANGELOG.md section. PyPI trusts this file and the `pypi`
 # environment (a trusted publisher), so no token is kept. CI runs the same build and checks on every pull request
 # (scripts/release.py).
 on:
@@ -25,17 +26,12 @@ jobs:
         run: python scripts/release.py check "$GITHUB_REF_NAME" dist
       - name: the wheel installs into a new environment and runs
         run: python scripts/release.py smoke dist
-      - name: the version's changelog section, for the GitHub release
-        run: python scripts/release.py notes "$GITHUB_REF_NAME" > notes.md
+      - name: the version has a changelog section, for the GitHub release
+        run: python scripts/release.py notes "$GITHUB_REF_NAME" > /dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9    # v7.0.2
         with:
           name: dist
           path: dist/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9    # v7.0.2
-        with:
-          name: notes
-          path: notes.md
           if-no-files-found: error
   publish:
     needs: build
@@ -51,18 +47,6 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086    # v1.14.3
-  github-release:
-    needs: publish
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333    # v8.0.2
-        with:
-          name: notes
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "agent-sync ${GITHUB_REF_NAME#v}" --notes-file notes.md
-        env:
-          GH_TOKEN: ${{ github.token }}
   homebrew:
     # Kasakir-AI/homebrew-tap's Formula/agent-sync.rb moves to the tag's source archive. The `homebrew`
     # environment, which only a v* tag can use, holds a deploy key that can push to that repository alone, so the

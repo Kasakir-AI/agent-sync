@@ -2,7 +2,8 @@
 #
 #   irm https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/install.ps1 | iex
 #
-# It installs git with winget when it is missing, uv with its own installer when it is missing, and agent-sync from
+# It installs git with winget when it is missing, uv with winget (or uv's own installer without winget) when it is
+# missing, and agent-sync from
 # PyPI, where it is kasakir-agent-sync, with `uv tool install` (uv finds a Python 3.11 or later, or brings its own).
 # Then it runs `agent-sync setup`, which finds your agents and installs Node and the agent CLIs you choose. Run it
 # again to reinstall; agent-sync then updates itself.
@@ -19,9 +20,12 @@ function Test-Program([string]$Name) {
 }
 
 function Update-SessionPath {
-    # Installers add their folders to your PATH for new windows; this window gets them too.
-    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' +
-                [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    # Installers add their folders to your PATH for new windows; this window gets them too, in the order Windows
+    # uses (the machine's folders, then yours), followed by any this window had that the saved PATH doesn't.
+    $saved = @([Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';') +
+             @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') +
+             @($env:Path -split ';')
+    $env:Path = ($saved | Where-Object { $_ } | Select-Object -Unique) -join ';'
 }
 
 if (-not (Test-Program 'git')) {
@@ -35,8 +39,15 @@ if (-not (Test-Program 'git')) {
 }
 
 if (-not (Test-Program 'uv')) {
-    Write-Host '== uv'
-    Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+    if (Test-Program 'winget') {
+        # winget checks the download against the SHA-256 in its manifest
+        Write-Host '== uv (winget)'
+        winget install --id astral-sh.uv --exact --source winget --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE) { throw "winget could not install uv (exit $LASTEXITCODE)." }
+    } else {
+        Write-Host '== uv'
+        Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+    }
     Update-SessionPath
 }
 
@@ -60,13 +71,17 @@ foreach ($name in 'agent-sync.exe', 'agent-sync-statusline.exe') {
 # --upgrade, never --force: since uv 0.10.10 --force rebuilds the tool's folder, which fails on the running
 # Python and leaves the folder without agent-sync. No --python either: another Python than the installed copy's
 # makes uv rebuild the folder too. uv picks one that agent-sync accepts (3.11 or later), or downloads one.
-& uv tool install --upgrade $source
-$failed = $LASTEXITCODE
-foreach ($program in $aside.Keys) {
-    # a program uv didn't write (it failed, or had nothing to do) goes back; one still running stays aside until
-    # the next install or update removes it
-    if (-not (Test-Path $program)) { Move-Item $aside[$program] $program }
-    else { Remove-Item $aside[$program] -Force -ErrorAction SilentlyContinue }
+$failed = 1
+try {
+    & uv tool install --upgrade $source
+    $failed = $LASTEXITCODE
+} finally {
+    # also on Ctrl+C or a stop: a program uv didn't write (it failed, or had nothing to do) goes back; one still
+    # running stays aside until the next install or update removes it
+    foreach ($program in $aside.Keys) {
+        if (-not (Test-Path $program)) { Move-Item $aside[$program] $program }
+        else { Remove-Item $aside[$program] -Force -ErrorAction SilentlyContinue }
+    }
 }
 if ($failed) {
     throw ("uv could not install agent-sync from $source (exit $failed). If a program still runs it " +

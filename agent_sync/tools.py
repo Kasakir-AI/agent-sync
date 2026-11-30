@@ -19,8 +19,8 @@ from .upgrades import UpdateState
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[─-◿]")
 # Where the CLIs usually live, added after your own PATH (a schedule starts with a bare PATH).
-EXTRA_PATH = system.EXTRA_PATH
-PATH = os.pathsep.join(d for d in dict.fromkeys(os.environ.get("PATH", "").split(os.pathsep) + EXTRA_PATH) if d)
+PATH = os.pathsep.join(d for d in dict.fromkeys(os.environ.get("PATH", "").split(os.pathsep) + system.EXTRA_PATH)
+                       if d)
 
 
 def sh(args: list[str], timeout: int = 900, cwd: Path | None = None) -> tuple[int, str]:
@@ -121,9 +121,9 @@ def brew_writable(prefix: Path) -> bool:
 
 def safe_id(value: object) -> bool:
     """A plugin, extension or marketplace id that can go to a CLI as one argument and into a path as one name:
-    nothing a CLI reads as a flag, no folder separators or parent references, no spaces."""
-    return (isinstance(value, str) and bool(value) and not value.startswith("-") and "/" not in value
-            and ".." not in value and not any(char.isspace() for char in value))
+    nothing a CLI reads as a flag, no folder separators, drives or parent references, no spaces."""
+    return (isinstance(value, str) and bool(value) and not value.startswith("-") and ".." not in value
+            and not any(char in system.NOT_IN_NAME or char.isspace() for char in value))
 
 
 def act(log, dry: bool, label: str, args: list[str], timeout: int = 900, *, run=None) -> bool:

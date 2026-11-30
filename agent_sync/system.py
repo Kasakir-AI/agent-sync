@@ -17,10 +17,16 @@ LINUX = sys.platform.startswith("linux")
 # What runs the schedule (agent_sync/schedule.py), or None where agent-sync has no scheduler support
 SCHEDULER = "task-scheduler" if WINDOWS else "launchd" if MACOS else "systemd" if LINUX else None
 
-if sys.platform == "win32":
+if WINDOWS:
     import glob
     import msvcrt
     import shutil
+    import winreg
+
+    # Windows looks for a program in the current folder before PATH, and so does shutil.which from Python 3.12, so a
+    # git.exe in the folder agent-sync started in would run, or go into the scheduled task. This turns that off for
+    # agent-sync and the programs it starts.
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
     _LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
     _ROAMING = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
@@ -33,6 +39,7 @@ if sys.platform == "win32":
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
     BATCH_SPECIAL = frozenset('"%!&<>^|\r\n')     # what cmd.exe reads in a batch file's arguments
     SEPARATORS = "/\\"      # what can end a folder's name in a path; Windows takes either
+    NOT_IN_NAME = "/\\:"    # what makes a name more than one folder entry: a separator, or a drive (C:name)
     DRIVE = re.compile(r"[A-Za-z]:[\\/]")
     # An absolute path inside a longer setting, such as `--root=C:\tools\app` or `NODE_PATH=C:/lib`
     ABSOLUTE = re.compile(r"(?<![\w/\\.~-])[A-Za-z]:[\\/][^\s:\"',;{}()\[\]]*")
@@ -124,6 +131,39 @@ if sys.platform == "win32":
             if target.startswith(prefix):
                 return target[len(prefix):]
         return target
+
+    def make_link(target: str, link: Path) -> None:
+        """Link `link` to `target`. A folder link without Developer Mode, where Windows refuses a symbolic link
+        (WinError 1314), is a junction: the link `npx skills` makes there."""
+        folder = (link.parent / target).is_dir()
+        try:
+            os.symlink(target, link, target_is_directory=folder)
+        except OSError as error:
+            if not (folder and getattr(error, "winerror", None) == 1314):
+                raise
+            import _winapi
+            _winapi.CreateJunction(str((link.parent / target).resolve()), str(link))
+
+    def saved_path() -> list[str]:
+        """The folders in PATH as Windows keeps it for new programs, machine's first: what an installer that ran
+        during this run (winget's Node, Git) added, which this process's PATH doesn't have yet."""
+        folders = []
+        for root, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+                          (winreg.HKEY_CURRENT_USER, "Environment")):
+            try:
+                with winreg.OpenKey(root, key) as handle:
+                    value = winreg.QueryValueEx(handle, "Path")[0]
+            except OSError:
+                continue
+            folders += [os.path.expandvars(p) for p in value.split(os.pathsep) if p]
+        return folders
+
+    def utf8_stdio() -> None:
+        """Read and write UTF-8 on stdin, stdout and stderr. Through a pipe (a CLI running the status line, or a log
+        read by another program) Python uses the ANSI code page, which has no │ or ✓, until Python 3.15."""
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
 
     REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.8)    # seconds; 1.55 in all
 
@@ -258,6 +298,7 @@ else:
                   str(Path.home() / ".local/bin"), "/usr/bin", "/bin"]
     NOFOLLOW = os.O_NOFOLLOW
     SEPARATORS = "/"
+    NOT_IN_NAME = "/"
     # An absolute path inside a longer setting, such as `--root=/opt/app` or `NODE_PATH=/usr/lib/node`
     ABSOLUTE = re.compile(r"(?<![\w/.~-])/(?!/)[^\s:\"',;{}()\[\]]+")
 
@@ -296,6 +337,17 @@ else:
     def from_outside(parts: tuple[str, ...]) -> Path:
         """The absolute path `outside_parts` gave `parts` for."""
         return Path("/", *parts)
+
+    def make_link(target: str, link: Path) -> None:
+        """Link `link` to `target`."""
+        os.symlink(target, link)
+
+    def saved_path() -> list[str]:
+        """Nothing beyond PATH: Homebrew's folders are added where setup installs it."""
+        return []
+
+    def utf8_stdio() -> None:
+        """Nothing to do: stdio follows the locale, UTF-8 on macOS and Linux."""
 
     def is_junction(path: Path) -> bool:
         """Junctions are a Windows kind of link."""

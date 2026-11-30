@@ -157,3 +157,58 @@ def test_a_program_is_set_aside_beside_an_old_copy_that_still_runs(tmp_path):
     assert program.read_text() == "running"
     assert system.set_aside([program]) == [(program, tmp_path / "agent-sync.exe.old.1")]
     assert sorted(path.name for path in tmp_path.iterdir()) == ["agent-sync.exe.old.1"]
+
+
+@windows
+def test_a_program_in_the_current_folder_is_not_found_before_path(tmp_path, monkeypatch):
+    """Windows and shutil.which (Python 3.12+) look in the current folder first unless told not to; a git.exe
+    left in the folder agent-sync starts in must never run in place of the one on PATH."""
+    planted = tmp_path / "planted"
+    planted.mkdir()
+    (planted / "agent-sync-probe.exe").write_bytes(b"MZ")
+    monkeypatch.chdir(planted)
+    assert os.environ["NoDefaultCurrentDirectoryInExePath"] == "1"
+    assert system.shutil.which("agent-sync-probe", path=str(tmp_path / "empty")) is None
+
+
+@windows
+def test_a_folder_link_falls_back_to_a_junction_without_developer_mode(tmp_path, monkeypatch):
+    (tmp_path / "target").mkdir()
+
+    def refused(*args, **kwargs):
+        raise OSError(None, "A required privilege is not held by the client", None, 1314)
+
+    monkeypatch.setattr(system.os, "symlink", refused)
+    system.make_link(str(tmp_path / "target"), tmp_path / "link")
+    assert system.is_junction(tmp_path / "link")
+    assert system.readlink(tmp_path / "link") == str(tmp_path / "target")
+
+
+@windows
+def test_a_junction_is_backed_up_as_a_link(tmp_path):
+    """npx skills links a skill folder with a junction on Windows; the backup keeps the link, and never copies
+    what it leads to or fails on it."""
+    home = tmp_path / "home"
+    skills = home / ".claude/skills"
+    skills.mkdir(parents=True)
+    target = home / ".agents/skills/demo"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_text("demo")
+    junction(skills / "demo", target)
+    folder = tmp_path / "backup"
+    backups.copy(skills / "demo", home, folder)
+    saved = folder / ".claude/skills/demo"
+    assert system.is_link(saved) and system.readlink(saved) == str(target)
+
+
+@pytest.mark.parametrize("name", ["a/b", "..", "-flag", "a b"])
+def test_an_id_that_is_not_one_name_is_refused(name):
+    from agent_sync import tools
+    assert not tools.safe_id(name)
+
+
+@windows
+@pytest.mark.parametrize("name", ["a\\b", "C:outside", "..\\up"])
+def test_an_id_with_a_windows_separator_or_drive_is_refused(name):
+    from agent_sync import tools
+    assert not tools.safe_id(name)

@@ -265,6 +265,19 @@ def test_module_command_renders_a_payload():
     assert not run.stderr
 
 
+def test_module_command_writes_utf8_through_a_pipe_without_utf8_mode():
+    """A CLI reads the status line through a pipe. Without UTF-8 mode Python writes a pipe in the ANSI code page on
+    Windows, which has no │."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+    run = subprocess.run(
+        [sys.executable, "-m", "agent_sync.statusline", "claude"],
+        input=json.dumps({"model": {"display_name": "Claude"},
+                          "rate_limits": {"five_hour": {"used_percentage": 62}}, "terminal_width": 120}).encode(),
+        capture_output=True, env=env, check=True,
+    )
+    assert ANSI.sub("", run.stdout.decode("utf-8")).strip() == "Claude │ 5h: 62%"
+
+
 def test_import_does_not_load_other_agent_sync_modules():
     run = subprocess.run(
         [sys.executable, "-X", "importtime", "-c", "import agent_sync.statusline"],

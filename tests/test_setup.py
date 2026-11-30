@@ -1,3 +1,4 @@
+import os
 import sys
 from types import SimpleNamespace
 
@@ -134,3 +135,13 @@ def test_nothing_missing(mac, capsys):
     fake_brew(mac)
     assert setup.plan(Config(home=mac)) == [] and setup.run(Config(home=mac)) == 0
     assert "Everything agent-sync needs is installed." in capsys.readouterr().out
+
+
+def test_windows_setup_finds_what_winget_just_installed(windows, monkeypatch, capsys):
+    """winget saves Node's folder in PATH for new programs; the steps after it and the final check use it now."""
+    nodejs = windows / "Program Files/nodejs"
+    monkeypatch.setattr(setup.system, "saved_path", lambda: [str(nodejs)])
+    monkeypatch.setattr(setup.system, "command", lambda args, path: args)
+    monkeypatch.setattr(setup.subprocess, "run", lambda args, **kwargs: SimpleNamespace(returncode=0))
+    setup.run(Config(home=windows, source="claude", agents=["claude"]), yes=True)
+    assert str(nodejs) in tools.PATH.split(os.pathsep)
