@@ -1,7 +1,8 @@
 name: release
 # A tag vX.Y.Z publishes kasakir-agent-sync X.Y.Z to PyPI, then makes the GitHub release with the version's
-# CHANGELOG.md section. PyPI trusts this file and the `pypi` environment (a trusted publisher), so no token is
-# kept. CI runs the same build and checks on every pull request (scripts/release.py).
+# CHANGELOG.md section and moves the Homebrew tap's formula to the tag. PyPI trusts this file and the `pypi`
+# environment (a trusted publisher), so no token is kept. CI runs the same build and checks on every pull request
+# (scripts/release.py).
 on:
   push:
     tags: ["v*"]
@@ -62,3 +63,62 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "agent-sync ${GITHUB_REF_NAME#v}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+  homebrew:
+    # Kasakir-AI/homebrew-tap's Formula/agent-sync.rb moves to the tag's source archive. The `homebrew`
+    # environment, which only a v* tag can use, holds a deploy key that can push to that repository alone, so the
+    # job needs no GITHUB_TOKEN scope. The edited formula is built from source and tested before it is pushed, and
+    # a formula already at this release is left as it is.
+    needs: publish
+    runs-on: macos-latest
+    environment: homebrew
+    permissions: {}
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0    # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: Homebrew/actions/setup-homebrew@ceec4e8419bb3c97ce96e9dda7738499ed5f869d    # 2026.11.14.1
+      - name: the deploy key, for github.com only, and github.com's host keys as GitHub publishes them
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/homebrew_tap)
+          printf 'Host github.com\n  IdentityFile ~/.ssh/homebrew_tap\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+          # https://api.github.com/meta, ssh_keys
+          cat >> ~/.ssh/known_hosts <<'EOF'
+          github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+          github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+          github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+          EOF
+      - run: brew tap kasakir-ai/tap git@github.com:Kasakir-AI/homebrew-tap.git
+      - name: the formula names the tag's source archive and its SHA-256
+        id: formula
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/source.tar.gz" "$url"
+          sha256=$(shasum -a 256 "$RUNNER_TEMP/source.tar.gz" | cut -d ' ' -f 1)
+          tap=$(brew --repository kasakir-ai/tap)
+          echo "TAP=$tap" >> "$GITHUB_ENV"
+          python scripts/release.py formula "$tap/Formula/agent-sync.rb" "$url" "$sha256"
+          if git -C "$tap" diff --quiet; then
+            echo "the formula is already at $GITHUB_REF_NAME ($sha256)"
+          else
+            git -C "$tap" diff
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.formula.outputs.changed
+        run: git -C "$TAP" -c user.name=kasakir-ai -c user.email=214017273+Kasakir-AI@users.noreply.github.com commit --quiet --all --message "agent-sync ${GITHUB_REF_NAME#v}"
+      - if: steps.formula.outputs.changed
+        run: brew install --build-from-source kasakir-ai/tap/agent-sync
+      - if: steps.formula.outputs.changed
+        run: brew test kasakir-ai/tap/agent-sync
+      - if: steps.formula.outputs.changed
+        run: git -C "$TAP" push origin HEAD:main
