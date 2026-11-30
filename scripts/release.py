@@ -5,6 +5,9 @@
   python scripts/release.py smoke dist          install the wheel into a new virtual environment, without an index,
                                                  and run its commands
   python scripts/release.py notes vX.Y.Z        the version's CHANGELOG.md section: the GitHub release's text
+  python scripts/release.py formula FILE URL SHA256
+                                                 point the Homebrew formula FILE at the source archive URL, whose
+                                                 SHA-256 is SHA256; a formula that already does is left as it is
 """
 from __future__ import annotations
 
@@ -79,6 +82,24 @@ def notes(tag: str, changelog: Path = ROOT / "CHANGELOG.md") -> str:
     return found[1].strip() if found else ""
 
 
+def formula(path: Path, url: str, sha256: str) -> list[str]:
+    """What stops the formula at `path` from naming the archive `url` and its SHA-256: empty once it does. Only
+    the formula's own `url` and `sha256`, two spaces in, change. A resource's, four spaces in, stay."""
+    if not re.fullmatch(r"https://[^\s\"]+\.tar\.gz", url):
+        return [f"{url!r} is not the https URL of a .tar.gz"]
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        return [f"{sha256!r} is not a SHA-256 in hex"]
+    text = edited = path.read_text(encoding="utf-8-sig")
+    for key, value in (("url", url), ("sha256", sha256)):
+        edited, count = re.subn(rf'^(  {key} )"[^"\n]*"$', lambda line, value=value: f'{line[1]}"{value}"', edited,
+                                flags=re.MULTILINE)
+        if count != 1:
+            return [f'{path} has {count} lines `  {key} "..."`, not one']
+    if edited != text:
+        path.write_text(edited, encoding="utf-8", newline="\n")
+    return []
+
+
 def main(argv: list[str]) -> int:
     match argv:
         case ["check", tag, dist]:
@@ -90,6 +111,8 @@ def main(argv: list[str]) -> int:
                 sys.stdout.write(text + "\n")
                 return 0
             problems = [f"CHANGELOG.md has no section for {tag.removeprefix('v')}"]
+        case ["formula", file, url, sha256]:
+            problems = formula(Path(file), url, sha256)
         case _:
             print(__doc__, file=sys.stderr)
             return 2
