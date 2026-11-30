@@ -30,7 +30,7 @@ def windows(tmp_path, monkeypatch):
     monkeypatch.setattr(setup.system, "MACOS", False)
     monkeypatch.setattr(setup, "brew_prefix", lambda: None)
     monkeypatch.setattr(setup, "has_git", lambda: False)
-    monkeypatch.setattr(setup.shutil, "which", lambda cmd, path=None: r"C:\winget.exe" if cmd == "winget" else None)
+    monkeypatch.setattr(setup.system, "which", lambda cmd, path=None: r"C:\winget.exe" if cmd == "winget" else None)
     return tmp_path
 
 
@@ -51,7 +51,7 @@ def test_windows_gets_the_vendors_powershell_installers_and_winget(windows):
 
 
 def test_windows_without_winget_says_where_git_and_node_come_from(windows, monkeypatch):
-    monkeypatch.setattr(setup.shutil, "which", lambda cmd, path=None: None)
+    monkeypatch.setattr(setup.system, "which", lambda cmd, path=None: None)
     steps = {s.item: s for s in setup.plan(Config(home=windows, agents=["claude"]))}
     assert steps["git"].command is None
     assert steps["git"].advice == "install Git for Windows from https://git-scm.com/install/windows"

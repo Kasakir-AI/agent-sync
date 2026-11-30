@@ -41,7 +41,7 @@ class Quit(Exception):
 
 def open_in_editor(path: Path, say: Callable[[str], None] = print) -> None:
     editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or next(
-        (e for e in ("nano", "vi") if shutil.which(e)), None)
+        (e for e in ("nano", "vi") if system.which(e)), None)
     if not editor:
         say(f"  No text editor found. Set EDITOR, or open {path} yourself.")
         return

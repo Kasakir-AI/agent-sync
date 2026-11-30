@@ -11,7 +11,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from stat import S_IMODE, S_ISDIR, S_ISLNK, S_ISREG
+from stat import S_IMODE, S_ISDIR, S_ISREG
 
 from . import system
 
@@ -148,17 +148,18 @@ def discard_unchanged(saved: Path, original: Path | None, originals: dict[Path, 
         live_stat = original.lstat() if original is not None else None
     except (FileNotFoundError, NotADirectoryError):
         live_stat = None
-    if S_ISDIR(saved_stat.st_mode):
+    if system.is_link(saved):           # a junction's mode says folder: never walk through it
+        if original is not None and live_stat is not None and system.is_link(original) \
+                and system.readlink(saved) == system.readlink(original):
+            saved.unlink()
+    elif S_ISDIR(saved_stat.st_mode):
         live_dir = original if live_stat and S_ISDIR(live_stat.st_mode) else None
         for child in saved.iterdir():
             discard_unchanged(child, live_dir / child.name if live_dir is not None else None, originals)
         if not any(saved.iterdir()):
             saved.rmdir()
     elif original is not None and live_stat is not None:
-        if S_ISLNK(saved_stat.st_mode) and S_ISLNK(live_stat.st_mode):
-            if system.readlink(saved) == system.readlink(original):
-                saved.unlink()
-        elif (S_ISREG(saved_stat.st_mode) and S_ISREG(live_stat.st_mode)
+        if (S_ISREG(saved_stat.st_mode) and S_ISREG(live_stat.st_mode)
               and S_IMODE(saved_stat.st_mode) == S_IMODE(live_stat.st_mode)
               and saved_stat.st_size == live_stat.st_size and same_bytes(saved, original)):
             saved.unlink()

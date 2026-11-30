@@ -1,6 +1,7 @@
 """agent_sync.system: the OS differences, each tested on the system that has it."""
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -159,16 +160,26 @@ def test_a_program_is_set_aside_beside_an_old_copy_that_still_runs(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["agent-sync.exe.old.1"]
 
 
-@windows
-def test_a_program_in_the_current_folder_is_not_found_before_path(tmp_path, monkeypatch):
-    """Windows and shutil.which (Python 3.12+) look in the current folder first unless told not to; a git.exe
-    left in the folder agent-sync starts in must never run in place of the one on PATH."""
-    planted = tmp_path / "planted"
+def test_a_program_in_the_current_folder_is_never_found(tmp_path, monkeypatch):
+    """Windows looks in the current folder before PATH (shutil.which too, on every Python agent-sync runs on); a
+    git.exe left in the folder agent-sync starts in must never run in place of the one on PATH."""
+    planted, real = tmp_path / "planted", tmp_path / "real"
     planted.mkdir()
-    (planted / "agent-sync-probe.exe").write_bytes(b"MZ")
+    real.mkdir()
+    name = "agent-sync-probe.exe" if sys.platform == "win32" else "agent-sync-probe"
+    for folder in (planted, real):
+        (folder / name).write_bytes(b"MZ")
+        (folder / name).chmod(0o755)
     monkeypatch.chdir(planted)
-    assert os.environ["NoDefaultCurrentDirectoryInExePath"] == "1"
-    assert system.shutil.which("agent-sync-probe", path=str(tmp_path / "empty")) is None
+    assert system.which("agent-sync-probe", path=str(tmp_path / "empty")) is None
+    assert system.which("agent-sync-probe", path=str(real)) == str(real / name)
+
+
+def test_agent_sync_looks_programs_up_only_through_system_which():
+    """shutil.which looks in the current folder first on Windows; system.which is the one lookup that doesn't."""
+    root = Path(system.__file__).parent
+    raw = [p.name for p in sorted(root.glob("*.py")) if p.name != "system.py" and "shutil.which(" in p.read_text()]
+    assert raw == []
 
 
 @windows
@@ -212,3 +223,31 @@ def test_an_id_that_is_not_one_name_is_refused(name):
 def test_an_id_with_a_windows_separator_or_drive_is_refused(name):
     from agent_sync import tools
     assert not tools.safe_id(name)
+
+
+@windows
+def test_a_junction_in_a_backup_is_never_walked_through_when_unchanged_copies_are_dropped(tmp_path):
+    """A run drops backup copies equal to the live files. A junction saved in a backup leads to the live skill
+    folder; walking through it would compare each live file with itself and delete it."""
+    home = tmp_path / "home"
+    target = home / ".agents/skills/demo"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_text("demo")
+    junction_path = home / ".claude/skills/demo"
+    junction_path.parent.mkdir(parents=True)
+    junction(junction_path, target)
+    with backups.during(home, tmp_path / "state"):
+        backups.save(junction_path)
+    assert (target / "SKILL.md").read_text() == "demo"
+    assert system.is_link(junction_path)
+
+
+@windows
+def test_replace_puts_a_junction_over_a_junction(tmp_path):
+    for name in ("old", "new"):
+        (tmp_path / name).mkdir()
+    junction(tmp_path / "link", tmp_path / "old")
+    junction(tmp_path / "staged", tmp_path / "new")
+    system.replace(tmp_path / "staged", tmp_path / "link")
+    assert system.readlink(tmp_path / "link") == str(tmp_path / "new")
+    assert not (tmp_path / ".link.agent-sync-aside").exists() and (tmp_path / "old").is_dir()

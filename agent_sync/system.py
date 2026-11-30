@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import stat
 import sys
 import time
@@ -20,13 +21,19 @@ SCHEDULER = "task-scheduler" if WINDOWS else "launchd" if MACOS else "systemd" i
 if WINDOWS:
     import glob
     import msvcrt
-    import shutil
     import winreg
 
-    # Windows looks for a program in the current folder before PATH, and so does shutil.which from Python 3.12, so a
-    # git.exe in the folder agent-sync started in would run, or go into the scheduled task. This turns that off for
-    # agent-sync and the programs it starts.
+    # Windows looks for a program in the current folder before PATH, so a git.exe in the folder agent-sync started in
+    # would run, or go into the scheduled task. This turns that off for the programs agent-sync starts; `which` below
+    # does it for agent-sync's own lookups (shutil.which on Python 3.11 ignores this).
     os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
+    def which(cmd: str, path: str | None = None) -> str | None:
+        """shutil.which, but never a program in the current folder: listing the current folder last stops
+        shutil.which putting it first, and a program found there is refused."""
+        folders = (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
+        found = shutil.which(cmd, path=os.pathsep.join([*folders, os.curdir]))
+        return None if found is None or Path(found).parent == Path(os.curdir) else found
 
     _LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
     _ROAMING = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
@@ -170,15 +177,29 @@ if WINDOWS:
     def replace(source: Path, target: Path) -> None:
         """Rename `source` over `target`. Windows refuses while another program has `target` open without letting
         it be replaced, as a virus scanner or the search indexer does for a moment, so this tries again a few
-        times before raising PermissionError."""
-        for wait in (*REPLACE_WAITS, None):
-            try:
-                os.replace(source, target)
-                return
-            except PermissionError:
-                if wait is None:
-                    raise
-                time.sleep(wait)
+        times before raising PermissionError. It never renames over a folder link (a junction), so that one is
+        moved aside first, and back if the rename fails."""
+        aside = None
+        if is_link(target) and os.path.isdir(target):
+            aside = target.with_name(f".{target.name}.agent-sync-aside")
+            if is_link(aside):
+                os.unlink(aside)
+            os.rename(target, aside)
+        try:
+            for wait in (*REPLACE_WAITS, None):
+                try:
+                    os.replace(source, target)
+                    break
+                except PermissionError:
+                    if wait is None:
+                        raise
+                    time.sleep(wait)
+        except OSError:
+            if aside is not None:
+                os.rename(aside, target)
+            raise
+        if aside is not None:
+            os.unlink(aside)
 
     def set_aside(programs: list[Path]) -> list[tuple[Path, Path]]:
         """Rename each existing program to `<name>.old.<n>`, so an installer can put a new one in its place: Windows
@@ -241,7 +262,7 @@ if WINDOWS:
         """`args` with the program named in full, as Windows starts it: `npx` is the `npx.cmd` a shell finds on
         `path`. A .cmd or .bat file runs through cmd.exe, which reads quotes and & | < > ^ % ! in its arguments,
         so one of those in an argument raises OSError."""
-        found = shutil.which(args[0], path=path)
+        found = which(args[0], path=path)
         if found is None:
             return args
         found = disk_name(found)
@@ -341,6 +362,10 @@ else:
     def make_link(target: str, link: Path) -> None:
         """Link `link` to `target`."""
         os.symlink(target, link)
+
+    def which(cmd: str, path: str | None = None) -> str | None:
+        """shutil.which: macOS and Linux never look in the current folder unless PATH names it."""
+        return shutil.which(cmd, path=path)
 
     def saved_path() -> list[str]:
         """Nothing beyond PATH: Homebrew's folders are added where setup installs it."""

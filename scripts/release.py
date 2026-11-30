@@ -8,9 +8,16 @@
   python scripts/release.py formula FILE URL SHA256
                                                  point the Homebrew formula FILE at the source archive URL, whose
                                                  SHA-256 is SHA256; a formula that already does is left as it is
+  python scripts/release.py publish vX.Y.Z [RUN]
+                                                 once the tag's release workflow run (or run RUN) passed: the GitHub
+                                                 release, made by the account gh is signed in to (never a workflow),
+                                                 with the sdist and wheel that run sent to PyPI and their SHA256SUMS
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
 import subprocess
 import sys
@@ -100,6 +107,49 @@ def formula(path: Path, url: str, sha256: str) -> list[str]:
     return []
 
 
+def gh(*args: str) -> str:
+    return subprocess.run(["gh", *args], capture_output=True, encoding="utf-8", check=True).stdout
+
+
+def publish(tag: str, run: str | None = None) -> list[str]:
+    """Make the GitHub release for `tag`; what went wrong, or nothing."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        return ["the GitHub release is made from the maintainer's account, never from a workflow"]
+    version = tag.removeprefix("v")
+    if not (text := notes(tag)):
+        return [f"CHANGELOG.md has no section for {version}"]
+    try:
+        if run is None:
+            runs = json.loads(gh("run", "list", "--workflow", "release.yml", "--branch", tag, "--event", "push",
+                                 "--json", "databaseId", "--limit", "1"))
+            if not runs:
+                return [f"no release workflow run for {tag}"]
+            run = str(runs[0]["databaseId"])
+        try:
+            gh("run", "watch", run, "--exit-status")
+        except subprocess.CalledProcessError:
+            return [f"release workflow run {run} did not pass: gh run view {run} --log-failed"]
+        with tempfile.TemporaryDirectory() as folder:
+            dist, notes_file = Path(folder) / "dist", Path(folder) / "notes.md"
+            gh("run", "download", run, "--name", "dist", "--dir", str(dist))
+            files = sorted(path.name for path in dist.iterdir())
+            wanted = sorted([f"{FILE_NAME}-{version}-py3-none-any.whl", f"{FILE_NAME}-{version}.tar.gz"])
+            if files != wanted:
+                return [f"run {run}'s dist holds {files}, not {wanted}"]
+            sums = "".join(f"{hashlib.sha256((dist / name).read_bytes()).hexdigest()}  {name}\n" for name in files)
+            (dist / "SHA256SUMS").write_text(sums, encoding="utf-8", newline="\n")
+            notes_file.write_text(text + "\n", encoding="utf-8", newline="\n")
+            gh("release", "create", tag, "--verify-tag", "--title", f"agent-sync {version}",
+               "--notes-file", str(notes_file), *(str(dist / name) for name in [*files, "SHA256SUMS"]))
+        author = gh("release", "view", tag, "--json", "author", "--jq", ".author.login").strip()
+    except subprocess.CalledProcessError as error:
+        return [f"gh {' '.join(error.cmd[1:3])} failed: {(error.stderr or '').strip()}"]
+    if author.endswith("[bot]"):
+        return [f"the release was made by {author}, not a person's account"]
+    print(f"{tag}: released by {author}, with {', '.join(files)} and SHA256SUMS")
+    return []
+
+
 def main(argv: list[str]) -> int:
     match argv:
         case ["check", tag, dist]:
@@ -113,6 +163,8 @@ def main(argv: list[str]) -> int:
             problems = [f"CHANGELOG.md has no section for {tag.removeprefix('v')}"]
         case ["formula", file, url, sha256]:
             problems = formula(Path(file), url, sha256)
+        case ["publish", tag, *run] if len(run) <= 1:
+            problems = publish(tag, *run)
         case _:
             print(__doc__, file=sys.stderr)
             return 2

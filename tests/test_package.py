@@ -1,6 +1,8 @@
+import hashlib
 import importlib.util
 import io
 import re
+import subprocess
 import tarfile
 import zipfile
 from pathlib import Path
@@ -154,3 +156,62 @@ def test_a_formula_the_release_cant_name_is_not_written(tmp_path, url, sha256, t
     assert len(problems) == 1 and problem in problems[0]
     assert path.read_bytes().decode() == text
     assert release.main(["formula", str(path), url, sha256]) == 1
+
+
+def fake_gh(monkeypatch, release, *, files=None, run_passes=True, author="Kasakir-AI"):
+    """A stand-in for gh: one release workflow run whose `dist` holds `files`; records what was released."""
+    made = {}
+
+    def gh(*args):
+        match args:
+            case ("run", "list", *_):
+                return '[{"databaseId": 7}]'
+            case ("run", "watch", "7", "--exit-status"):
+                if not run_passes:
+                    raise subprocess.CalledProcessError(1, ["gh", *args])
+                return ""
+            case ("run", "download", "7", "--name", "dist", "--dir", folder):
+                Path(folder).mkdir()
+                for name in files or ():
+                    (Path(folder) / name).write_bytes(name.encode())
+                return ""
+            case ("release", "create", tag, *rest):
+                made["tag"], made["args"] = tag, rest
+                made["files"] = {Path(p).name: Path(p).read_bytes() for p in rest if Path(p).parent.name == "dist"}
+                return ""
+            case ("release", "view", *_):
+                return author + "\n"
+        raise AssertionError(args)
+
+    monkeypatch.setattr(release, "gh", gh)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    return made
+
+
+DIST_0_11_1 = ["kasakir_agent_sync-0.11.1-py3-none-any.whl", "kasakir_agent_sync-0.11.1.tar.gz"]
+
+
+def test_publish_makes_the_release_with_the_runs_files_and_their_sums(monkeypatch):
+    release = load_release()
+    made = fake_gh(monkeypatch, release, files=DIST_0_11_1)
+    assert release.main(["publish", "v0.11.1"]) == 0
+    assert made["tag"] == "v0.11.1" and "--verify-tag" in made["args"]
+    assert sorted(made["files"]) == sorted([*DIST_0_11_1, "SHA256SUMS"])
+    sums = made["files"]["SHA256SUMS"].decode().splitlines()
+    assert sums == [f"{hashlib.sha256(name.encode()).hexdigest()}  {name}" for name in sorted(DIST_0_11_1)]
+
+
+@pytest.mark.parametrize("setup, problem", [
+    ({"env": True}, "never from a workflow"),
+    ({"run_passes": False}, "did not pass"),
+    ({"files": DIST_0_11_1[:1]}, "not ['kasakir_agent_sync-0.11.1-py3-none-any.whl'"),
+    ({"author": "github-actions[bot]"}, "made by github-actions[bot]"),
+])
+def test_publish_refuses_a_workflow_a_failed_run_other_files_and_a_bot(monkeypatch, capsys, setup, problem):
+    release = load_release()
+    fake_gh(monkeypatch, release, files=setup.get("files", DIST_0_11_1), run_passes=setup.get("run_passes", True),
+            author=setup.get("author", "Kasakir-AI"))
+    if setup.get("env"):
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert release.main(["publish", "v0.11.1"]) == 1
+    assert problem in capsys.readouterr().err

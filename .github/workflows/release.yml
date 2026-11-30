@@ -106,3 +106,7 @@ jobs:
         run: brew test kasakir-ai/tap/agent-sync
       - if: steps.formula.outputs.changed
         run: git -C "$TAP" push origin HEAD:main
+      - name: what the maintainer runs next
+        run: |
+          echo "PyPI and the Homebrew tap have ${GITHUB_REF_NAME}. Make the GitHub release from your own account:" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`python scripts/release.py publish ${GITHUB_REF_NAME}\`" >> "$GITHUB_STEP_SUMMARY"

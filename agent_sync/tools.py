@@ -80,7 +80,7 @@ def remove_args(cli: str, name: str, *, enabled=DEFAULT_AGENTS) -> list[str]:
 # A CLI writes its own settings the first time it starts (Claude Code ~/.claude.json, Cursor Agent
 # ~/.cursor/cli-config.json), so a dry run or `status` never starts one that has not run in this account yet.
 def installed(tool: Tool, home: Path) -> bool:
-    return bool(shutil.which(tool.command, path=PATH)) or any((home / path).exists() for path in tool.detect)
+    return bool(system.which(tool.command, path=PATH)) or any((home / path).exists() for path in tool.detect)
 
 
 def started(cmd: str, home: Path) -> bool:
@@ -90,7 +90,7 @@ def started(cmd: str, home: Path) -> bool:
 
 def version(cmd: str, home: Path | None = None) -> str:
     """The CLI's version; with `home`, without starting a CLI that never ran there."""
-    if not shutil.which(cmd, path=PATH):
+    if not system.which(cmd, path=PATH):
         return "not installed"
     if home is not None and not started(cmd, home):
         return "installed, never started in this account"
@@ -99,7 +99,7 @@ def version(cmd: str, home: Path | None = None) -> str:
 
 def homebrew_prefix(cmd: str, name: str, kind: str = "cask") -> Path | None:
     """The Homebrew prefix when it owns this copy of the command."""
-    found = shutil.which(cmd, path=PATH)
+    found = system.which(cmd, path=PATH)
     real = Path(os.path.realpath(found)) if found else None
     package = brew_package(real) if real else None
     return package[2] if package and package[:2] == (kind, name) else None
@@ -196,10 +196,10 @@ def update_global_tools(log, cfg, dry: bool, *, state: UpdateState) -> None:
     """Each package the selected managers installed, within the upgrade guard (see upgrades.py)."""
     for manager in global_managers(cfg.update_global_tools):
         cmd = "brew" if manager == "homebrew" else manager
-        if not shutil.which(cmd, path=PATH):
+        if not system.which(cmd, path=PATH):
             continue
         if manager == "homebrew":
-            prefix = Path(os.path.realpath(shutil.which("brew", path=PATH))).parents[1]
+            prefix = Path(os.path.realpath(system.which("brew", path=PATH))).parents[1]
             if not brew_writable(prefix):
                 log("skip", f"Homebrew in {prefix} belongs to another account; update its tools from that account")
                 continue
@@ -233,13 +233,13 @@ def json_object(text: str) -> dict:
 def update_clis(log, cfg, dry: bool = False, *, state: UpdateState | None = None) -> None:
     """Each CLI: its Homebrew cask when installed that way, otherwise its own updater (`claude update`,
     `cursor-agent update`, `codex update`). `cli_commands` in the config replaces the command for a tool."""
-    brew = shutil.which("brew", path=PATH)
+    brew = system.which("brew", path=PATH)
     state = state or UpdateState()
     for agent in TOOLS.values():
         tool, cmd = agent.id, agent.command
         if not cfg.wants_cli(tool):
             continue
-        if not shutil.which(cmd, path=PATH):
+        if not system.which(cmd, path=PATH):
             log("skip", f"{cmd} not installed (`agent-sync setup` installs it)")
             continue
         kind, name = agent.brew or ("", "")
@@ -276,7 +276,7 @@ def update_prerequisites(log, dry: bool = False, *, state: UpdateState | None = 
     """Update Homebrew git and Node, and npm if installed as a global package, all within the upgrade guard: a new
     major version (Node 25 -> 26) waits for your approval."""
     state = state or UpdateState()
-    brew = shutil.which("brew", path=PATH)
+    brew = system.which("brew", path=PATH)
     if brew:
         prefix = Path(os.path.realpath(brew)).parents[1]
         if brew_writable(prefix):
@@ -285,7 +285,7 @@ def update_prerequisites(log, dry: bool = False, *, state: UpdateState | None = 
                 upgrades.upgrade(log, dry, state, "homebrew", formula, majors=majors)
         else:
             log("skip", f"git and Node come from Homebrew in {prefix}, which another account owns; update them there")
-    if shutil.which("npm", path=PATH):
+    if system.which("npm", path=PATH):
         upgrades.upgrade(log, dry, state, "npm", "npm", majors=majors)
 
 
@@ -316,7 +316,7 @@ def mcp_commands(cfg, log):
             cmd = server.get("command")
             if not isinstance(cmd, str) or not cmd or runs_code(Path(cmd).name, clis):
                 continue
-            found = shutil.which(cmd, path=PATH)
+            found = system.which(cmd, path=PATH)
             if not found:
                 continue
             executable, real = Path(found), Path(system.program_file(found))
@@ -365,7 +365,7 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
 
     @cache
     def npm_root() -> Path | None:
-        if not shutil.which("npm", path=PATH):
+        if not system.which("npm", path=PATH):
             return None
         root = raw(["npm", "root", "-g"]).strip()
         return Path(os.path.realpath(root)) if root else None
@@ -373,7 +373,7 @@ def update_mcp_programs(log, cfg, dry: bool, *, state: UpdateState | None = None
     def uv_tool(cmd: Path, real: Path) -> tuple[str, str, None] | None:
         """The uv tool that installed the program, by uv's own listing: a link into the tool's folder on macOS and
         Linux, a copy in ~/.local/bin on Windows, in the folders UV_TOOL_DIR and XDG_DATA_HOME choose."""
-        if not shutil.which("uv", path=PATH):
+        if not system.which("uv", path=PATH):
             return None
         for package in upgrades.installed(state, "uv").values():
             folder = Path(os.path.realpath(package.uv_directory)) if package.uv_directory else None
@@ -595,14 +595,14 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
         log("skip", f"agent-sync can't update itself: {where}")
         return False
     # On Windows the running agent-sync.exe (and a status line Claude Code is running) can't be overwritten
-    found = [Path(p) for name in ("agent-sync", "agent-sync-statusline") if (p := shutil.which(name, path=PATH))]
+    found = [Path(p) for name in ("agent-sync", "agent-sync-statusline") if (p := system.which(name, path=PATH))]
     moved = system.set_aside([Path(system.disk_name(str(p))) for p in found]) if not dry else []
     act(log, dry, "agent-sync upgrade", args)
     # what the installer didn't replace: a failed install, or one with nothing to do (`uv tool upgrade` of a pin)
     system.put_back(moved)
     if dry:
         return False
-    after = sh([shutil.which("agent-sync", path=PATH) or "agent-sync", "--version"], timeout=60)[1]
+    after = sh([system.which("agent-sync", path=PATH) or "agent-sync", "--version"], timeout=60)[1]
     if after and after.split()[-1] != before:
         log("info", f"agent-sync: {before} -> {after.split()[-1]}")
         return True
@@ -721,7 +721,7 @@ def update_plugins(log, dry: bool = False, home: Path | None = None, *, enabled=
 
     def usable(tool: str) -> bool:
         cmd = TOOLS[tool].command
-        return tool in enabled and bool(shutil.which(cmd, path=PATH)) and (started(cmd, home) or not dry)
+        return tool in enabled and bool(system.which(cmd, path=PATH)) and (started(cmd, home) or not dry)
 
     if usable("claude"):
         backup_plugins(home, "claude", dry)
@@ -751,7 +751,7 @@ def update_plugins(log, dry: bool = False, home: Path | None = None, *, enabled=
     if usable("gemini"):
         backup_plugins(home, "gemini", dry, () if dry else gemini_update_folders(home))
         act(log, dry, f'{TOOLS["gemini"].name} extensions', [TOOLS["gemini"].command, "extensions", "update", "--all"])
-    if "antigravity" in enabled and shutil.which(TOOLS["antigravity"].command, path=PATH):
+    if "antigravity" in enabled and system.which(TOOLS["antigravity"].command, path=PATH):
         update_antigravity_plugins(log, dry, home)
 
 

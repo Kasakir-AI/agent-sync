@@ -6,11 +6,13 @@
 
 - On Windows, agent-sync no longer runs a program from the folder you start it in. Windows looks there before
   PATH, so a `git.exe` in that folder would run in place of the real one. A planted `agent-sync.exe` could even
-  end up in the scheduled task.
+  end up in the scheduled task. Every program lookup now goes through one function that refuses the current folder,
+  on Python 3.11 too.
 - On Windows, the status line no longer fails when Claude Code, Cursor or Antigravity reads it. Python wrote to the
   pipe in the ANSI code page, which has no `│`. agent-sync's own output is UTF-8 too.
 - On Windows, a skill that `npx skills` linked with a junction is backed up as a link. Before, the backup failed and
-  stopped the step. Without Developer Mode, putting a folder link back makes a junction.
+  stopped the step. A run never walks through that link when it drops unchanged backup copies, and a restore can
+  put a folder link back over another one. Without Developer Mode, putting a folder link back makes a junction.
 - On Windows, `agent-sync setup` finds Git and Node right after winget installs them. Before, it said they were
   still missing, and the Gemini CLI install after Node failed.
 - On Windows, a plugin or skill id with `\` or a drive (`C:name`) is refused, as one with `/` is everywhere.
@@ -19,6 +21,8 @@
   puts back the programs it set aside.
 - Each GitHub release now has the wheel and source archive that went to PyPI, and a `SHA256SUMS` file. agent-sync
   has no DMG or other per-system file: Homebrew, PyPI and `install.ps1` install it everywhere.
+- The release workflow no longer makes the GitHub release. After a tag's workflow run passes, the maintainer runs
+  `python scripts/release.py publish vX.Y.Z` on macOS, Linux or Windows, and the release comes from their account.
 
 ## 0.11.1 (2026-11-29)
 

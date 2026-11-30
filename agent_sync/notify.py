@@ -7,7 +7,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import time
@@ -118,7 +117,7 @@ def in_terminal() -> bool:
 
 
 def find_command(name: str) -> str | None:
-    return shutil.which(name, path=tools.PATH)
+    return system.which(name, path=tools.PATH)
 
 
 def _terminal(_log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set[str], bool]:

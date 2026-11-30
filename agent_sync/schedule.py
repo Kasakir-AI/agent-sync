@@ -14,7 +14,6 @@ import getpass
 import os
 import platform
 import shlex
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -37,7 +36,7 @@ def command(path: str | None = None) -> tuple[list[str], str | None]:
     The `agent-sync` command on PATH (or on `path`) comes first: it is a link that stays put when Homebrew or pipx
     upgrade the package, while this Python's own path can change with every version. From a source checkout with
     no command installed, this Python runs this copy of the package."""
-    exe = shutil.which("agent-sync", path=path)
+    exe = system.which("agent-sync", path=path)
     if exe:
         return [system.disk_name(exe)], None      # agent-sync.exe as the folder spells it, not PATHEXT's .EXE
     return [sys.executable, "-m", "agent_sync"], str(Path(__file__).resolve().parents[1])

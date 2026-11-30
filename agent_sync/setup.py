@@ -9,7 +9,6 @@ Installing Homebrew asks for an administrator's password, so it only happens in 
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -24,7 +23,7 @@ WINGET_IDS = {"git": "Git.Git", "node": "OpenJS.NodeJS.LTS"}       # as winget's
 
 def winget(item: str) -> list[str] | None:
     """The winget command that installs git or Node on Windows, when winget is there."""
-    if not system.WINDOWS or not shutil.which("winget", path=tools.PATH):
+    if not system.WINDOWS or not system.which("winget", path=tools.PATH):
         return None
     return ["winget", "install", "--id", WINGET_IDS[item], "--exact", "--source", "winget",
             "--accept-package-agreements", "--accept-source-agreements"]
@@ -40,7 +39,7 @@ class Step:
 
 
 def brew_prefix() -> Path | None:
-    brew = shutil.which("brew", path=tools.PATH)
+    brew = system.which("brew", path=tools.PATH)
     if not brew:
         return None
     out = tools.raw([brew, "--prefix"]).strip()
@@ -57,7 +56,7 @@ def has_git() -> bool:
         # /usr/bin/git is a stub until the Command Line Tools are installed, and running it opens a dialog.
         other = [p for p in tools.PATH.split(os.pathsep) if p != "/usr/bin" and (Path(p) / "git").exists()]
         return bool(other) or subprocess.run(["xcode-select", "-p"], capture_output=True, check=False).returncode == 0
-    return bool(shutil.which("git", path=tools.PATH))
+    return bool(system.which("git", path=tools.PATH))
 
 
 def plan(cfg) -> list[Step]:
@@ -93,11 +92,11 @@ def plan(cfg) -> list[Step]:
         add("git", "git", ["git"], ["xcode-select", "--install"] if system.MACOS else winget("git"),
             "install Git for Windows from https://git-scm.com/install/windows" if system.WINDOWS
             else "install git with your system's package manager")
-    if not shutil.which("npx", path=tools.PATH):
+    if not system.which("npx", path=tools.PATH):
         add("node", "Node (for npx)", ["node"], winget("node"),
             "install Node from https://nodejs.org or your system's package manager")
     for tool in TOOLS.values():
-        if tool.id in cfg.agents and not shutil.which(tool.command, path=tools.PATH):
+        if tool.id in cfg.agents and not system.which(tool.command, path=tools.PATH):
             brew_args = None
             if tool.brew and (tool.brew[0] == "formula" or system.MACOS):
                 brew_args = [f"--{tool.brew[0]}", tool.brew[1]]

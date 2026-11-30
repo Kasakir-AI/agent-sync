@@ -28,7 +28,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sys
 import tempfile
 import urllib.request
@@ -253,7 +252,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
             "(`codex plugin list`), then remove plugin_skills from your settings.")
     if cfg.update_plugins:
         guarded(log, "plugin updates", lambda: tools.update_plugins(log, dry, home, enabled=enabled))
-        if ("codex" in enabled and shutil.which("codex", path=tools.PATH)
+        if ("codex" in enabled and system.which("codex", path=tools.PATH)
                 and (not dry or tools.started("codex", home))):
             guarded(log, "Codex's own plugins",
                     lambda: plugins.own_versions(home, dry, log, enabled=enabled, state_dir=cfg.state_dir), "plugin")
@@ -321,7 +320,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
         def update_self() -> None:
             if tools.update_self(log, dry, home, state=updates) and cfg.launcher and cfg.macos:
                 # the new version writes its own launcher now, not at the next run
-                exe = shutil.which("agent-sync", path=tools.PATH)
+                exe = system.which("agent-sync", path=tools.PATH)
                 if exe:
                     backups.save(schedule.launcher_path(home), follow=True)
                     tools.act(log, dry, "Desktop launcher from the new version", [exe, "launcher"])

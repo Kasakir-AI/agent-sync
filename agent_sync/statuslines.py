@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -25,7 +24,7 @@ MISSING = object()
 
 
 def executable() -> list[str]:
-    found = shutil.which(COMMAND, path=tools.PATH)
+    found = system.which(COMMAND, path=tools.PATH)
     if not found:
         command = [sys.executable, "-m", MODULE]
         checkout = Path(__file__).resolve().parents[1]
@@ -36,7 +35,7 @@ def executable() -> list[str]:
     path = Path(found).absolute()
     for parent in path.parents:
         if parent.name == "Cellar":
-            found = shutil.which(COMMAND, path=str(parent.parent / "bin")) or str(path)
+            found = system.which(COMMAND, path=str(parent.parent / "bin")) or str(path)
             break
     return [str(Path(found).absolute())]
 

@@ -223,7 +223,7 @@ def test_a_uv_install_updates_to_the_newest_release_and_a_failure_keeps_it_worki
 def prerequisites(monkeypatch, state_dir, formulae, keep=()):
     """Run the git and Node step against a fake `brew outdated --json=v2`; returns (brew upgrades, log, questions)."""
     calls, lines = [], []
-    monkeypatch.setattr(tools.shutil, "which",
+    monkeypatch.setattr(tools.system, "which",
                         lambda cmd, path=None: "/opt/homebrew/bin/brew" if cmd == "brew" else None)
     monkeypatch.setattr(tools, "brew_writable", lambda prefix: True)
     monkeypatch.setattr(tools, "sh", lambda args, timeout=900, cwd=None: calls.append(args) or (0, ""))
