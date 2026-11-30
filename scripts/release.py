@@ -115,7 +115,8 @@ def pypi_sums(version: str) -> dict[str, str]:
 
 
 def gh(*args: str) -> str:
-    return subprocess.run(["gh", *args], capture_output=True, encoding="utf-8", check=True).stdout
+    program = system.which("gh") or "gh"      # never a gh.exe in the current folder
+    return subprocess.run([program, *args], capture_output=True, encoding="utf-8", check=True).stdout
 
 
 def publish(tag: str, run: str | None = None) -> list[str]:

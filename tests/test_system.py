@@ -173,7 +173,7 @@ def test_a_program_in_the_current_folder_is_never_found(tmp_path, monkeypatch):
     monkeypatch.chdir(planted)
     assert system.which("agent-sync-probe", path=str(tmp_path / "empty")) is None
     assert os.path.normcase(system.which("agent-sync-probe", path=str(real))) == os.path.normcase(real / name)
-    assert system.which(os.path.join(os.curdir, "agent-sync-probe")) is not None     # asked for by its path
+    assert system.which(os.path.join(os.curdir, name)) is not None     # asked for by its path
     # a `.` in PATH hides nothing found later
     assert system.which("agent-sync-probe", path=os.pathsep.join([os.curdir, str(real)])) is not None
 
