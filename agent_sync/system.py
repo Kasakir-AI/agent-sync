@@ -210,6 +210,22 @@ if sys.platform == "win32":
                           "in its arguments")
         return [found, *args[1:]]
 
+    VENV_PROGRAMS = "Scripts"       # the folder of a virtual environment's programs, its python among them
+
+    def base_python(venv: Path) -> Path | None:
+        """The Python `venv` was made from, or None when it can't be found. Its Scripts\\python.exe is a launcher
+        copied in, not a link, which starts the python.exe in the folder pyvenv.cfg names as `home`."""
+        try:
+            found = re.search(r"^home[ \t]*=[ \t]*(.+?)[ \t]*$",
+                              (venv / "pyvenv.cfg").read_text(encoding="utf-8-sig"), re.MULTILINE)
+            python = Path(found[1]) / "python.exe" if found else None
+            if python and python.is_absolute() and python.is_file() \
+                    and not python.resolve().is_relative_to(venv.resolve()):
+                return python
+        except (OSError, ValueError):
+            pass
+        return None
+
     def private_file(path: Path) -> None:
         """Leave the permissions the file inherits: the profile folder is already private to the account."""
 
@@ -315,6 +331,16 @@ else:
     def command(args: list[str], path: str) -> list[str]:
         """`args` as given: the system finds the program on the PATH the command runs with."""
         return args
+
+    VENV_PROGRAMS = "bin"           # the folder of a virtual environment's programs, its python among them
+
+    def base_python(venv: Path) -> Path | None:
+        """The Python `venv` was made from, or None when it can't be found: where its bin/python link leads."""
+        try:
+            python = (venv / VENV_PROGRAMS / "python").resolve(strict=True)
+            return None if python.is_relative_to(venv.resolve()) else python
+        except (OSError, RuntimeError):
+            return None
 
     def private_file(path: Path) -> None:
         """Make a regular file readable and writable by its owner only. A link or a missing file is left alone."""

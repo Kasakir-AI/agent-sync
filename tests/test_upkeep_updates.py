@@ -47,6 +47,20 @@ def uv_receipt(tmp_path, commands, name):
     write(tmp_path, f"uv tools/{name}/uv-receipt.toml", f'[tool]\nrequirements = [{{ name = "{name}" }}]\n')
 
 
+def uv_venv(home, name):
+    """The environment of the uv tool `name`, made from a Python in `home/python`, which this returns. uv links
+    bin/python to that Python on macOS and Linux. On Windows it copies in Scripts\\python.exe, a launcher that
+    starts the python.exe in the folder pyvenv.cfg names as home."""
+    base = write(home, "python/python.exe" if sys.platform == "win32" else "python/bin/python3.10", "python")
+    write(home, f"uv tools/{name}/pyvenv.cfg", f"home = {base.parent}\nversion_info = 3.10.9\n")
+    if sys.platform == "win32":
+        write(home, f"uv tools/{name}/Scripts/python.exe", "launcher")
+    else:
+        (home / "uv tools" / name / "bin").mkdir()
+        (home / "uv tools" / name / "bin/python").symlink_to(base)
+    return base
+
+
 def brew_outdated(formulae=(), casks=()):
     """Fake `brew outdated --json=v2`: (name, installed, current) per formula and cask."""
     return json.dumps({section: [{"name": name, "installed_versions": [installed], "current_version": current,
@@ -897,11 +911,7 @@ def test_uv_upgrades_the_existing_tool_at_the_guarded_version(tmp_path, commands
 @pytest.mark.parametrize("receipt_variant", ["bare", "extras", "custom"])
 def test_uv_updates_a_pinned_tool_with_its_installation_requirements(tmp_path, commands, pypi, receipt_variant):
     program(tmp_path, "uv")
-    python = program(tmp_path, "python3.10")
-    tool_dir = tmp_path / "uv tools"
-    interpreter = tool_dir / "demo/bin/python"
-    interpreter.parent.mkdir(parents=True)
-    interpreter.symlink_to(python)
+    python = uv_venv(tmp_path, "demo")
     uv_tools(tmp_path, commands, demo="1.0.0")
     requirements = '{ name = "demo", specifier = "==1.0.0" }'
     if receipt_variant != "bare":
@@ -924,6 +934,19 @@ def test_uv_updates_a_pinned_tool_with_its_installation_requirements(tmp_path, c
     else:
         assert commands.ran == []
         assert any("requires a manual upgrade" in message for _, message in commands.lines)
+
+
+def test_uv_leaves_a_pinned_tool_to_a_manual_upgrade_when_its_python_is_gone(tmp_path, commands, pypi):
+    program(tmp_path, "uv")
+    uv_venv(tmp_path, "demo").unlink()
+    uv_tools(tmp_path, commands, demo="1.0.0")
+    write(tmp_path, "uv tools/demo/uv-receipt.toml",
+          '[tool]\nrequirements = [{ name = "demo", specifier = "==1.0.0" }]\n')
+    pypi["demo"] = {"1.1.0": SETTLED}
+    tools.update_global_tools(commands.log, Config(home=tmp_path, update_global_tools=["uv"]), False,
+                              state=tools.UpdateState())
+    assert commands.ran == []
+    assert any("requires a manual upgrade" in message for _, message in commands.lines)
 
 
 def test_pipx_keeps_extras_and_leaves_tools_from_a_url_alone(tmp_path, commands, pypi):
@@ -1071,11 +1094,7 @@ def test_an_unknown_interpreter_version_does_not_block_upgrades(tmp_path, comman
 ])
 def test_uv_leaves_ranged_or_excluding_installs_to_a_manual_upgrade(tmp_path, commands, pypi, receipt):
     program(tmp_path, "uv")
-    python = program(tmp_path, "python3.10")
-    tool_dir = tmp_path / "uv tools"
-    interpreter = tool_dir / "demo/bin/python"
-    interpreter.parent.mkdir(parents=True)
-    interpreter.symlink_to(python)
+    uv_venv(tmp_path, "demo")
     uv_tools(tmp_path, commands, demo="1.0.0")
     write(tmp_path, "uv tools/demo/uv-receipt.toml", receipt)
     pypi["demo"] = {"1.1.0": SETTLED}
@@ -1122,11 +1141,7 @@ def test_pipx_leaves_out_an_interpreter_that_moved(tmp_path, commands, pypi):
 
 def test_uv_does_not_ask_about_a_major_it_cannot_install(tmp_path, commands, pypi):
     program(tmp_path, "uv")
-    python = program(tmp_path, "python3.10")
-    tool_dir = tmp_path / "uv tools"
-    interpreter = tool_dir / "demo/bin/python"
-    interpreter.parent.mkdir(parents=True)
-    interpreter.symlink_to(python)
+    uv_venv(tmp_path, "demo")
     uv_tools(tmp_path, commands, demo="1.0.0")
     write(tmp_path, "uv tools/demo/uv-receipt.toml", '[tool]\nrequirements = [{ name = "demo", specifier = "<3" }]\n')
     pypi["demo"] = {"2.0.0": SETTLED}
