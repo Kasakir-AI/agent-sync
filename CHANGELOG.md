@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.11.1 (2026-11-29)
 
+**Pinned uv tools on Windows, and Homebrew on release day**
+
+- Each release now moves the Homebrew formula (`kasakir-ai/tap/agent-sync`) to itself once it is on PyPI, after
+  the new formula builds and passes its test on macOS. `brew upgrade` gets a release the day it comes out.
 - On Windows, upkeep upgrades a uv tool installed at a pinned version (`uv tool install name==1.0`), as it does
   on macOS and Linux. It looked for the tool's Python only where macOS and Linux keep it, and left the tool for a
   manual upgrade.
