@@ -14,8 +14,7 @@ brew install kasakir-ai/tap/agent-sync
 ## uv or pipx (macOS, Linux, and Windows)
 
 ```sh
-uv tool install kasakir-agent-sync
-pipx install kasakir-agent-sync
+uv tool install kasakir-agent-sync     # or: pipx install kasakir-agent-sync
 ```
 
 ## Windows installer script

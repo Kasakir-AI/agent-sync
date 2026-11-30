@@ -12,7 +12,7 @@ A run never does these until you approve:
 - Remove a Codex plugin that Codex's own version replaces.
 - Share a deletion from your source instructions.
 - Replace a status line of yours.
-- Install a new major version of a program.
+- Install a new major version of a program, unless `global_major_updates` or `mcp_major_updates` is on.
 - Share Claude Code's memory with the other agents.
 
 ## How you are asked
