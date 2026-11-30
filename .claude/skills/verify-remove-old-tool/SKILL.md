@@ -56,8 +56,16 @@ $env:PYTHONUTF8="1"; uv run --isolated --python 3.13 --with-requirements require
 It takes about 15 seconds and runs in CI with the rest of `tests/` on every pull request. It passes on the code at
 the sync commit; the findings below pass because the check expects them.
 
-- A deeper search: `VERIFY_REMOVE_OLD_TOOL_EXAMPLES=5000 python -m pytest tests/formal -q` (the default is 400 installs
-  and 4000 URLs; the runs are derandomized, so a bigger number reaches cases the default never draws).
+- A deeper search, after any change to the covered code: the default draws 400 installs and 4000 URLs, derandomized,
+  and a bigger number reaches pairings the default never draws. About 75 seconds at 5000:
+
+  ```sh
+  VERIFY_REMOVE_OLD_TOOL_EXAMPLES=5000 python -m pytest tests/formal -q
+  ```
+
+  ```powershell
+  $env:PYTHONUTF8="1"; $env:VERIFY_REMOVE_OLD_TOOL_EXAMPLES="5000"; uv run --isolated --python 3.13 --with-requirements requirements-dev.txt --with-editable . python -m pytest tests/formal -q
+  ```
 - What the URL sweep found, and how many URLs that name our repository agent-sync keeps anyway (its conservatism):
   `python -m tests.formal.test_remove_old_tool` (about a minute).
 - How often the generated installs came near a removal: add `--hypothesis-show-statistics`. Expect roughly one in ten
@@ -91,6 +99,10 @@ Two files: `tests/formal/oracle.py` and `tests/formal/test_remove_old_tool.py`.
 - **`test_the_old_entry_a_git_copy_leaves_goes`**: the exact forms the crossover leaves, uv
   `https://github.com/Kasakir-AI/agent-sync?rev=v0.10.1` and pipx `git+https://github.com/Kasakir-AI/agent-sync@v0.10.1`,
   with and without `.git` or a ref, in lower case, with a commit or `#egg`, are removed, and named by a dry run.
+- **`test_the_old_uv_tool_goes_only_when_none_of_its_programs_starts_it`**: that entry beside every kind of program in
+  `PROGRAMS` (launchers naming the old tool as written, with `/`, or in other letter case; links into it; launchers for
+  the new tool; missing ones): it goes exactly when none of them starts it. This one is not sampled, so a change to
+  `starts_from` fails here at the default size.
 - **`test_each_finding_still_removes_…`**: one counterexample per finding through the real function.
 
 ## Findings it expects
@@ -121,11 +133,17 @@ Hypothesis prints the falsifying input. Read it in the code's terms, then decide
 1. **Which assertion.** The sweep and splice tests print `(manager, theirs, mine)`; the install test prints the
    `Scenario`, or the reason from `why_wrong` (`not-our-tool`, `another-manager`, `another-name`, `not-from-git`,
    `unexplained`, a finding), or which disk or pipx check failed.
-2. **Replay the URL.** `python -c "from tests.formal.oracle import fetches; print(fetches('<theirs>', 'uv'), fetches('<mine>', 'uv'))"`
+2. **Replay it.** A URL: `python -c "from tests.formal.oracle import fetches; print(fetches('<theirs>', 'uv'), fetches('<mine>', 'uv'))"`
    and `python -c "from agent_sync.tools import repository; print(repository('<theirs>'), repository('<mine>'))"`.
-3. **Real bug** when both hold: its manager could record that URL (check against the rules in `oracle.py`'s docstring,
+   An install: paste the printed `Scenario(...)` into
+   `python -c "from tests.formal.test_remove_old_tool import *; print(run(<Scenario>)['lines'])"` to see what
+   `remove_old_tool` logged, or into `check(...)` to see the assertion again.
+3. **Real bug** when both hold: its manager could write that record (for a URL, check against the rules in
+   `oracle.py`'s docstring, or install it for real with `UV_TOOL_DIR` and `UV_TOOL_BIN_DIR` pointed at a scratch
+   folder; for a program, ask whether uv could leave such a launcher), and the removal breaks the property at the top.
+   For a URL that means it names a repository other than every URL agent-sync accepted. (check against the rules in `oracle.py`'s docstring,
    or install it for real with `UV_TOOL_DIR` and `UV_TOOL_BIN_DIR` pointed at a scratch folder), and it names a
-   different repository than every URL agent-sync accepted. Report it with the input; don't widen `FINDINGS` to make
+   Report it with the input; don't widen `FINDINGS` to make
    it pass unless the user agrees it is a known, accepted gap.
 4. **Modeling error** when the oracle's rule is wrong about uv, pip, git or GitHub (a new uv receipt format, a GitHub
    naming rule), or the generator builds something no install has (a scenario whose `Record` doesn't match its file).
@@ -146,8 +164,8 @@ Hypothesis prints the falsifying input. Read it in the code's terms, then decide
 
 ## Scope, bounds, assumptions
 
-- Verified: every URL of the sweep's grammar against every accepted URL (exhaustive within that grammar); 4000 spliced
-  URLs and 400 generated installs per run (sampled, derandomized), through the real `repository` and
+- Verified: every URL of the sweep's grammar against every accepted URL (exhaustive within that grammar); every
+  kind of program beside the crossover entry; 4000 spliced URLs and 400 generated installs per run (sampled, derandomized), through the real `repository` and
   `remove_old_tool` on real folders.
 - Assumed: uv and pipx keep their venvs in one folder, so `here.parent / "agent-sync"` is the entry `pipx uninstall
   agent-sync` removes; a folder holds one manager's record; a uv launcher names its tool's Python by the same path as

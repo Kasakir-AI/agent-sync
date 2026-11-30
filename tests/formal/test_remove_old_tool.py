@@ -159,6 +159,9 @@ class Scenario:
     pipx_code: int = 0
 
 
+# What a program in uv's bin folder starts: a launcher naming the new tool's Python, the old one's (as written, with /,
+# in other letter case), or neither; a link into the old tool (not on Windows); or one the receipt lists that is gone.
+PROGRAMS = ["new", "old", "old-slashes", "old-upper", "missing", "nothing"] + (["link-old"] if os.name != "nt" else [])
 RUNS_OLD = {"old", "old-slashes", "old-upper", "link-old"}
 MALFORMED = [
     (None, ""), ("uv-receipt.toml", ""), ("uv-receipt.toml", "[tool"), ("uv-receipt.toml", "[tool]\nrequirements = []"),
@@ -263,8 +266,7 @@ def scenarios(draw) -> Scenario:
     old = draw(often(True, False)) and draw(records(
         mine.manager or manager, [OLD_NAME, "Agent-Sync", "agent_sync", "agent.sync", DISTRIBUTION, "other"],
         git_urls, mine))
-    kinds = ["new", "old", "old-slashes", "old-upper", "missing", "nothing"] + (["link-old"] if os.name != "nt" else [])
-    programs = tuple(draw(st.lists(st.sampled_from(kinds), max_size=2))) if old and old.manager == "uv" else ()
+    programs = tuple(draw(st.lists(st.sampled_from(PROGRAMS), max_size=2))) if old and old.manager == "uv" else ()
     return Scenario(here, mine, old or None, programs, draw(st.booleans()), draw(st.booleans()),
                     draw(often(False, True)), draw(often(0, 1)))
 
@@ -409,6 +411,15 @@ def test_the_old_entry_a_git_copy_leaves_goes(manager, old_git):
                  git_record(manager, OLD_NAME, old_git, crossover=True))
     assert check(s)["deleted" if manager == "uv" else "calls"]
     assert check(replace(s, dry=True))["lines"][0][0] == "dry"
+
+
+@pytest.mark.parametrize("programs", [(kind,) for kind in PROGRAMS] + [("new", kind) for kind in sorted(RUNS_OLD)
+                                                                      if kind in PROGRAMS], ids="+".join)
+def test_the_old_uv_tool_goes_only_when_none_of_its_programs_starts_it(programs):
+    """Every kind of program beside the entry a uv copy's update leaves: it goes unless one of them starts it."""
+    s = Scenario(DISTRIBUTION, git_record("uv", DISTRIBUTION, as_recorded(REPOSITORY, "uv", "v0.11.1")),
+                 git_record("uv", OLD_NAME, as_recorded(REPOSITORY, "uv", "v0.10.1"), crossover=True), programs)
+    assert check(s)["deleted"] != any(kind in RUNS_OLD for kind in programs)
 
 
 @pytest.mark.parametrize("finding, mine, old", [
