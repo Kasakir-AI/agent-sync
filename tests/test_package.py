@@ -167,6 +167,8 @@ def fake_gh(monkeypatch, release, *, files=None, run_passes=True, author="Kasaki
         match args:
             case ("repo", "view", *_):
                 return '{"nameWithOwner": "Kasakir-AI/agent-sync", "owner": {"login": "Kasakir-AI"}}'
+            case ("api", "repos/Kasakir-AI/agent-sync/contents/CHANGELOG.md?ref=v0.11.1", *_):
+                return (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
             case ("api", "user", *_):
                 return login + "\n"
             case ("run", "view", "7", *_):

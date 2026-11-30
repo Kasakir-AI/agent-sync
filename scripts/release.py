@@ -123,10 +123,15 @@ def publish(tag: str, run: str | None = None) -> list[str]:
     if os.environ.get("GITHUB_ACTIONS"):
         return ["the GitHub release is made from the maintainer's account, never from a workflow"]
     version = tag.removeprefix("v")
-    if not (text := notes(tag)):
-        return [f"CHANGELOG.md has no section for {version}"]
     try:
         repo = json.loads(gh("repo", "view", "--json", "nameWithOwner,owner"))
+        with tempfile.TemporaryDirectory() as folder:      # the notes as the tag has them, not this checkout
+            changelog = Path(folder) / "CHANGELOG.md"
+            changelog.write_text(gh("api", f"repos/{repo['nameWithOwner']}/contents/CHANGELOG.md?ref={tag}",
+                                    "-H", "Accept: application/vnd.github.raw"), encoding="utf-8", newline="\n")
+            text = notes(tag, changelog)
+        if not text:
+            return [f"the tag's CHANGELOG.md has no section for {version}"]
         login = gh("api", "user", "--jq", ".login").strip()
         if login != repo["owner"]["login"]:
             return [f"gh is signed in as {login}, not {repo['owner']['login']}, who owns {repo['nameWithOwner']}"]

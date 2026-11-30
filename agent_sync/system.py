@@ -30,7 +30,10 @@ if WINDOWS:
 
     def which(cmd: str, path: str | None = None) -> str | None:
         """shutil.which, but never a program in the current folder: listing the current folder last stops
-        shutil.which putting it first, and a program found there is refused."""
+        shutil.which putting it first, and a program found there is refused. A path (`./update.cmd`) is what it
+        says, and is found as written."""
+        if any(separator in cmd for separator in SEPARATORS):
+            return shutil.which(cmd, path=path)
         folders = [folder for folder in (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
                    if folder not in ("", os.curdir)]
         found = shutil.which(cmd, path=os.pathsep.join([*folders, os.curdir]))
