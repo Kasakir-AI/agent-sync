@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.request
 import venv
 import zipfile
 from pathlib import Path
@@ -107,6 +108,12 @@ def formula(path: Path, url: str, sha256: str) -> list[str]:
     return []
 
 
+def pypi_sums(version: str) -> dict[str, str]:
+    """The SHA-256 of each file PyPI has for `version`."""
+    with urllib.request.urlopen(f"https://pypi.org/pypi/{DISTRIBUTION}/{version}/json", timeout=60) as answer:
+        return {file["filename"]: file["digests"]["sha256"] for file in json.load(answer)["urls"]}
+
+
 def gh(*args: str) -> str:
     return subprocess.run(["gh", *args], capture_output=True, encoding="utf-8", check=True).stdout
 
@@ -145,7 +152,10 @@ def publish(tag: str, run: str | None = None) -> list[str]:
             wanted = sorted([f"{FILE_NAME}-{version}-py3-none-any.whl", f"{FILE_NAME}-{version}.tar.gz"])
             if files != wanted:
                 return [f"run {run}'s dist holds {files}, not {wanted}"]
-            sums = "".join(f"{hashlib.sha256((dist / name).read_bytes()).hexdigest()}  {name}\n" for name in files)
+            digests = {name: hashlib.sha256((dist / name).read_bytes()).hexdigest() for name in files}
+            if digests != pypi_sums(version):
+                return [f"run {run}'s files are not the ones PyPI has for {version}"]
+            sums = "".join(f"{digests[name]}  {name}\n" for name in files)
             (dist / "SHA256SUMS").write_text(sums, encoding="utf-8", newline="\n")
             notes_file.write_text(text + "\n", encoding="utf-8", newline="\n")
             gh("release", "create", tag, "--verify-tag", "--title", f"agent-sync {version}",

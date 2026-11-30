@@ -159,7 +159,7 @@ def test_a_formula_the_release_cant_name_is_not_written(tmp_path, url, sha256, t
 
 
 def fake_gh(monkeypatch, release, *, files=None, run_passes=True, author="Kasakir-AI", login="Kasakir-AI",
-            run_tree="t1"):
+            run_tree="t1", pypi=None):
     """A stand-in for gh: one release workflow run whose `dist` holds `files`; records what was released."""
     made = {}
 
@@ -195,6 +195,8 @@ def fake_gh(monkeypatch, release, *, files=None, run_passes=True, author="Kasaki
         raise AssertionError(args)
 
     monkeypatch.setattr(release, "gh", gh)
+    monkeypatch.setattr(release, "pypi_sums", lambda version: pypi or {
+        name: hashlib.sha256(name.encode()).hexdigest() for name in DIST_0_11_1})
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     return made
 
@@ -219,12 +221,13 @@ def test_publish_makes_the_release_with_the_runs_files_and_their_sums(monkeypatc
     ({"author": "github-actions[bot]"}, "made by github-actions[bot], not Kasakir-AI"),
     ({"login": "someone-else"}, "signed in as someone-else, not Kasakir-AI"),
     ({"run_tree": "t0"}, "is not a release workflow run of v0.11.1's files"),
+    ({"pypi": {"other.whl": "0"}}, "are not the ones PyPI has for 0.11.1"),
 ])
 def test_publish_refuses_a_workflow_a_failed_run_other_files_and_a_bot(monkeypatch, capsys, setup, problem):
     release = load_release()
     fake_gh(monkeypatch, release, files=setup.get("files", DIST_0_11_1), run_passes=setup.get("run_passes", True),
             author=setup.get("author", "Kasakir-AI"), login=setup.get("login", "Kasakir-AI"),
-            run_tree=setup.get("run_tree", "t1"))
+            run_tree=setup.get("run_tree", "t1"), pypi=setup.get("pypi"))
     if setup.get("env"):
         monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert release.main(["publish", "v0.11.1"]) == 1
