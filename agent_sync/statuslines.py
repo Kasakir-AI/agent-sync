@@ -52,10 +52,11 @@ def managed(value: object) -> bool:
     if not args:
         return False
     program = system.program_name(Path(args[0]).name)
+    providers = (*JSON_FILES, "grok", "generic")
     if program == COMMAND:
-        return len(args) == 1 or len(args) == 2 and args[1] in (*JSON_FILES, "generic")
+        return len(args) == 1 or len(args) == 2 and args[1] in providers
     return (system.same_file(args[0], sys.executable) or program.startswith(("python", "pypy"))) and (
-        args[1:3] == ["-m", MODULE] and (len(args) == 3 or len(args) == 4 and args[3] in (*JSON_FILES, "generic"))
+        args[1:3] == ["-m", MODULE] and (len(args) == 3 or len(args) == 4 and args[3] in providers)
     )
 
 
@@ -86,6 +87,28 @@ def codex_update(text: str, run: pending.Run) -> str:
     return new
 
 
+def grok_update(text: str, command: list[str], run: pending.Run) -> str:
+    ui = tomllib.loads(text).get("ui", {})
+    if not isinstance(ui, dict):
+        raise ValueError("expected ui to be a table")
+    wanted = {"type": "command", "command": system.shell_command([*command, "grok"]), "padding": 0}
+    current = ui.get("status_line", MISSING)
+    if current == wanted or not approved(run, "grok", current, wanted):
+        return text
+    root = tomledit.sections(text)[0]
+    if tomledit.has_value(text, None, "ui"):
+        new = tomledit.set_value(text, None, "ui", {**ui, "status_line": wanted})
+    elif tomledit.has_value(text, ("ui",), "status_line"):
+        new = tomledit.set_value(text, ("ui",), "status_line", wanted)
+    elif any(parts == ("ui", "status_line") for parts, *_ in root.dotted):
+        new = tomledit.set_value(text, None, ("ui", "status_line"), wanted)
+    else:
+        new = tomledit.set_table(text, ("ui", "status_line"), wanted)
+    if tomllib.loads(new).get("ui", {}).get("status_line") != wanted:
+        raise ValueError("could not update [ui.status_line] in ~/.grok/config.toml")
+    return new
+
+
 def json_update(text: str, tool: str, command: list[str], run: pending.Run) -> str:
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -109,20 +132,25 @@ def apply(home: Path, dry: bool, cfg: Config, run: pending.Run) -> list[str]:
         if tool == "gemini":
             lines.append("info  Gemini CLI has no custom status line; skipped")
             continue
-        path = home / (".codex/config.toml" if tool == "codex" else JSON_FILES[tool])
+        toml_file = ".codex/config.toml" if tool == "codex" else ".grok/config.toml" if tool == "grok" else None
+        path = home / (toml_file or JSON_FILES[tool])
         created = not path.exists()
 
         def change(text: str, tool=tool) -> str:
-            return codex_update(text, run) if tool == "codex" else json_update(text, tool, command, run)
+            if tool == "codex":
+                return codex_update(text, run)
+            if tool == "grok":
+                return grok_update(text, command, run)
+            return json_update(text, tool, command, run)
 
         try:
             if dry:
-                text = path.read_text(encoding="utf-8-sig") if path.exists() else ("" if tool == "codex" else "{}")
+                text = path.read_text(encoding="utf-8-sig") if path.exists() else ("" if toml_file else "{}")
                 if change(text) != text:
                     verb = "create" if created else "update"
                     lines.append(f"dry  would {verb} {path.relative_to(home).as_posix()} "
                                  f"({TOOLS[tool].name} status line)")
-            elif writes.update_text(path, change, new_mode=0o600, empty="" if tool == "codex" else "{}"):
+            elif writes.update_text(path, change, new_mode=0o600, empty="" if toml_file else "{}"):
                 lines.append(f"{'created' if created else 'updated'} {path.relative_to(home).as_posix()}")
         except writes.Raced as raced:
             pending.incomplete()

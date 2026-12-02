@@ -15,6 +15,7 @@ shortens its labels, then wraps between parts, so it stays visible.
 | --- | --- | --- | --- |
 | Claude Code | `agent-sync-statusline claude` | `~/.claude/settings.json` | Model, limits, context, cost |
 | Cursor CLI | `agent-sync-statusline cursor` | `~/.cursor/cli-config.json` | Model, mode, context |
+| Grok Build | `agent-sync-statusline grok` | `~/.grok/config.toml` | Model, effort, context, cost |
 | Antigravity | `agent-sync-statusline antigravity` | `~/.gemini/antigravity-cli/settings.json` | Model, mode, limits, context, cost, subagents, tasks |
 | Codex | Codex's built-in status items | `~/.codex/config.toml` | Model with reasoning level, 5-hour and weekly limits, context left, tokens used, estimated cost |
 | Gemini CLI | Not set up | | Gemini CLI has no custom status line |

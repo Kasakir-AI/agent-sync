@@ -1,8 +1,8 @@
 # agent-sync
 
-Keep your AI coding agents in step. agent-sync gives **Claude Code**, **Codex**, **Cursor**, **Gemini CLI** and
-**Antigravity** one set of skills, MCP servers, subagents, instructions and memory, and keeps them up to date on a
-schedule.
+Keep your AI coding agents in step. agent-sync gives **Claude Code**, **Codex**, **Cursor**, **Grok Build**,
+**Gemini CLI** and **Antigravity** one set of skills, MCP servers, subagents, instructions and memory, and keeps them
+up to date on a schedule.
 
 You pick the agents and one source agent. agent-sync copies what you set up in the source agent to the others. It
 installs and updates your skill packages, plugins and CLIs. It asks before it removes anything. It runs on macOS,
@@ -19,7 +19,7 @@ Linux, and Windows 10 and 11.
 | MCP servers | Adds servers that are missing and repairs stale copies. Moves pinned versions up within their major version. |
 | Instructions | Optional. Shares one set of global instructions with every agent. |
 | Memory | Optional. Shares Claude Code's memory notes and keeps private ones back. |
-| Status line | Sets one status line in Claude Code, Codex, Cursor and Antigravity. |
+| Status line | Sets one status line in Claude Code, Codex, Cursor, Grok Build and Antigravity. |
 | Updates | Updates plugins, extensions, CLIs, MCP programs and agent-sync itself within your major versions. |
 
 ## Install
@@ -181,6 +181,7 @@ Paths start in your home folder. On Windows, that is `%USERPROFILE%`.
 | Claude Code | `~/.claude/skills/*`, `~/.claude/agents/*.md`, `~/.claude/rules/pstack-models.md`, `~/.claude.json` (`mcpServers`), `~/.claude/settings.json` (`statusLine`), `~/.claude/CLAUDE.md` (opt-in) |
 | Codex | `~/.agents/skills/*`, `~/.codex/agents/*.toml`, `~/.agents/pstack-models.md`, `~/.codex/config.toml` (`[mcp_servers.*]`, `[tui] status_line`), Codex plugins, `~/.codex/AGENTS.md` (opt-in, memory index) |
 | Cursor | `~/.agents/skills/*`, `~/.cursor/plugins/local/<package>-agents/`, `~/.cursor/rules/pstack-models.mdc`, `~/.cursor/mcp.json`, `~/.cursor/cli-config.json` (`statusLine`), `~/.cursor/rules/agent-sync-instructions.mdc` (opt-in, memory index) |
+| Grok Build | `~/.agents/skills/*`, `~/.grok/agents/*.md`, `~/.grok/rules/pstack-models.md`, `~/.grok/config.toml` (`[mcp_servers.*]`, `[ui.status_line]`), Grok Build plugins, `~/.grok/AGENTS.md` (opt-in, memory index) |
 | Gemini CLI | `~/.agents/skills/*`, `~/.gemini/agents/*.md`, `~/.agents/pstack-models.md`, `~/.gemini/settings.json` (`mcpServers`), `~/.gemini/GEMINI.md` (opt-in, memory index) |
 | Antigravity | `~/.gemini/config/skills/*`, `~/.gemini/config/agents/*.md`, `~/.agents/pstack-models.md`, `~/.gemini/config/mcp_config.json`, `~/.gemini/antigravity-cli/settings.json` (`statusLine`), Antigravity plugins, `~/.gemini/GEMINI.md` (opt-in, memory index) |
 | All | `~/.agents/memory/*` (memory copies), MCP server programs and global tools through their package managers |

@@ -20,7 +20,7 @@ To edit the file yourself, start from [`config.example.toml`](../config.example.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `agents` | `["claude", "codex", "cursor"]` | The agents to keep in step. The others are `"gemini"` and `"antigravity"`. |
+| `agents` | `["claude", "codex", "cursor"]` | The agents to keep in step. The others are `"grok"`, `"gemini"`, and `"antigravity"`. |
 | `source` | `"claude"` | The agent the others mirror. It must be in `agents`. |
 
 ## Skills
@@ -51,6 +51,7 @@ A run warns while the retired plugin_skills setting is in your file. Delete it.
 | `cursor = "claude-opus-5-5-high-fast"` | Cursor |
 | `codex = "gpt-6.2-sol"` | Codex |
 | `codex_effort = "high"` | Codex reasoning effort: `low`, `medium`, `high`, or `xhigh` |
+| `grok = ""` | Grok Build. Empty means Grok Build's own model. |
 | `gemini = ""` | Gemini CLI. Empty means Gemini CLI's own model. |
 
 Antigravity's subagents have no model setting. See
@@ -79,8 +80,8 @@ See [Memory and privacy](memory-and-privacy.md).
 
 ## Status line
 
-`status_line` (default `true`) sets up one [status line](status-line.md) in Claude Code, Cursor CLI, Antigravity,
-and Codex.
+`status_line` (default `true`) sets up one [status line](status-line.md) in Claude Code, Cursor CLI, Grok Build,
+Antigravity, and Codex.
 
 ## Updates and installs
 

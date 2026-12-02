@@ -30,7 +30,8 @@ from tempfile import TemporaryDirectory
 from . import backups, pending, system
 from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths, inside, paths
 
-EXTRA_ROOTS = {"codex": ".codex/skills", "cursor": ".cursor/skills", "gemini": ".gemini/skills"}
+EXTRA_ROOTS = {"codex": ".codex/skills", "cursor": ".cursor/skills", "grok": ".grok/skills",
+               "gemini": ".gemini/skills"}
 
 MARKER = ".agent-sync"
 COPY_MARK = "copied by agent-sync from "
@@ -99,7 +100,7 @@ def own(home: Path, source: str, skip: list[str]) -> dict[str, Path]:
     """name -> folder of every skill in the source tool that came from no package and is not itself a copy."""
     root, pkg = home / TOOLS[source].skills_dir, locked(home)
     roots = [root]
-    if source == "gemini":
+    if source in ("gemini", "grok"):
         roots.append(home / EXTRA_ROOTS[source])
     out = {}
     seen = set()
@@ -313,6 +314,8 @@ def install_roots(home: Path, enabled) -> set[Path]:
     roots.update(home / root for tool, root in EXTRA_ROOTS.items() if tool in enabled)
     if "claude" in enabled and (claude_home := os.environ.get("CLAUDE_CONFIG_DIR", "").strip()):
         roots.add(Path(claude_home) / "skills")
+    if "grok" in enabled and (grok_home := os.environ.get("GROK_HOME", "").strip()):
+        roots.add(Path(grok_home) / "skills")
     return roots
 
 

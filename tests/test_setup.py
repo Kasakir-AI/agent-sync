@@ -34,7 +34,7 @@ def windows(tmp_path, monkeypatch):
     return tmp_path
 
 
-ALL_AGENTS = ["claude", "codex", "cursor", "gemini", "antigravity"]
+ALL_AGENTS = ["claude", "codex", "cursor", "grok", "gemini", "antigravity"]
 
 
 def test_windows_gets_the_vendors_powershell_installers_and_winget(windows):
@@ -46,6 +46,7 @@ def test_windows_gets_the_vendors_powershell_installers_and_winget(windows):
     assert steps["claude"] == [*ps, "irm https://claude.ai/install.ps1 | iex"]
     assert steps["codex"] == [*ps, "irm https://chatgpt.com/codex/install.ps1 | iex"]
     assert steps["cursor"] == [*ps, "irm 'https://cursor.com/install?win32=true' | iex"]
+    assert steps["grok"] == [*ps, "irm https://x.ai/cli/install.ps1 | iex"]
     assert steps["antigravity"] == [*ps, "irm https://antigravity.google/cli/install.ps1 | iex"]
     assert steps["gemini"] == ["npm", "install", "-g", "@google/gemini-cli"]     # Gemini CLI has npm only
 

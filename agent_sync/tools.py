@@ -686,6 +686,7 @@ PLUGIN_STATE = {   # the files each tool's plugin commands rewrite
                ".claude/settings.json", ".claude.json"),
     "codex": (".codex/config.toml",),
     "cursor": (".cursor/cli-config.json",),
+    "grok": (".grok/config.toml", ".grok/plugins/known_marketplaces.json"),
     "gemini": (".gemini/settings.json", ".gemini/extensions/extension-enablement.json"),
     "antigravity": (".gemini/config/config.json",),
 }
@@ -714,6 +715,7 @@ def update_plugins(log, dry: bool = False, home: Path | None = None, *, enabled=
     """Claude Code: refresh every marketplace, then update each user-installed plugin.
     Codex: refresh the Git plugin marketplaces you added; its installed plugins follow them.
     Cursor: refresh the plugin marketplaces you added (Cursor manages its built-in ones itself).
+    Grok Build: refresh marketplaces, then update installed plugins.
     A dry run skips a CLI that never started in this account (it has no plugins yet)."""
     from . import skills as installed_skills
 
@@ -748,6 +750,10 @@ def update_plugins(log, dry: bool = False, home: Path | None = None, *, enabled=
                 backup_plugins(home, "cursor", dry)
                 act(log, dry, f"Cursor plugin marketplace {parts[0]}",
                     ["cursor-agent", "plugin", "marketplace", "update", parts[0]])
+    if usable("grok"):
+        backup_plugins(home, "grok", dry)
+        act(log, dry, "Grok Build plugin marketplaces", ["grok", "plugin", "marketplace", "update"])
+        act(log, dry, "Grok Build plugins", ["grok", "plugin", "update"])
     if usable("gemini"):
         backup_plugins(home, "gemini", dry, () if dry else gemini_update_folders(home))
         act(log, dry, f'{TOOLS["gemini"].name} extensions', [TOOLS["gemini"].command, "extensions", "update", "--all"])

@@ -77,6 +77,16 @@ TOOLS: dict[str, Tool] = {
         updater=("cursor-agent", "update"),
         windows_installer=powershell("irm 'https://cursor.com/install?win32=true' | iex"),
     ),
+    "grok": Tool(
+        id="grok", name="Grok Build", command="grok", skills_agents=("grok",),
+        skills_dir=".agents/skills", mcp=".grok/config.toml", mcp_format="grok-toml",
+        instructions=".grok/AGENTS.md", roles=".grok/rules/pstack-models.md",
+        agents_dir=".grok/agents", agent_format="grok-md", first_run=".grok",
+        detect=(".grok",), brew=("cask", "grok-build"),
+        installer=("/bin/bash", "-c", "curl -fsSL https://x.ai/cli/install.sh | bash"),
+        updater=("grok", "update"),
+        windows_installer=powershell("irm https://x.ai/cli/install.ps1 | iex"),
+    ),
     "gemini": Tool(
         id="gemini", name="Gemini CLI", command="gemini", skills_agents=("gemini-cli",),
         skills_dir=".agents/skills", mcp=".gemini/settings.json", mcp_format="gemini-json",

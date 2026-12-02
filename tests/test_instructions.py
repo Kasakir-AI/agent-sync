@@ -193,8 +193,8 @@ def test_codex_additions_follow_their_neighbour_in_every_tool(tmp_path):
     codex = files["codex"]
     codex.write_text(codex.read_text().replace("Run the tests.\n", "Run the tests.\n" + new))
     messages = instructions.mirror(tmp_path, "claude", baselines=baselines, enabled=TOOLS)
-    assert messages == [f"updated {files[tool]}" for tool in ("claude", "cursor", "gemini")]
-    for tool in ("claude", "gemini", "cursor"):
+    assert messages == [f"updated {files[tool]}" for tool in ("claude", "cursor", "grok", "gemini")]
+    for tool in ("claude", "cursor", "grok", "gemini"):
         text = files[tool].read_text()
         assert text.endswith("Run the tests.\n" + new + "Check the formatter.\n")
         assert text.count("Review the diff.") == 1

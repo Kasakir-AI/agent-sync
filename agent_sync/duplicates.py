@@ -120,13 +120,27 @@ def codex_off(config: dict) -> set[str]:
             if isinstance(e, dict) and e.get("enabled") is False and isinstance(e.get("path"), str)}
 
 
+def grok_config(home: Path) -> dict:
+    try:
+        return tomllib.loads((home / ".grok/config.toml").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def grok_compat(config: dict, vendor: str, cell: str) -> bool:
+    compat = config.get("compat")
+    section = compat.get(vendor) if isinstance(compat, dict) else None
+    value = section.get(cell) if isinstance(section, dict) else None
+    return value is not False
+
+
 def views(home: Path, *, enabled=DEFAULT_AGENTS) -> dict[str, list[Seen]]:
     """tool -> every skill it loads."""
     locked = skills.locked(home)
     shared = [Seen(skill_name(d), shared_where(home, d, locked), d) for d in walk(home / ".agents/skills")]
 
     enabled = tuple(enabled)
-    loaded = inventory.plugins(home, (*enabled, "claude") if "cursor" in enabled else enabled)
+    loaded = inventory.plugins(home, (*enabled, "claude") if "cursor" in enabled or "grok" in enabled else enabled)
 
     def plugin_skills(tool: str) -> list[Seen]:
         return [Seen(skill_name(d), f"{TOOLS[tool].name} plugin {p.id.removesuffix('@local')}", d, p.id)
@@ -157,6 +171,23 @@ def views(home: Path, *, enabled=DEFAULT_AGENTS) -> dict[str, list[Seen]]:
             kept.append(s)
 
     found = {"claude": unique(claude), "codex": unique(codex), "cursor": kept}
+    if "grok" in enabled:
+        gcfg = grok_config(home)
+        native = skills.EXTRA_ROOTS["grok"]
+        grok_dirs = [Seen(skill_name(d), f"~/{native}", d) for d in walk(home / native)] + shared
+        if grok_compat(gcfg, "claude", "skills"):
+            grok_dirs += [s for s in claude if s.where.startswith("~/.claude/skills")]
+        if grok_compat(gcfg, "cursor", "skills"):
+            grok_dirs += [Seen(skill_name(d), "~/.cursor/skills", d) for d in walk(home / ".cursor/skills")]
+        kept_grok, seen_names = [], set()
+        for s in unique(grok_dirs):
+            if s.name not in seen_names:     # Grok Build deduplicates skill directories by name (higher priority wins)
+                seen_names.add(s.name)
+                kept_grok.append(s)
+        grok_plugins = plugin_skills("grok")
+        if grok_compat(gcfg, "claude", "skills"):
+            grok_plugins += plugin_skills("claude")
+        found["grok"] = unique(kept_grok + grok_plugins)
     if "gemini" in enabled:
         alias_names = {skill.name for skill in shared}
         native = skills.EXTRA_ROOTS["gemini"]
@@ -205,6 +236,7 @@ def elsewhere(home: Path, seen: dict[str, list[Seen]], target: Path, name: str, 
 
 
 CURSOR_FOLDERS = (".cursor/skills", ".claude/skills", ".codex/skills", ".agents/skills")
+GROK_ROOTS = {"~/.grok/skills", "~/.agents/skills", "~/.claude/skills", "~/.cursor/skills"}
 
 
 def doubled(home: Path, seen: dict[str, list[Seen]], target: Path, name: str, src: Path, *,
@@ -219,6 +251,7 @@ def doubled(home: Path, seen: dict[str, list[Seen]], target: Path, name: str, sr
     return [tool for tool in readers
             if any(s.name == wanted and not within(s.path, mine)
                    and not (tool == "cursor" and s.path in shadows)
+                   and not (tool == "grok" and s.where.split(" (")[0] in GROK_ROOTS)
                    and not (tool == "gemini" and s.where == f"~/{skills.EXTRA_ROOTS['gemini']}")
                    for s in seen.get(tool, []))]
 

@@ -123,7 +123,7 @@ class Kind:
     location: Callable[[Path, str, str], Path | None]
 
 
-RULES = {"claude": (".claude/rules", ".md"), "cursor": (".cursor/rules", ".mdc")}
+RULES = {"claude": (".claude/rules", ".md"), "cursor": (".cursor/rules", ".mdc"), "grok": (".grok/rules", ".md")}
 SKILL_IGNORES = {skills.MARKER, ".DS_Store"}
 
 
@@ -156,6 +156,8 @@ def make_version(kind: str, name: str, tools: tuple[str, ...], path: Path, body:
 def is_scoped_rule(tool: str, front: str) -> bool:
     if tool == "claude":
         return bool(re.search(r"""(?m)^[ \t]*["']?paths["']?[ \t]*:""", front))
+    if tool == "grok":
+        return False
     fields = r"""(?m)^[ \t]*["']?(?:globs|alwaysApply)["']?[ \t]*:"""
     always = r"""(?m)^[ \t]*["']?alwaysApply["']?[ \t]*:[ \t]*(?i:true)[ \t]*(?:#[^\n]*)?\r?$"""
     return bool(re.search(fields, front) and not re.search(always, front))
@@ -769,7 +771,7 @@ def scan_plugins(home: Path, cfg: Config) -> dict[str, dict[str, list[Plugin]]]:
     loaded = inventory.plugins(home, cfg.agents, include_disabled=True)
     for tool, found in loaded.items():
         for plugin in found:
-            pid = plugin.id.removesuffix("@local") if tool == "cursor" else plugin.id
+            pid = plugin.id.removesuffix("@local") if tool in ("cursor", "grok") else plugin.id
             add(tool, Plugin(pid, enabled=plugin.loads, skills=plugin.skills))
     if "codex" in cfg.agents:
         seen = {plugin.id for plugin in loaded["codex"]}

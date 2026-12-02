@@ -99,7 +99,7 @@ def _group_data(home: Path, group: review.Group, source: str) -> dict:
 
 
 def _mcp_preview(text: str, tool: str) -> str:
-    servers = mcp.codex_entries(text) if TOOLS[tool].mcp_format == "codex-toml" else mcp.json_servers(text)
+    servers = mcp.codex_entries(text) if TOOLS[tool].mcp_format.endswith("-toml") else mcp.json_servers(text)
     entries = {}
     for name, server in servers.items():
         if isinstance(server, dict):

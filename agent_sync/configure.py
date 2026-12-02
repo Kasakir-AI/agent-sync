@@ -285,6 +285,7 @@ class Editor:
                   ("cursor", "Cursor", "claude-opus-5-5-high-fast, gpt-6.2-sol"),
                   ("codex", "Codex", "gpt-6.2-sol"),
                   ("codex_effort", "Codex reasoning effort", "low, medium, high, xhigh"),
+                  ("grok", TOOLS["grok"].name, "inherit"),
                   ("gemini", TOOLS["gemini"].name, "inherit")]
         while True:
             pick = self.choose([(k, f"{label:<24} {getattr(m, k)}") for k, label, _ in fields], "Change which")
@@ -294,7 +295,7 @@ class Editor:
             self.say(f"  Examples: {examples}. Default: {getattr(AgentModels(), pick)}")
             value = self.ask(f"{label} (Enter keeps {getattr(m, pick)}): ")
             if value:
-                self.set(pick, "" if pick == "gemini" and value == "inherit" else value, "agent_models")
+                self.set(pick, "" if pick in ("grok", "gemini") and value == "inherit" else value, "agent_models")
                 m = self.cfg.agent_models
 
     def notes(self) -> None:

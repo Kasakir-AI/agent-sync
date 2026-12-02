@@ -45,6 +45,7 @@ if WINDOWS:
     EXTRA_PATH = [str(Path.home() / ".local/bin"),                  # Claude Code
                   str(_LOCAL / "Programs/OpenAI/Codex/bin"),        # Codex
                   str(_LOCAL / "cursor-agent"),                     # Cursor
+                  str(Path.home() / ".grok/bin"),                   # Grok Build
                   str(_LOCAL / "agy/bin"),                          # Antigravity
                   str(_ROAMING / "npm")]                            # npm install -g
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
@@ -320,7 +321,7 @@ else:
     from stat import S_ISREG
 
     EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin",
-                  str(Path.home() / ".local/bin"), "/usr/bin", "/bin"]
+                  str(Path.home() / ".local/bin"), str(Path.home() / ".grok/bin"), "/usr/bin", "/bin"]
     NOFOLLOW = os.O_NOFOLLOW
     SEPARATORS = "/"
     NOT_IN_NAME = "/"

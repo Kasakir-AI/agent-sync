@@ -372,6 +372,7 @@ MCP_WRITERS = {
     "claude-json": json_mcp_text,
     "codex-toml": codex_mcp_text,
     "cursor-json": json_mcp_text,
+    "grok-toml": codex_mcp_text,
     "gemini-json": gemini_mcp_text,
     "antigravity-json": antigravity_mcp_text,
 }

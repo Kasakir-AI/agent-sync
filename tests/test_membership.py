@@ -59,14 +59,14 @@ def test_terminal_offer_accepts_and_declines(home, monkeypatch, capsys):
 def test_add_and_remove_are_validated_and_leave_settings_in_place(home, capsys):
     keep = seed(home, ".gemini/config/config.json", "{}")
     cfg = seed(home, ".config/agent-sync/config.toml", 'source = "codex" # keep\n')
-    assert cli.main(["agents", "add", "antigravity", "gemini"]) == 0
+    assert cli.main(["agents", "add", "antigravity", "gemini", "grok"]) == 0
     assert tomllib.loads(cfg.read_text())["agents"] == list(TOOLS)
     assert "agent-sync setup" in capsys.readouterr().out
     before = cfg.read_text()
     assert cli.main(["agents", "remove", "antigravity", "codex"]) == 2
     assert "Change source before removing it" in capsys.readouterr().err
     assert cli.main(["agents", "add", "fake"]) == 2
-    assert "claude, codex, cursor, gemini, antigravity" in capsys.readouterr().err
+    assert "claude, codex, cursor, grok, gemini, antigravity" in capsys.readouterr().err
     assert cfg.read_text() == before
     assert cli.main(["agents", "remove", "antigravity", "claude"]) == 0
     assert "leaves its files in place" in capsys.readouterr().out

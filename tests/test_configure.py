@@ -121,7 +121,7 @@ def test_agents_menu_only_offers_enabled_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "PATH", str(tmp_path / "bin"))
     (tmp_path / ".gemini").mkdir()
     (tmp_path / ".gemini/settings.json").write_text("{}")
-    answers = ["14", "1", "4", "2", "3", "",        # refuse to remove source, add Gemini, remove Codex and Cursor
+    answers = ["14", "1", "5", "2", "3", "",        # refuse to remove source, add Gemini, remove Codex and Cursor
                "1", "2",                            # Gemini is now source
                "14", "1", "", "s", "q"]              # remove Claude, save
     ed, path, said = editor(tmp_path, answers)

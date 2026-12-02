@@ -68,7 +68,7 @@ in a terminal only, because it asks for your password.
 | --- | --- | --- |
 | git | `git` formula | macOS: `xcode-select --install`. Windows: winget. Linux: use your package manager. |
 | Node | `node` formula | Windows: winget. macOS and Linux: install it yourself. |
-| Claude Code, Codex, Cursor | macOS: the `claude-code`, `codex`, and `cursor-cli` casks. Linux: the official installer. | The official installer. On Windows, the vendor's PowerShell installer. |
+| Claude Code, Codex, Cursor, Grok Build | macOS: the `claude-code`, `codex`, `cursor-cli`, and `grok-build` casks. Linux: the official installer. | The official installer. On Windows, the vendor's PowerShell installer. |
 | Gemini CLI | `gemini-cli` formula | `npm install -g @google/gemini-cli` |
 | Antigravity | The official installer | The official installer |
 
