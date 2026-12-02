@@ -80,6 +80,11 @@ def write_if_changed(path: Path, text: str, dry: bool = False) -> bool:
     return writes.update_text(path, lambda _: text)
 
 
+def grok_markdown(agent: Agent, models: AgentModels) -> str:
+    front = agent.front + ([f"model: {models.grok}"] if models.grok else [])
+    return "---\n" + "\n".join(front) + "\n---\n" + agent.body
+
+
 def gemini_markdown(agent: Agent, models: AgentModels) -> str:
     front = [f"name: {agent.name}", f"description: {agent.description_yaml}"]
     if models.gemini:
@@ -96,6 +101,7 @@ FORMATS = {
     "claude-md": (".md", lambda a, models: a.markdown(models.claude)),
     "codex-toml": (".toml", lambda a, models: a.codex_toml(models.codex, models.codex_effort)),
     "cursor-plugin": (".md", lambda a, models: a.markdown(models.cursor)),
+    "grok-md": (".md", grok_markdown),
     "gemini-md": (".md", gemini_markdown),
     "antigravity-md": (".md", antigravity_markdown),
 }

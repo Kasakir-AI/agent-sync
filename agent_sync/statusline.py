@@ -221,6 +221,24 @@ def _antigravity(value: object, now: float | None = None) -> Status:
     )
 
 
+def _grok(value: object, now: float | None = None) -> Status:
+    payload = _object(value)
+    model = _object(payload.get("model"))
+    context = _object(payload.get("context_window"))
+    left, used, size = _context(payload)
+    if (tokens := _count(context.get("context_tokens"))) is not None:
+        used = tokens
+    return Status(
+        _text(model.get("display_name")) or _text(model.get("id")) or "Grok Build",
+        mode=_text(_object(payload.get("effort")).get("level")),
+        context_left=left,
+        context_used=used,
+        context_size=size,
+        cost=_number(_object(payload.get("cost")).get("total_cost_usd")),
+        width=_width(payload.get("terminal_width")),
+    )
+
+
 def _generic(value: object, now: float | None = None) -> Status:
     payload = _object(value)
     raw_model = payload.get("model")
@@ -236,7 +254,7 @@ def _generic(value: object, now: float | None = None) -> Status:
     )
 
 
-PARSERS = {"claude": _claude, "cursor": _cursor, "antigravity": _antigravity, "generic": _generic}
+PARSERS = {"claude": _claude, "cursor": _cursor, "grok": _grok, "antigravity": _antigravity, "generic": _generic}
 
 
 def _styled(text: str, color: int) -> str:
@@ -362,11 +380,11 @@ def main(argv: list[str] | None = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:] if argv is None else argv
     if args == ["-h"] or args == ["--help"]:
-        print("usage: agent-sync-statusline [claude|cursor|antigravity|generic]")
+        print("usage: agent-sync-statusline [claude|cursor|grok|antigravity|generic]")
         return 0
     provider = args[0] if args else "generic"
     if provider not in PARSERS or len(args) > 1:
-        print("usage: agent-sync-statusline [claude|cursor|antigravity|generic]", file=sys.stderr)
+        print("usage: agent-sync-statusline [claude|cursor|grok|antigravity|generic]", file=sys.stderr)
         return 2
     try:
         value = json.load(sys.stdin)

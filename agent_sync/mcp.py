@@ -72,6 +72,7 @@ READERS = {
     "claude-json": json_servers,
     "codex-toml": codex_servers,
     "cursor-json": json_servers,
+    "grok-toml": codex_servers,
     "gemini-json": read_gemini,
     "antigravity-json": read_antigravity,
 }
@@ -155,6 +156,7 @@ ADDERS = {
     "claude-json": add_json,
     "codex-toml": add_codex,
     "cursor-json": add_json,
+    "grok-toml": add_codex,
     "gemini-json": add_gemini,
     "antigravity-json": add_json,
 }
@@ -291,7 +293,7 @@ def settings_files(home: Path, enabled, failed: list[str] | None = None):
     named in `failed`, when given)."""
     for path, readers in groups(home, enabled).items():
         try:
-            text, codex = path.read_bytes().decode("utf-8-sig"), TOOLS[readers[0]].mcp_format == "codex-toml"
+            text, codex = path.read_bytes().decode("utf-8-sig"), TOOLS[readers[0]].mcp_format.endswith("-toml")
             entries = codex_entries(text) if codex else json_servers(text)
         except FileNotFoundError:
             continue
@@ -316,7 +318,7 @@ def dedupe(home: Path, dry: bool, *, enabled=DEFAULT_AGENTS, source: str | None 
     for path, readers in groups(home, enabled).items():
         if source in readers:
             continue
-        codex = TOOLS[readers[0]].mcp_format == "codex-toml"
+        codex = TOOLS[readers[0]].mcp_format.endswith("-toml")
         owner = f"mcp:{readers[0]}"
         providers = {}
         for plugin in reader_plugins(loaded, readers):

@@ -18,6 +18,7 @@ class AgentModels:
     cursor: str = "claude-opus-5-5-high-fast"
     codex: str = "gpt-6.2-sol"
     codex_effort: str = "high"
+    grok: str = ""
     gemini: str = ""
 
 

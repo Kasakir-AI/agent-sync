@@ -17,6 +17,7 @@ MANIFESTS = {
     "codex": ".codex-plugin/plugin.json",
     "claude": ".claude-plugin/plugin.json",
     "cursor": ".cursor-plugin/plugin.json",
+    "grok": ".grok-plugin/plugin.json",
     "antigravity": "plugin.json",
     "gemini": "gemini-extension.json",
 }
@@ -141,8 +142,8 @@ def plugin_servers(root: Path, manifest: dict, manifest_path: Path) -> Iterator[
 def describe(tool: str, pid: str, root: Path, version: str, loads: bool) -> Plugin:
     name, _, market = pid.partition("@")
     manifests = {owner: root / path for owner, path in MANIFESTS.items() if (root / path).is_file()}
-    if tool == "codex" and (root / "plugin.json").is_file() and "codex" not in manifests:
-        manifests["codex"] = root / "plugin.json"
+    if tool in ("codex", "grok") and (root / "plugin.json").is_file() and tool not in manifests:
+        manifests[tool] = root / "plugin.json"
     made_for = tool if tool in manifests else next(iter(manifests), None)
     path = manifests.get(made_for, root / MANIFESTS[tool])
     manifest = object_at(path) if made_for else {}
@@ -160,8 +161,10 @@ def describe(tool: str, pid: str, root: Path, version: str, loads: bool) -> Plug
     for file, server_name, server in plugin_servers(root, manifest, path):
         value = mcp.portable(server)
         if value:
-            value = json.loads(json.dumps(value).replace("${CLAUDE_PLUGIN_ROOT}", json.dumps(str(root))[1:-1]))
-            servers[server_name] = (file, value)
+            root_json = json.dumps(str(root))[1:-1]
+            encoded = json.dumps(value).replace("${CLAUDE_PLUGIN_ROOT}", root_json).replace(
+                "${GROK_PLUGIN_ROOT}", root_json)
+            servers[server_name] = (file, json.loads(encoded))
     version = manifest.get("version") or version
     return Plugin(tool, pid, name, market, str(version), root, family(str(display)),
                   frozenset(duplicates.skill_name(d) for d in dirs), loads, made_for,
@@ -208,6 +211,30 @@ def cursor_plugins(home: Path) -> Iterator[tuple[str, Path, str, bool]]:
             yield f"{folder.name}@local", folder, "", True
 
 
+GROK_PLUGIN_SKIP = {"marketplaces", "data", "cache"}
+GROK_PLUGIN_PARTS = (".grok-plugin/plugin.json", ".claude-plugin/plugin.json", "plugin.json",
+                     "skills", "commands", "agents", "hooks", ".mcp.json", "mcp.json")
+
+
+def grok_plugins(home: Path) -> Iterator[tuple[str, Path, str, bool]]:
+    config = duplicates.grok_config(home).get("plugins") or {}
+    if not isinstance(config, dict):
+        config = {}
+    enabled = {entry.rsplit("/", 1)[-1] for entry in config.get("enabled") or () if isinstance(entry, str)}
+    disabled = {entry.rsplit("/", 1)[-1] for entry in config.get("disabled") or () if isinstance(entry, str)}
+    root = home / ".grok/plugins"
+    for pid, _, version in cached(root / "cache"):
+        name = pid.split("@", 1)[0]
+        yield pid, version, version.name, name in enabled and name not in disabled
+    for folder in sorted(root.iterdir()) if root.is_dir() else ():
+        if folder.name.startswith(".") or folder.name in GROK_PLUGIN_SKIP or not folder.is_dir():
+            continue
+        if not any((folder / part).exists() for part in GROK_PLUGIN_PARTS):
+            continue
+        name = folder.name
+        yield f"{name}@local", folder, "", name in enabled and name not in disabled
+
+
 def antigravity_plugins(home: Path) -> Iterator[tuple[str, Path, str, bool]]:
     root = home / ".gemini/config"
     entries = settings(root / "config.json").get("plugins")
@@ -243,7 +270,7 @@ def gemini_plugins(home: Path) -> Iterator[tuple[str, Path, str, bool]]:
 
 READERS = {
     "claude": claude_plugins, "codex": codex_plugins, "cursor": cursor_plugins,
-    "gemini": gemini_plugins, "antigravity": antigravity_plugins,
+    "grok": grok_plugins, "gemini": gemini_plugins, "antigravity": antigravity_plugins,
 }
 
 

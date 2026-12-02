@@ -68,11 +68,14 @@ def test_shared_instructions_and_roles_are_written_once(tmp_path):
     assert [line for line in instructions.mirror(tmp_path, "claude", enabled=ALL)
             if str(md) in line] == [f"updated {md}"]
     cursor_roles = tmp_path / TOOLS["cursor"].roles
+    grok_roles = tmp_path / TOOLS["grok"].roles
     assert roles.mirror(tmp_path, "claude", dry=True, enabled=ALL) == [
-        f"would update {shared_roles}", f"would update {cursor_roles}"]
-    assert not cursor_roles.exists()
-    assert roles.mirror(tmp_path, "claude", enabled=ALL) == [f"updated {shared_roles}", f"updated {cursor_roles}"]
+        f"would update {shared_roles}", f"would update {cursor_roles}", f"would update {grok_roles}"]
+    assert not cursor_roles.exists() and not grok_roles.exists()
+    assert roles.mirror(tmp_path, "claude", enabled=ALL) == [
+        f"updated {shared_roles}", f"updated {cursor_roles}", f"updated {grok_roles}"]
     assert cursor_roles.read_text().startswith("---\ndescription: pstack model roles\nalwaysApply: true\n---\n")
+    assert grok_roles.read_text() == "bug-fix: opus\n"
     assert md.read_text() == "Write concise instructions.\n"
     assert shared_roles.read_text() == "bug-fix: opus\n\nLocal notes.\n"
     assert instructions.mirror(tmp_path, "gemini", enabled=GOOGLE) == []

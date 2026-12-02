@@ -32,6 +32,7 @@ Paths are in your home folder (`%USERPROFILE%` on Windows). Agents that share a 
 | Claude Code | `~/.claude/skills` | `~/.claude.json` | `~/.claude/CLAUDE.md` | `~/.claude/rules/pstack-models.md` | `~/.claude/agents` |
 | Codex | `~/.agents/skills` | `~/.codex/config.toml` | `~/.codex/AGENTS.md` | `~/.agents/pstack-models.md` | `~/.codex/agents` |
 | Cursor | `~/.agents/skills` | `~/.cursor/mcp.json` | `~/.cursor/rules/agent-sync-instructions.mdc` | `~/.cursor/rules/pstack-models.mdc` | a local plugin in `~/.cursor/plugins/local` |
+| Grok Build | `~/.agents/skills` | `~/.grok/config.toml` | `~/.grok/AGENTS.md` | `~/.grok/rules/pstack-models.md` | `~/.grok/agents` |
 | Gemini CLI | `~/.agents/skills` | `~/.gemini/settings.json` | `~/.gemini/GEMINI.md` | `~/.agents/pstack-models.md` | `~/.gemini/agents` |
 | Antigravity | `~/.gemini/config/skills` | `~/.gemini/config/mcp_config.json` | `~/.gemini/GEMINI.md` | `~/.agents/pstack-models.md` | `~/.gemini/config/agents` |
 
@@ -113,6 +114,7 @@ With `update_plugins` on, each enabled agent's plugins are updated.
 | Claude Code | Every marketplace, then each plugin installed for your user |
 | Codex | The Git plugin marketplaces you added |
 | Cursor | The plugin marketplaces you added |
+| Grok Build | Every marketplace, then every installed plugin |
 | Gemini CLI | Every extension (`gemini extensions update --all`) |
 | Antigravity | Each plugin with a newer version in its marketplace |
 
@@ -123,7 +125,7 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
 
 | What | How it is updated | Setting (default) |
 | --- | --- | --- |
-| Agent CLIs | Homebrew when Homebrew installed them. Otherwise `claude update`, `codex update`, `cursor-agent update`, `agy update`, and npm for Gemini CLI. | `update_clis` (on). `cli_commands` replaces a command. |
+| Agent CLIs | Homebrew when Homebrew installed them. Otherwise `claude update`, `codex update`, `cursor-agent update`, `grok update`, `agy update`, and npm for Gemini CLI. | `update_clis` (on). `cli_commands` replaces a command. |
 | git, Node and npm | git and Node through Homebrew when it installed them, npm when it is installed globally | `update_clis` (on) |
 | MCP server programs | The package manager that installed them: Homebrew, npm, pipx or uv | `update_mcp_programs` (on). `program_updates` runs a program's own updater. |
 | Other global tools | npm, pipx and uv tools. Homebrew packages only when you list `"homebrew"`. | `update_global_tools` (off) |
