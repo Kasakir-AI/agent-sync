@@ -54,7 +54,8 @@ A skill you made in the source agent is copied to the other agents' skills folde
 - Each copy follows its source. When the source is gone, the copy is removed after you approve.
 - A copy you edited is replaced only after you approve.
 - A folder of the same name that you made by hand stays, and the run warns about it.
-- With Gemini CLI as the source, a skill only in `~/.gemini/skills` doesn't reach Codex and Cursor. Put it in
+- With Gemini CLI or Grok Build as the source, a skill only in its own folder (`~/.gemini/skills` or
+  `~/.grok/skills`) doesn't reach the agents that read `~/.agents/skills`, such as Codex and Cursor. Put it in
   `~/.agents/skills` to share it with them.
 
 ## Package subagents

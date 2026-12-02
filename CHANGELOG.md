@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 (2026-12-02)
+
+**Grok Build**
+
+- agent-sync can keep Grok Build in step with your other agents. Add `"grok"` to `agents`. It gets your skills,
+  subagents, MCP servers, model roles, the status line and, if you opt in, the shared instructions and memory index.
+  `grok` in `[agent_models]` picks its subagents' model. Empty means Grok Build's own model.
+- `agent-sync setup` can install the Grok Build CLI on macOS, Linux and Windows, and each run keeps it updated.
+
 ## 0.11.3 (2026-11-30)
 
 **Documents brought up to date**

@@ -11,6 +11,8 @@
 
 | Release | Added |
 | --- | --- |
+| 0.12.0 | Grok Build |
+| 0.11.3 | Documents checked against the code, and a daily check that PyPI shows the current README |
 | 0.11.2 | Windows fixes, and release files with checksums on each GitHub release |
 | 0.11.1 | Homebrew formula updated on release day |
 | 0.11.0 | Windows support. On PyPI as `kasakir-agent-sync`. `agent-sync audit`, and `--json` for `status`, `inventory` and `pending`. |
