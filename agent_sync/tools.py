@@ -18,9 +18,22 @@ from .registry import DEFAULT_AGENTS, TOOLS, Tool, inside
 from .upgrades import UpdateState
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[─-◿]")
-# Where the CLIs usually live, added after your own PATH (a schedule starts with a bare PATH).
+
+
+def copilot_launcher(folder: str) -> bool:
+    """VS Code's copilot-shim folder: its copilot asks in the terminal to install GitHub Copilot CLI when that is
+    missing. The mark is near the top of its shell script, where VS Code's own check reads it."""
+    try:
+        with open(Path(folder) / "copilot", "rb") as script:
+            return b"vscode-copilot-launcher" in script.read(512)
+    except OSError:
+        return False
+
+
+# Where the CLIs usually live, added after your own PATH (a schedule starts with a bare PATH). Without VS Code's
+# copilot launcher, `copilot` is GitHub Copilot CLI itself or missing.
 PATH = os.pathsep.join(d for d in dict.fromkeys(os.environ.get("PATH", "").split(os.pathsep) + system.EXTRA_PATH)
-                       if d)
+                       if d and not copilot_launcher(d))
 
 
 def sh(args: list[str], timeout: int = 900, cwd: Path | None = None) -> tuple[int, str]:

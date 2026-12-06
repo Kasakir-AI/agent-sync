@@ -107,6 +107,17 @@ TOOLS: dict[str, Tool] = {
         updater=("agy", "update"),
         windows_installer=powershell("irm https://antigravity.google/cli/install.ps1 | iex"),
     ),
+    "copilot": Tool(
+        id="copilot", name="GitHub Copilot CLI", command="copilot", skills_agents=("github-copilot",),
+        skills_dir=".agents/skills", mcp=".copilot/mcp-config.json", mcp_format="copilot-json",
+        instructions=".copilot/copilot-instructions.md", roles=".agents/pstack-models.md",
+        agents_dir=".copilot/agents", agent_format="copilot-md", first_run=".copilot/config.json",
+        detect=(".copilot",), brew=("cask", "copilot-cli"),
+        installer=("/bin/bash", "-c", "curl -fsSL https://gh.io/copilot-install | bash"),
+        updater=("copilot", "update"),
+        windows_installer=("winget", "install", "--id", "GitHub.Copilot", "--exact", "--source", "winget",
+                           "--accept-package-agreements", "--accept-source-agreements"),
+    ),
 }
 DEFAULT_AGENTS = ("claude", "codex", "cursor")
 

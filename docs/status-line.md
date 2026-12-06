@@ -19,6 +19,7 @@ shortens its labels, then wraps between parts, so it stays visible.
 | Antigravity | `agent-sync-statusline antigravity` | `~/.gemini/antigravity-cli/settings.json` | Model, mode, limits, context, cost, subagents, tasks |
 | Codex | Codex's built-in status items | `~/.codex/config.toml` | Model with reasoning level, 5-hour and weekly limits, context left, tokens used, estimated cost |
 | Gemini CLI | Not set up | | Gemini CLI has no custom status line |
+| GitHub Copilot CLI | Not set up | | Copilot CLI's status line is an experimental feature |
 
 If an agent already has a status line of yours, upkeep asks before it replaces it. See
 [Approvals and backups](approvals-and-backups.md).

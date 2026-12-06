@@ -1,8 +1,8 @@
 # agent-sync
 
 Keep your AI coding agents in step. agent-sync gives **Claude Code**, **Codex**, **Cursor**, **Grok Build**,
-**Gemini CLI** and **Antigravity** one set of skills, MCP servers, subagents, instructions and memory, and keeps them
-up to date on a schedule.
+**Gemini CLI**, **Antigravity** and **GitHub Copilot CLI** one set of skills, MCP servers, subagents, instructions
+and memory, and keeps them up to date on a schedule.
 
 You pick the agents and one source agent. agent-sync copies what you set up in the source agent to the others. It
 installs and updates your skill packages, plugins and CLIs. It asks before it removes anything. It runs on macOS,
@@ -184,6 +184,7 @@ Paths start in your home folder. On Windows, that is `%USERPROFILE%`.
 | Grok Build | `~/.agents/skills/*`, `~/.grok/agents/*.md`, `~/.grok/rules/pstack-models.md`, `~/.grok/config.toml` (`[mcp_servers.*]`, `[ui.status_line]`), Grok Build plugins, `~/.grok/AGENTS.md` (opt-in, memory index) |
 | Gemini CLI | `~/.agents/skills/*`, `~/.gemini/agents/*.md`, `~/.agents/pstack-models.md`, `~/.gemini/settings.json` (`mcpServers`), `~/.gemini/GEMINI.md` (opt-in, memory index) |
 | Antigravity | `~/.gemini/config/skills/*`, `~/.gemini/config/agents/*.md`, `~/.agents/pstack-models.md`, `~/.gemini/config/mcp_config.json`, `~/.gemini/antigravity-cli/settings.json` (`statusLine`), Antigravity plugins, `~/.gemini/GEMINI.md` (opt-in, memory index) |
+| GitHub Copilot CLI | `~/.agents/skills/*`, `~/.copilot/agents/*.agent.md`, `~/.agents/pstack-models.md`, `~/.copilot/mcp-config.json` (`mcpServers`), `~/.copilot/copilot-instructions.md` (opt-in, memory index) |
 | All | `~/.agents/memory/*` (memory copies), MCP server programs and global tools through their package managers |
 
 `agent-sync skill install` writes only into the project's skill folders, such as `.claude/skills` and

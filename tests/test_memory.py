@@ -24,7 +24,7 @@ def setup(home):
 
 def test_dry_run_and_copy_index_for_each_distinct_enabled_tool(tmp_path):
     source, files, dest = setup(tmp_path)
-    paths = [files[tool] for tool in ("codex", "cursor", "grok", "gemini")]
+    paths = [files[tool] for tool in ("codex", "cursor", "grok", "gemini", "copilot")]
     expected = ["update memory copy (2 files)", *(f"update memory index in {path}" for path in paths)]
     assert memory.mirror(tmp_path, True, enabled=TOOLS) == ["would " + line for line in expected]
     assert not dest.exists()
