@@ -150,7 +150,7 @@ def parse(text: str, path: Path, home: Path) -> Config:
     for key in ("mcp_major_updates", "global_major_updates"):
         if not isinstance(getattr(cfg, key), bool):
             raise ValueError(f"{key} must be true or false")
-    for section, allowed in (("cli_commands", registry.TOOLS), ("install_commands", INSTALL_ITEMS),
+    for section, allowed in (("cli_commands", (*registry.TOOLS, "plannotator")), ("install_commands", INSTALL_ITEMS),
                              ("program_updates", None), ("agent_notes", None)):
         entries = table(getattr(cfg, section), section, allowed)
         valid = (lambda value: isinstance(value, str)) if section == "agent_notes" else command

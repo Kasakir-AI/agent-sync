@@ -127,14 +127,15 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
 | What | How it is updated | Setting (default) |
 | --- | --- | --- |
 | Agent CLIs | Homebrew when Homebrew installed them. Otherwise `claude update`, `codex update`, `cursor-agent update`, `grok update`, `agy update`, and npm for Gemini CLI. | `update_clis` (on). `cli_commands` replaces a command. |
+| Plannotator | `plannotator update`, when it is installed. agent-sync does not install it. | `update_clis` (on), or a list with `"plannotator"`. `cli_commands` replaces the command. |
 | git, Node and npm | git and Node through Homebrew when it installed them, npm when it is installed globally | `update_clis` (on) |
 | MCP server programs | The package manager that installed them: Homebrew, npm, pipx or uv | `update_mcp_programs` (on). `program_updates` runs a program's own updater. |
 | Other global tools | npm, pipx and uv tools. Homebrew packages only when you list `"homebrew"`. | `update_global_tools` (off) |
 
 - git, Node, npm, MCP server programs and global tools move to the newest release in your major version once that
   release is 2 days old. Homebrew releases don't wait.
-- Agent CLIs, and commands you set in `cli_commands` or `program_updates`, update through their own updaters. Those
-  choose the version: no 2-day wait, and no question about a major version.
+- Agent CLIs, Plannotator, and commands you set in `cli_commands` or `program_updates`, update through their own
+  updaters. Those choose the version: no 2-day wait, and no question about a major version.
 - A new major version waits for your approval. With `global_major_updates`, it installs without asking, still after
   2 days.
 - A tool installed from a folder or a git URL is left for you to upgrade. The log says so.

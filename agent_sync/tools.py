@@ -269,6 +269,23 @@ def update_clis(log, cfg, dry: bool = False, *, state: UpdateState | None = None
             log("info", f"{cmd}: {before} -> {version(cmd)}")
 
 
+def update_plannotator(log, cfg, dry: bool = False) -> None:
+    """Plannotator through its own updater, `plannotator update`, when it is installed and `update_clis` is true or
+    lists "plannotator". `cli_commands` can replace the command."""
+    if not (cfg.update_clis is True or (isinstance(cfg.update_clis, list) and "plannotator" in cfg.update_clis)):
+        return
+    if not system.which("plannotator", path=PATH):
+        log("skip", "plannotator not installed")
+        return
+    before = version("plannotator")
+    if "plannotator" in cfg.cli_commands:
+        act(log, dry, "plannotator (your command)", list(cfg.cli_commands["plannotator"]))
+    else:
+        act(log, dry, "plannotator update", ["plannotator", "update"])
+    if not dry:
+        log("info", f"plannotator: {before} -> {version('plannotator')}")
+
+
 PREREQUISITES = ("git", "node")
 
 
