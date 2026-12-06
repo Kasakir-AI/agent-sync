@@ -5,6 +5,7 @@
 - Cursor: a local plugin, ~/.cursor/plugins/local/<package>-agents/. Cursor reads custom agents from a project's
   .cursor/agents and from plugins, not from ~/.cursor/agents, so a small agents-only plugin makes them global.
 - Gemini CLI: ~/.gemini/agents/<name>.md. Antigravity: ~/.gemini/config/agents/<name>.md.
+- GitHub Copilot CLI: ~/.copilot/agents/<name>.agent.md.
 """
 from __future__ import annotations
 
@@ -85,10 +86,11 @@ def grok_markdown(agent: Agent, models: AgentModels) -> str:
     return "---\n" + "\n".join(front) + "\n---\n" + agent.body
 
 
-def gemini_markdown(agent: Agent, models: AgentModels) -> str:
+def plain_markdown(agent: Agent, model: str) -> str:
+    """Name, description and the configured model: the other fields name Claude Code's tools."""
     front = [f"name: {agent.name}", f"description: {agent.description_yaml}"]
-    if models.gemini:
-        front.append(f"model: {models.gemini}")
+    if model:
+        front.append(f"model: {model}")
     return "---\n" + "\n".join(front) + "\n---\n" + agent.body
 
 
@@ -102,8 +104,9 @@ FORMATS = {
     "codex-toml": (".toml", lambda a, models: a.codex_toml(models.codex, models.codex_effort)),
     "cursor-plugin": (".md", lambda a, models: a.markdown(models.cursor)),
     "grok-md": (".md", grok_markdown),
-    "gemini-md": (".md", gemini_markdown),
+    "gemini-md": (".md", lambda a, models: plain_markdown(a, models.gemini)),
     "antigravity-md": (".md", antigravity_markdown),
+    "copilot-md": (".agent.md", lambda a, models: plain_markdown(a, models.copilot)),
 }
 
 

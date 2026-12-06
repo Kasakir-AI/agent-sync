@@ -305,7 +305,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
             home, dry, enabled=TOOLS, sharing=False)), "memory")
     if cfg.status_line:
         guarded(log, "status line", lambda: log.lines(statuslines.apply(home, dry, cfg, removals)),
-                *(f"statusline:{tool}" for tool in enabled if tool != "gemini"))
+                *(f"statusline:{tool}" for tool in enabled if tool not in statuslines.SKIPPED))
     log_review(cfg, log)
     guarded(log, "old agent-sync entry", lambda: tools.remove_old_tool(log, dry))
     if cfg.update_mcp_programs:

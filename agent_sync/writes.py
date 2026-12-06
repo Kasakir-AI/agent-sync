@@ -368,6 +368,15 @@ def antigravity_mcp_text(text: str, name: str, winner: dict) -> str:
     return json_mcp_text(text, name, winner, aliases=("serverUrl",), typed=False)
 
 
+def copilot_mcp_text(text: str, name: str, winner: dict | None) -> str:
+    if winner is None:
+        return json_mcp_text(text, name, None)
+    entry = mcp.copilot_entry(winner)
+    if "tools" in (mcp.json_servers(text).get(name) or {}):
+        del entry["tools"]                          # the tool list the entry has stays
+    return json_mcp_text(text, name, entry, typed=False)
+
+
 MCP_WRITERS = {
     "claude-json": json_mcp_text,
     "codex-toml": codex_mcp_text,
@@ -375,6 +384,7 @@ MCP_WRITERS = {
     "grok-toml": codex_mcp_text,
     "gemini-json": gemini_mcp_text,
     "antigravity-json": antigravity_mcp_text,
+    "copilot-json": copilot_mcp_text,
 }
 
 

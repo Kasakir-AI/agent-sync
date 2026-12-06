@@ -35,6 +35,9 @@ Paths are in your home folder (`%USERPROFILE%` on Windows). Agents that share a 
 | Grok Build | `~/.agents/skills` | `~/.grok/config.toml` | `~/.grok/AGENTS.md` | `~/.grok/rules/pstack-models.md` | `~/.grok/agents` |
 | Gemini CLI | `~/.agents/skills` | `~/.gemini/settings.json` | `~/.gemini/GEMINI.md` | `~/.agents/pstack-models.md` | `~/.gemini/agents` |
 | Antigravity | `~/.gemini/config/skills` | `~/.gemini/config/mcp_config.json` | `~/.gemini/GEMINI.md` | `~/.agents/pstack-models.md` | `~/.gemini/config/agents` |
+| GitHub Copilot CLI | `~/.agents/skills` | `~/.copilot/mcp-config.json` | `~/.copilot/copilot-instructions.md` | `~/.agents/pstack-models.md` | `~/.copilot/agents` |
+
+agent-sync uses `~/.copilot` even when `COPILOT_HOME` moves GitHub Copilot CLI's settings elsewhere.
 
 ## Skill packages
 
@@ -54,8 +57,8 @@ A skill you made in the source agent is copied to the other agents' skills folde
 - Each copy follows its source. When the source is gone, the copy is removed after you approve.
 - A copy you edited is replaced only after you approve.
 - A folder of the same name that you made by hand stays, and the run warns about it.
-- With Gemini CLI or Grok Build as the source, a skill only in its own folder (`~/.gemini/skills` or
-  `~/.grok/skills`) doesn't reach the agents that read `~/.agents/skills`, such as Codex and Cursor. Put it in
+- With Gemini CLI, Grok Build or GitHub Copilot CLI as the source, a skill only in its own folder
+  (`~/.gemini/skills`, `~/.grok/skills` or `~/.copilot/skills`) doesn't reach the agents that read `~/.agents/skills`, such as Codex and Cursor. Put it in
   `~/.agents/skills` to share it with them.
 
 ## Package subagents
@@ -118,6 +121,7 @@ With `update_plugins` on, each enabled agent's plugins are updated.
 | Grok Build | Every marketplace, then every installed plugin |
 | Gemini CLI | Every extension (`gemini extensions update --all`) |
 | Antigravity | Each plugin with a newer version in its marketplace |
+| GitHub Copilot CLI | None. Copilot CLI updates its own plugins when a session starts. |
 
 When Codex has a plugin in Claude Code's format and a version made for Codex that is not older and has everything
 the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both stay and the log says why.
@@ -126,7 +130,7 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
 
 | What | How it is updated | Setting (default) |
 | --- | --- | --- |
-| Agent CLIs | Homebrew when Homebrew installed them. Otherwise `claude update`, `codex update`, `cursor-agent update`, `grok update`, `agy update`, and npm for Gemini CLI. | `update_clis` (on). `cli_commands` replaces a command. |
+| Agent CLIs | Homebrew when Homebrew installed them. Otherwise `claude update`, `codex update`, `cursor-agent update`, `grok update`, `agy update`, `copilot update`, and npm for Gemini CLI. | `update_clis` (on). `cli_commands` replaces a command. |
 | Plannotator | `plannotator update`, when it is installed. agent-sync does not install it. | `update_clis` (on), or a list with `"plannotator"`. `cli_commands` replaces the command. |
 | git, Node and npm | git and Node through Homebrew when it installed them, npm when it is installed globally | `update_clis` (on) |
 | MCP server programs | The package manager that installed them: Homebrew, npm, pipx or uv | `update_mcp_programs` (on). `program_updates` runs a program's own updater. |

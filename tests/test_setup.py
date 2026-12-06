@@ -34,7 +34,7 @@ def windows(tmp_path, monkeypatch):
     return tmp_path
 
 
-ALL_AGENTS = ["claude", "codex", "cursor", "grok", "gemini", "antigravity"]
+ALL_AGENTS = ["claude", "codex", "cursor", "grok", "gemini", "antigravity", "copilot"]
 
 
 def test_windows_gets_the_vendors_powershell_installers_and_winget(windows):
@@ -49,6 +49,8 @@ def test_windows_gets_the_vendors_powershell_installers_and_winget(windows):
     assert steps["grok"] == [*ps, "irm https://x.ai/cli/install.ps1 | iex"]
     assert steps["antigravity"] == [*ps, "irm https://antigravity.google/cli/install.ps1 | iex"]
     assert steps["gemini"] == ["npm", "install", "-g", "@google/gemini-cli"]     # Gemini CLI has npm only
+    assert steps["copilot"] == [*winget, "GitHub.Copilot", "--exact", "--source", "winget",
+                                "--accept-package-agreements", "--accept-source-agreements"]
 
 
 def test_windows_without_winget_says_where_git_and_node_come_from(windows, monkeypatch):

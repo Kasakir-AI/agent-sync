@@ -40,7 +40,7 @@ def write(home, filename, text):
 
 
 def test_registry_order_config_and_skill_targets(tmp_path):
-    assert list(TOOLS) == ["claude", "codex", "cursor", "grok", "gemini", "antigravity"]
+    assert list(TOOLS) == ["claude", "codex", "cursor", "grok", "gemini", "antigravity", "copilot"]
     cfg = parse(
         'source = "grok"\nagents = ["grok", "claude"]\n[agent_models]\ngrok = "grok-4"\n',
         tmp_path / "config.toml",

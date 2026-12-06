@@ -71,9 +71,13 @@ in a terminal only, because it asks for your password.
 | Claude Code, Codex, Cursor, Grok Build | macOS: the `claude-code`, `codex`, `cursor-cli`, and `grok-build` casks. Linux: the official installer. | The official installer. On Windows, the vendor's PowerShell installer. |
 | Gemini CLI | `gemini-cli` formula | `npm install -g @google/gemini-cli` |
 | Antigravity | The official installer | The official installer |
+| GitHub Copilot CLI | macOS: the `copilot-cli` cask. Linux: the official installer. | The official installer. On Windows, winget (`GitHub.Copilot`). |
 
 To use your own command for an item, set [`install_commands`](customizing.md#your-own-install-commands). On
 Windows, open a new terminal afterward to use the installed tools by name.
+
+The `copilot` command VS Code adds only offers to install GitHub Copilot CLI, so agent-sync doesn't count it as
+the CLI. Setup installs the CLI itself.
 
 ### Choose your agents
 

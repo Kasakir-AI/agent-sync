@@ -2,7 +2,7 @@
 # `agent-sync config` changes these settings by asking questions, and keeps your comments.
 # Put top-level settings before the first table. Unknown keys in tables with fixed keys are errors.
 
-# Agents to keep in step. Add "grok", "gemini", or "antigravity", or run `agent-sync agents`.
+# Agents to keep in step. Add "grok", "gemini", "antigravity", or "copilot", or run `agent-sync agents`.
 agents = ["claude", "codex", "cursor"]
 
 # The enabled agent whose setup the others mirror.
@@ -52,6 +52,7 @@ codex = "gpt-6.2-sol"
 codex_effort = "high"
 grok = ""               # inherit the Grok Build model
 gemini = ""             # inherit the Gemini CLI model
+copilot = ""            # inherit the GitHub Copilot CLI model
 
 # Your own text added to the end of an agent's prompt, in every tool's copy of it.
 # [agent_notes]

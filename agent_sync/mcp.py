@@ -3,6 +3,7 @@
 - Claude Code: ~/.claude.json, top-level "mcpServers" (user scope)
 - Cursor:      ~/.cursor/mcp.json, "mcpServers"
 - Codex:       ~/.codex/config.toml, [mcp_servers.<name>] tables
+- GitHub Copilot CLI: ~/.copilot/mcp-config.json, "mcpServers" with a type and a tool list in each entry
 Servers are added when missing. A server that already exists in a target is left alone (it may carry local
 approvals or tool settings).
 """
@@ -75,6 +76,7 @@ READERS = {
     "grok-toml": codex_servers,
     "gemini-json": read_gemini,
     "antigravity-json": read_antigravity,
+    "copilot-json": json_servers,
 }
 
 
@@ -152,6 +154,15 @@ def add_gemini(text: str, missing: dict[str, dict]) -> str:
     return add_json(text, {name: gemini_entry(server) for name, server in missing.items()})
 
 
+def copilot_entry(server: dict) -> dict:
+    """A server as GitHub Copilot CLI's settings write it: a type, and every tool unless the entry names some."""
+    return {"type": "local" if "command" in server else "http", **server, "tools": server.get("tools", ["*"])}
+
+
+def add_copilot(text: str, missing: dict[str, dict]) -> str:
+    return add_json(text, {name: copilot_entry(server) for name, server in missing.items()})
+
+
 ADDERS = {
     "claude-json": add_json,
     "codex-toml": add_codex,
@@ -159,6 +170,7 @@ ADDERS = {
     "grok-toml": add_codex,
     "gemini-json": add_gemini,
     "antigravity-json": add_json,
+    "copilot-json": add_copilot,
 }
 
 

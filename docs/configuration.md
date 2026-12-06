@@ -20,7 +20,7 @@ To edit the file yourself, start from [`config.example.toml`](../config.example.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `agents` | `["claude", "codex", "cursor"]` | The agents to keep in step. The others are `"grok"`, `"gemini"`, and `"antigravity"`. |
+| `agents` | `["claude", "codex", "cursor"]` | The agents to keep in step. The others are `"grok"`, `"gemini"`, `"antigravity"`, and `"copilot"`. |
 | `source` | `"claude"` | The agent the others mirror. It must be in `agents`. |
 
 ## Skills
@@ -53,6 +53,7 @@ A run warns while the retired plugin_skills setting is in your file. Delete it.
 | `codex_effort = "high"` | Codex reasoning effort: `low`, `medium`, `high`, or `xhigh` |
 | `grok = ""` | Grok Build. Empty means Grok Build's own model. |
 | `gemini = ""` | Gemini CLI. Empty means Gemini CLI's own model. |
+| `copilot = ""` | GitHub Copilot CLI. Empty means Copilot CLI's own model. |
 
 Antigravity's subagents have no model setting. See
 [examples](customizing.md#models-and-notes-for-subagents).

@@ -134,6 +134,9 @@ def grok_compat(config: dict, vendor: str, cell: str) -> bool:
     return value is not False
 
 
+ALIASED = ("gemini", "copilot")      # load ~/.agents/skills and their own folder, a name in both once
+
+
 def views(home: Path, *, enabled=DEFAULT_AGENTS) -> dict[str, list[Seen]]:
     """tool -> every skill it loads."""
     locked = skills.locked(home)
@@ -188,12 +191,12 @@ def views(home: Path, *, enabled=DEFAULT_AGENTS) -> dict[str, list[Seen]]:
         if grok_compat(gcfg, "claude", "skills"):
             grok_plugins += plugin_skills("claude")
         found["grok"] = unique(kept_grok + grok_plugins)
-    if "gemini" in enabled:
-        alias_names = {skill.name for skill in shared}
-        native = skills.EXTRA_ROOTS["gemini"]
-        found["gemini"] = unique(shared + [Seen(skill_name(d), f"~/{native}", d)
-                                           for d in walk(home / native) if skill_name(d) not in alias_names]
-                                 + plugin_skills("gemini"))
+    alias_names = {skill.name for skill in shared}
+    for tool in (tool for tool in ALIASED if tool in enabled):
+        native = skills.EXTRA_ROOTS[tool]
+        found[tool] = unique(shared + [Seen(skill_name(d), f"~/{native}", d)
+                                       for d in walk(home / native) if skill_name(d) not in alias_names]
+                             + plugin_skills(tool))
     if "antigravity" in enabled:
         root = TOOLS["antigravity"].skills_dir
         found["antigravity"] = unique([Seen(skill_name(d), f"~/{root}", d) for d in walk(home / root)]
@@ -252,7 +255,7 @@ def doubled(home: Path, seen: dict[str, list[Seen]], target: Path, name: str, sr
             if any(s.name == wanted and not within(s.path, mine)
                    and not (tool == "cursor" and s.path in shadows)
                    and not (tool == "grok" and s.where.split(" (")[0] in GROK_ROOTS)
-                   and not (tool == "gemini" and s.where == f"~/{skills.EXTRA_ROOTS['gemini']}")
+                   and not (tool in ALIASED and s.where == f"~/{skills.EXTRA_ROOTS[tool]}")
                    for s in seen.get(tool, []))]
 
 

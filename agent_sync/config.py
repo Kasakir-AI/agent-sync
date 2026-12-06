@@ -20,6 +20,7 @@ class AgentModels:
     codex_effort: str = "high"
     grok: str = ""
     gemini: str = ""
+    copilot: str = ""
 
 
 @dataclass

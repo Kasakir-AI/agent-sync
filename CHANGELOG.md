@@ -8,6 +8,15 @@
   `update_clis`: `true` covers it, and a list covers it when it includes `"plannotator"`. `plannotator` in
   `[cli_commands]` replaces the command. agent-sync does not install Plannotator.
 
+**GitHub Copilot CLI**
+
+- agent-sync can keep GitHub Copilot CLI in step with your other agents. Add `"copilot"` to `agents`. It gets your
+  skills, subagents, MCP servers, model roles and, if you opt in, the shared instructions and memory index.
+  `copilot` in `[agent_models]` picks its subagents' model. Empty means Copilot CLI's own model.
+- `agent-sync setup` can install GitHub Copilot CLI on macOS, Linux and Windows, and each run keeps it updated.
+- The `copilot` command VS Code adds, which only offers to install the CLI, doesn't count as GitHub Copilot CLI.
+- Copilot CLI gets no status line: its status line is still an experimental feature.
+
 ## 0.12.0 (2026-12-02)
 
 **Grok Build**

@@ -21,6 +21,10 @@ CODEX_ITEMS = [
     "used-tokens", "estimated-thread-cost",
 ]
 MISSING = object()
+SKIPPED = {   # agents agent-sync sets no status line in, and why
+    "gemini": "Gemini CLI has no custom status line",
+    "copilot": "GitHub Copilot CLI's status line is an experimental feature",
+}
 
 
 def executable() -> list[str]:
@@ -129,8 +133,8 @@ def apply(home: Path, dry: bool, cfg: Config, run: pending.Run) -> list[str]:
     lines = []
     command = executable()
     for tool in cfg.agents:
-        if tool == "gemini":
-            lines.append("info  Gemini CLI has no custom status line; skipped")
+        if tool in SKIPPED:
+            lines.append(f"info  {SKIPPED[tool]}; skipped")
             continue
         toml_file = ".codex/config.toml" if tool == "codex" else ".grok/config.toml" if tool == "grok" else None
         path = home / (toml_file or JSON_FILES[tool])
