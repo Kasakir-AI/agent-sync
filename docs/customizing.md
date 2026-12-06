@@ -36,7 +36,7 @@ poteto-agent = "On this machine pstack lives in ~/.agents/skills."
 ## Your own update commands
 
 `[cli_commands]` replaces the update command for an agent's CLI. The key is the agent ID: `claude`, `codex`,
-`cursor`, `grok`, `gemini`, or `antigravity`.
+`cursor`, `grok`, `gemini`, or `antigravity`. `plannotator` replaces Plannotator's.
 
 ```toml
 [cli_commands]

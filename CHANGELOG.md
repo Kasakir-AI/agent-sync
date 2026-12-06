@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**Plannotator updates**
+
+- Each run updates Plannotator with its own updater, `plannotator update`, when it is installed. It follows
+  `update_clis`: `true` covers it, and a list covers it when it includes `"plannotator"`. `plannotator` in
+  `[cli_commands]` replaces the command. agent-sync does not install Plannotator.
+
 ## 0.12.0 (2026-12-02)
 
 **Grok Build**

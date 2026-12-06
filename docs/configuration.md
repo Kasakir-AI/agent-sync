@@ -87,8 +87,8 @@ Antigravity, and Codex.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `update_clis` | `true` | Update the enabled agents' CLIs. `false` means none, or a list such as `["claude", "codex"]`. |
-| `[cli_commands]` | none | Your own update command for an agent's CLI. |
+| `update_clis` | `true` | Update the enabled agents' CLIs, and Plannotator when it is installed. `false` means none, or a list such as `["claude", "codex", "plannotator"]`. |
+| `[cli_commands]` | none | Your own update command for an agent's CLI or for `plannotator`. |
 | `update_plugins` | `true` | Update plugins and extensions for the enabled agents. |
 | `update_global_tools` | `false` | Update global npm, pipx, and uv tools. A list picks managers and may add `"homebrew"`. |
 | `global_major_updates` | `false` | Install new major versions of MCP programs, global tools, git, Node, and npm without asking. |

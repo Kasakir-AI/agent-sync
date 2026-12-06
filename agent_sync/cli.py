@@ -313,6 +313,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     guarded(log, "global tools", lambda: tools.update_global_tools(log, cfg, dry, state=updates))
     if cfg.update_clis:
         guarded(log, "CLI updates", lambda: tools.update_clis(log, cfg, dry, state=updates))
+        guarded(log, "Plannotator update", lambda: tools.update_plannotator(log, cfg, dry))
         guarded(log, "git and Node",
                 lambda: tools.update_prerequisites(log, dry, state=updates, majors=cfg.global_major_updates))
     guarded(log, "extra steps", lambda: tools.extra_steps(log, cfg.extra_steps, dry))

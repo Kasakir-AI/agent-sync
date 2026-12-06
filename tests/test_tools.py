@@ -252,3 +252,59 @@ def test_a_new_node_major_version_waits_for_approval(monkeypatch, tmp_path):
                                                      "(a new major version, which can include breaking changes)"}
     kept = prerequisites(monkeypatch, tmp_path / "b", [("node", "25.4.0", "26.0.0")], keep=["upgrade:homebrew:node"])
     assert kept[0] == [] and kept[2] == {}
+
+
+def plannotator_run(tmp_path, monkeypatch, cfg, dry=False, installed=True):
+    """Run update_plannotator with a stand-in plannotator on PATH; return the commands and the log."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    if installed:
+        program = bin_dir / ("plannotator.cmd" if os.name == "nt" else "plannotator")
+        program.write_text("")
+        program.chmod(0o755)
+    monkeypatch.setattr(tools, "PATH", str(bin_dir))
+    calls, lines = [], []
+
+    def sh(args, *a, **kw):
+        calls.append(args)
+        updated = any(call[1:] != ["--version"] for call in calls)
+        return 0, "plannotator 0.29.20" if updated else "plannotator 0.29.7"
+
+    monkeypatch.setattr(tools, "sh", sh)
+    tools.update_plannotator(lambda kind, msg: lines.append((kind, msg)), cfg, dry)
+    return calls, lines
+
+
+@pytest.mark.parametrize("setting", [True, ["plannotator"], ["claude", "plannotator"]])
+def test_plannotator_updates_itself_when_cli_updates_cover_it(tmp_path, monkeypatch, setting):
+    calls, lines = plannotator_run(tmp_path, monkeypatch, Config(home=tmp_path, update_clis=setting))
+    assert ["plannotator", "update"] in calls
+    assert ("ran", "plannotator update") in lines
+    assert lines[-1] == ("info", "plannotator: plannotator 0.29.7 -> plannotator 0.29.20")
+
+
+@pytest.mark.parametrize("setting", [False, ["claude", "codex"]])
+def test_plannotator_is_left_alone_when_cli_updates_leave_it_out(tmp_path, monkeypatch, setting):
+    calls, lines = plannotator_run(tmp_path, monkeypatch, Config(home=tmp_path, update_clis=setting))
+    assert calls == [] and lines == []
+
+
+def test_plannotator_is_not_installed_when_absent(tmp_path, monkeypatch):
+    calls, lines = plannotator_run(tmp_path, monkeypatch, Config(home=tmp_path), installed=False)
+    assert calls == []
+    assert lines == [("skip", "plannotator not installed")]
+
+
+def test_plannotator_dry_run_only_says_what_would_run(tmp_path, monkeypatch):
+    calls, lines = plannotator_run(tmp_path, monkeypatch, Config(home=tmp_path), dry=True)
+    assert ["plannotator", "update"] not in calls
+    assert lines == [("dry", "would run: plannotator update  (plannotator update)")]
+
+
+def test_plannotator_runs_your_own_command_from_the_config(tmp_path, monkeypatch):
+    from agent_sync import config
+
+    cfg = config.parse('[cli_commands]\nplannotator = ["my-plannotator", "upgrade"]\n', tmp_path / "c.toml", tmp_path)
+    calls, _ = plannotator_run(tmp_path, monkeypatch, cfg)
+    assert ["my-plannotator", "upgrade"] in calls
+    assert ["plannotator", "update"] not in calls

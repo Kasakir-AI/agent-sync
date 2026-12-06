@@ -47,6 +47,7 @@ if WINDOWS:
                   str(_LOCAL / "cursor-agent"),                     # Cursor
                   str(Path.home() / ".grok/bin"),                   # Grok Build
                   str(_LOCAL / "agy/bin"),                          # Antigravity
+                  str(_LOCAL / "plannotator"),                      # Plannotator
                   str(_ROAMING / "npm")]                            # npm install -g
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
     BATCH_SPECIAL = frozenset('"%!&<>^|\r\n')     # what cmd.exe reads in a batch file's arguments

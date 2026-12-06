@@ -22,9 +22,9 @@ agent-sync runs on your own computer with your permissions.
   run and global tools. A release must be at least 2 days old before agent-sync installs it, so a broken or
   compromised release does not reach every agent the hour it is published. Homebrew releases have no wait,
   because Homebrew reviews them. A new major version waits for your approval, unless you set `mcp_major_updates`
-  or `global_major_updates`. `keep_mcp_versions` holds an MCP server's pinned version. Agent CLIs, and commands
-  you set in `cli_commands` or `program_updates`, update through their own updaters, which choose the version
-  without these limits.
+  or `global_major_updates`. `keep_mcp_versions` holds an MCP server's pinned version. Agent CLIs, Plannotator, and
+  commands you set in `cli_commands` or `program_updates`, update through their own updaters, which choose the
+  version without these limits.
 - **agent-sync runs only the update commands you list.** It upgrades programs installed with Homebrew, npm, pipx
   or uv through those tools. For any other program, it runs only the command you put in `program_updates`, and it
   backs up the program first. A dry run runs none of these commands.
