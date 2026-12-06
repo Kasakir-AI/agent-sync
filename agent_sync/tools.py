@@ -139,12 +139,21 @@ def safe_id(value: object) -> bool:
             and not any(char in system.NOT_IN_NAME or char.isspace() for char in value))
 
 
+# pipx 1.19.3 and later won't update a venv whose Python another account can change. Their advice, a plain
+# `pipx reinstall`, builds the venv again on pipx's own Python, which is often that same Python.
+PIPX_REFUSAL = re.compile(r"cannot trust the Python interpreter at (.+?)\. Run `pipx reinstall ([^`]+)`")
+
+
 def act(log, dry: bool, label: str, args: list[str], timeout: int = 900, *, run=None) -> bool:
     """Run a command that changes something, or with dry=True only say what would run."""
     if dry:
         log("dry", f"would run: {' '.join(args)}  ({label})")
         return False
     code, out = sh(args, timeout) if run is None else run(args)
+    if code and (refusal := PIPX_REFUSAL.search(out)):
+        where, venv = refusal.groups()
+        out = (f"pipx won't change {venv}: another account can change {where}, on the way to its Python. Reinstall "
+               f"it with a Python no other account can change: pipx reinstall --python <that Python> {venv}")
     log("ran" if code == 0 else "FAIL", f"{label}{': ' + out if code else ''}")
     return code == 0
 
@@ -486,6 +495,7 @@ class Source(NamedTuple):
     package: str
     git: str            # the git URL it was installed from, "" for any other source
     programs: tuple[Path, ...] = ()
+    python: str = ""    # pipx: the Python it recorded for the venv
 
 
 def recorded_source(folder: Path) -> Source | None:
@@ -498,9 +508,12 @@ def recorded_source(folder: Path) -> Source | None:
             programs = tuple(Path(entry["install-path"]) for entry in tool.get("entrypoints", []))
             source = Source("uv", first["name"], first.get("git", ""), programs)
         elif (meta := folder / "pipx_metadata.json").is_file():
-            main = json.loads(meta.read_text(encoding="utf-8-sig"))["main_package"]
+            recorded = json.loads(meta.read_text(encoding="utf-8-sig"))
+            main, python = recorded["main_package"], recorded.get("source_interpreter")
+            python = python.get("__Path__") if isinstance(python, dict) else None
             spec = main["package_or_url"]
-            source = Source("pipx", main["package"], spec.removeprefix("git+") if spec.startswith("git+") else "")
+            source = Source("pipx", main["package"], spec.removeprefix("git+") if spec.startswith("git+") else "",
+                            python=python if isinstance(python, str) else "")
         else:
             return None
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
@@ -618,7 +631,10 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
             log("ok", f"agent-sync {before} is the latest release" if running == release_number(tag[1:])
                 else f"agent-sync {before} is newer than the newest release, {tag}; it stays")
             return False
-        args = {"pipx": ["pipx", "install", "--force", f"git+{where}@{tag}"],
+        # pipx --force without --python builds the venv again on pipx's own Python, maybe one it then refuses
+        mine = recorded_source(Path(os.path.realpath(sys.prefix)))
+        python = [f"--python={mine.python}"] if mine and mine.python and Path(mine.python).exists() else []
+        args = {"pipx": ["pipx", "install", "--force", *python, f"git+{where}@{tag}"],
                 "uv": ["uv", "tool", "install", "--upgrade", f"git+{where}@{tag}"],
                 "git": [sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", f"git+{where}@{tag}"]}[kind]
     else:

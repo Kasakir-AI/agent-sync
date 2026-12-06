@@ -135,6 +135,11 @@ Each run updates agent-sync the way you installed it. Set `update_self = false` 
 | pipx from PyPI | `pipx upgrade kasakir-agent-sync` |
 | uv, pipx, or pip from git | Installs the newest release tag. A copy newer than every release stays as it is. |
 
+pipx 1.19.3 and later won't update a copy whose Python another account can change. The python.org installer's
+Python on macOS is one: the `wheel` group can write its `Versions` folder. The run then fails and names the folder.
+Reinstall agent-sync with a Python only you can change, such as Homebrew's or one uv installed:
+`pipx reinstall --python <that Python> kasakir-agent-sync`. Later updates keep that Python.
+
 A copy installed with `uv tool install` from git before 0.11 moves to the new package name once, by hand. Run
 `uv tool install --force kasakir-agent-sync` while no agent-sync program runs, or `install.ps1` again on Windows.
 
