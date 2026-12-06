@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+**pipx 1.19.3**
+
+- pipx 1.19.3 and later won't update a tool whose Python another account can change, such as the python.org
+  installer's Python on macOS. A run now names the folder pipx objects to and the command that fixes it:
+  `pipx reinstall --python <that Python> kasakir-agent-sync`, with a Python only you can change.
+- A pipx copy from git updates on the Python pipx recorded for it, as a copy from PyPI does. It used to move to
+  pipx's own Python, which undid that reinstall.
+
 ## 0.13.0 (2026-12-05)
 
 **Plannotator updates**

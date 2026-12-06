@@ -109,8 +109,13 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d    # v10.4.0
+      # pipx 1.19.3 and later won't update a venv whose Python another account can change, and setup-python's is
+      # one: /opt is world-writable on Ubuntu, and the wheel group can write the python.org framework on macOS.
+      # pipx builds venvs on its own Python, so it runs on one uv installed for this account.
       - if: matrix.manager == 'pipx'
-        run: python -m pip install pipx
+        run: |
+          uv tool install --managed-python pipx
+          uv tool dir --bin >> "$GITHUB_PATH"
       - name: the old copies' code, main before the rename and v0.10.1
         run: git fetch --no-tags --depth=1 origin a7db962fe29148041f5104819f0a06f7633f0ac4 +refs/tags/v0.10.1:refs/tags/v0.10.1
       - run: python scripts/crossover.py ${{ matrix.manager }} ${{ matrix.old == 'v0.10.1' && '--old v0.10.1' || '' }}
