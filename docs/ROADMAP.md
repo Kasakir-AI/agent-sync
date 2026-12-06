@@ -11,6 +11,7 @@
 
 | Release | Added |
 | --- | --- |
+| 0.13.0 | GitHub Copilot CLI, and Plannotator updates |
 | 0.12.0 | Grok Build |
 | 0.11.3 | Documents checked against the code, and a daily check that PyPI shows the current README |
 | 0.11.2 | Windows fixes, and release files with checksums on each GitHub release |
