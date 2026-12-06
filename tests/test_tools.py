@@ -145,6 +145,39 @@ def test_update_self_other_installs(monkeypatch):
     assert lines == ["skip agent-sync can't update itself: it runs from a source checkout"]
 
 
+def test_a_pipx_copy_from_git_updates_on_the_python_pipx_recorded_for_it(tmp_path, monkeypatch):
+    """`pipx install --force` without --python rebuilds the venv on pipx's own Python, and pipx 1.19.3 and later
+    refuse to update a venv whose Python another account can change: a copy moved to another Python stays there."""
+    python = tmp_path / "python3"
+    python.touch()
+    venv = tmp_path / "pipx/venvs/kasakir-agent-sync"
+    venv.mkdir(parents=True)
+    (venv / "pipx_metadata.json").write_text(json.dumps({
+        "main_package": {"package": "kasakir-agent-sync", "package_or_url": "git+https://github.com/o/agent-sync"},
+        "source_interpreter": {"__Path__": str(python), "__type__": "Path"}}))
+    monkeypatch.setattr(sys, "prefix", str(venv))
+    monkeypatch.setattr(tools, "raw", lambda args, timeout=120: "a\trefs/tags/v99.0.0\n")
+    _, calls, _ = run_update_self(monkeypatch, "pipx", "https://github.com/o/agent-sync")
+    assert calls[0] == ["pipx", "install", "--force", f"--python={python}", "git+https://github.com/o/agent-sync@v99.0.0"]
+    python.unlink()         # gone, as Homebrew's Python is after an upgrade: pipx picks one
+    _, calls, _ = run_update_self(monkeypatch, "pipx", "https://github.com/o/agent-sync")
+    assert calls[0] == ["pipx", "install", "--force", "git+https://github.com/o/agent-sync@v99.0.0"]
+
+
+def test_pipx_refusing_a_python_another_account_can_change_says_how_to_reinstall():
+    """pipx 1.19.3 and later stop there, and their advice, `pipx reinstall`, rebuilds the venv on the same Python."""
+    lines = []
+    refusal = ("repo@v99.0.2'... kasakir-agent-sync: cannot trust the Python interpreter at "
+               "/Library/Frameworks/Python.framework/Versions. Run `pipx reinstall kasakir-agent-sync` with a trusted "
+               "Python interpreter.")
+    ok = tools.act(lambda kind, text: lines.append(f"{kind} {text}"), False, "agent-sync upgrade",
+                   ["pipx", "upgrade", "kasakir-agent-sync"], run=lambda args: (1, refusal))
+    assert not ok and lines == [
+        "FAIL agent-sync upgrade: pipx won't change kasakir-agent-sync: another account can change "
+        "/Library/Frameworks/Python.framework/Versions, on the way to its Python. Reinstall it with a Python no other "
+        "account can change: pipx reinstall --python <that Python> kasakir-agent-sync"]
+
+
 @pytest.mark.parametrize(("running", "installs", "line"), [
     ("0.9.0", True, None),
     ("1.2", False, "ok agent-sync 1.2 is the latest release"),                  # v1.2.0, spelled shorter
