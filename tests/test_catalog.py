@@ -269,3 +269,15 @@ def test_a_linked_skill_s_body_is_backed_up_too(tmp_path, monkeypatch):
     cli.install_skills(cfg, [skill("docker-expert")], tmp_path)
     saved, = [f for f in backups.backup_folders(cfg.state_dir / "backups") if f.name.startswith("skill-")]
     assert (saved / ".agents/skills/docker-expert/SKILL.md").read_text() == "my edits\n"
+
+
+def test_install_waits_for_a_running_upkeep(tmp_path, monkeypatch, capsys):
+    ran = []
+    monkeypatch.setattr(tools, "sh", fake_skills_cli(tmp_path, ran))
+    cfg = cli.Config(home=tmp_path, agents=("claude",))
+    with cli.run_lock(cfg.state_dir / "lock") as held:
+        assert held
+        assert cli.install_skills(cfg, [skill("docker-expert")], tmp_path) == 1
+    assert ran == []
+    assert "another agent-sync run is in progress" in capsys.readouterr().err
+    assert cli.install_skills(cfg, [skill("docker-expert")], tmp_path) == 0     # free again once it ends

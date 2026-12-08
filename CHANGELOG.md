@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Security fixes**
+
+- `agent-sync skill install` waits for a running upkeep: it stops with a message when another agent-sync run
+  holds the lock, so an hourly run can't undo a skill it is installing.
+
 **pipx 1.19.3**
 
 - pipx 1.19.3 and later won't update a tool whose Python another account can change, such as the python.org

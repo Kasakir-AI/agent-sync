@@ -921,6 +921,14 @@ def replace_ok(skill, there: list[Path]) -> bool:
 def install_skills(cfg: Config, chosen: list, root: Path | None) -> int:
     """Install through the `skills` CLI, each skill pinned to the commit the catalog checked, into the project
     (`root`) or, with root None, for your account."""
+    with run_lock(cfg.state_dir / "lock") as held:
+        if not held:
+            print("another agent-sync run is in progress. Try again when it finishes.", file=sys.stderr)
+            return 1
+        return _install_skills(cfg, chosen, root)
+
+
+def _install_skills(cfg: Config, chosen: list, root: Path | None) -> int:
     from . import catalog
 
     agents = tools.skill_agents(cfg.agents)
