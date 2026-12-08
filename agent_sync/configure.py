@@ -441,7 +441,8 @@ class Editor:
                             ("backup_days", f"Days of backups to keep {self.cfg.backup_days}"),
                             ("backup_max_mb", f"Backup size limit (MiB) {self.cfg.backup_max_mb}")])
         if pick == "skills_cli":
-            self.say("  skills@latest always uses the newest release; pin one to hold it (example: skills@1.2.3).")
+            self.say("  skills uses the newest release once it is 2 days old; pin one to hold it (example: "
+                     "skills@1.2.3).")
             value = self.ask("skills CLI (Enter keeps it): ")
             if value:
                 self.set("skills_cli", value)

@@ -116,3 +116,17 @@ def offline_package_managers(monkeypatch):
         raise OSError(f"offline in tests: {url}")
 
     monkeypatch.setattr(urllib.request, "urlopen", offline_url)
+
+
+SKILLS_RELEASE = "1.0.0"
+
+
+@pytest.fixture(autouse=True)
+def settled_skills_cli(monkeypatch):
+    """A run asks npm when each release of the `skills` CLI was published, to run the newest settled one. Tests get
+    one old release, SKILLS_RELEASE; every other package's lookup goes on to the test's own fakes."""
+    from agent_sync import mcp
+
+    real = mcp.npm_released
+    monkeypatch.setattr(mcp, "npm_released", lambda package: {SKILLS_RELEASE: "2020-01-01T00:00:00Z"}
+                        if package == "skills" else real(package))

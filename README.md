@@ -201,7 +201,7 @@ agent-sync keeps its own files in the same places on every system:
 ## Safety
 
 Skills, skill packages and the `skills` CLI run with your agents' full permissions. Install only what you trust,
-and read a skill before you rely on it. Pin `skills_cli` to choose when the `skills` CLI updates. Read
+and read a skill before you rely on it. The `skills` CLI moves to a new release once it is 2 days old; pin `skills_cli` to choose when it updates. Read
 [SECURITY.md](https://github.com/Kasakir-AI/agent-sync/blob/main/SECURITY.md) for more and for how to report a
 problem.
 

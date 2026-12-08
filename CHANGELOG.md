@@ -12,6 +12,10 @@
   `~~~`) and `:::` in them can no longer open a block or fake a runnable command.
 - A skill package's agents and Cursor plugin manifest are read only when they are real files inside the package:
   a link, or a path that leads out of the package, is skipped with a warning.
+- The `skills` CLI runs its newest release once that release is 2 days old, the wait every other update has. It
+  used to run `skills@latest`, so a bad release reached every agent within the hour. The default `skills_cli` is
+  now `"skills"`, and `"skills@latest"` means the same; a version you pin runs as given. When npm can't be asked,
+  a run uses the release it used last, or skips the skill steps when there is none.
 - Codex's own version of a plugin from another marketplace is installed only once you approve it, under the key
   `plugin:codex:<old plugin>@<new plugin>`. It used to be installed first and checked afterwards; plugins can bring
   hooks and MCP servers. A dry run only says it would try it.

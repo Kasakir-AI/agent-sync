@@ -341,3 +341,28 @@ def test_plannotator_runs_your_own_command_from_the_config(tmp_path, monkeypatch
     calls, _ = plannotator_run(tmp_path, monkeypatch, cfg)
     assert ["my-plannotator", "upgrade"] in calls
     assert ["plannotator", "update"] not in calls
+
+
+def test_the_default_skills_cli_is_the_newest_settled_release(tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
+    from agent_sync import mcp
+
+    today = datetime.now(UTC).isoformat()
+    times = {"created": "2020-01-01T00:00:00Z", "1.4.0": "2020-01-01T00:00:00Z", "1.10.0": "2020-02-01T00:00:00Z",
+             "2.0.0-rc.1": "2020-03-01T00:00:00Z", "2.0.0": today}
+    monkeypatch.setattr(mcp, "npm_released", lambda package: times)
+    logs = []
+    cfg = Config(home=tmp_path)
+    assert tools.skills_cli(cfg, lambda *line: logs.append(line), dry=True) == "skills@1.10.0"
+    assert not (cfg.state_dir / tools.SKILLS_CLI_RECORD).exists()            # a dry run records nothing
+    assert tools.skills_cli(cfg, lambda *line: logs.append(line)) == "skills@1.10.0"
+    assert tools.skills_cli(Config(home=tmp_path, skills_cli="skills@2.0.0"), logs.append) == "skills@2.0.0"
+
+    times.clear()                                   # npm can't be asked: the release used last
+    assert tools.skills_cli(cfg, lambda *line: logs.append(line)) == "skills@1.10.0"
+    assert logs == [("info", "the skills CLI's releases could not be looked up; using skills@1.10.0, the one "
+                             "used last")]
+    (cfg.state_dir / tools.SKILLS_CLI_RECORD).unlink()
+    assert tools.skills_cli(cfg, lambda *line: logs.append(line)) is None
+    assert logs[-1][0] == "skip"

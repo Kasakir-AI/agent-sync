@@ -12,8 +12,9 @@ source = "claude"
 # A package with an agents/ folder also gets its agents mirrored.
 skill_packages = ["backnotprop/pstack"]
 
-# The skills CLI to run with npx. "skills@latest" always uses the newest release; pin a version to hold it.
-skills_cli = "skills@latest"
+# The skills CLI to run with npx. "skills" (or "skills@latest") uses its newest release once it is 2 days old, as
+# every other update waits; pin a version, such as "skills@1.2.3", to hold it.
+skills_cli = "skills"
 remove_dropped_skills = true   # uninstall skills a package no longer ships
 
 mirror_roles = true     # copy pstack's per-role model lines from the source tool's pstack-models file

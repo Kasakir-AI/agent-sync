@@ -34,7 +34,7 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -137,8 +137,11 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
                 removals = stack.enter_context(pending.during(cfg.state_dir, cfg.keep_installed, log, dry, scoped=True))
                 log("start", f"agent-sync {__version__}, source of truth: {cfg.source}"
                     + ("  (dry run: nothing is changed)" if dry else ""))
-                log("info", f"skills tool: {tools.skills(cfg.skills_cli, '--version')[1]}")
-                steps(cfg, log, work, dry, tools.UpdateState(), removals, stack)
+                updates = tools.UpdateState()
+                cfg.skills_cli = tools.skills_cli(cfg, log, updates, dry=dry) or ""
+                if cfg.skills_cli:
+                    log("info", f"skills tool: {tools.skills(cfg.skills_cli, '--version')[1]}")
+                steps(cfg, log, work, dry, updates, removals, stack)
     finally:
         try:
             guarded(log, "backup finalization", batch.close)
@@ -227,6 +230,19 @@ def guarded(log: Log, label: str, action: Callable[[], object], *owners: str) ->
             run.completed.update(owners)
 
 
+def update_skills(cfg: Config, log: Log, work: Path, dry: bool) -> None:
+    home, enabled = cfg.home, cfg.agents
+    sources = {str(meta.get("source")) for meta in skills.locked(home).values() if meta.get("source")}
+    kept, allowed = collision_answers(cfg, sources)
+    if dry:
+        tools.update_skills(log, dry, cfg.skills_cli, home=home, enabled=enabled, hold=kept)
+        return
+    # the updater writes to every agent it finds installed, not only the enabled ones
+    with skills.guard_installs(home, tuple(TOOLS), sources, set(allowed.values()), work) as guard:
+        guard.failed = not tools.update_skills(log, dry, cfg.skills_cli, home=home, enabled=enabled, hold=kept)
+    settle_collisions(log, guard, {})        # an approval stays until a package install applies it
+
+
 def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateState, removals: pending.Run,
           stack: ExitStack) -> None:
     """Every upkeep step, each in its own guard. Plugins update first, so the checks after them see one state."""
@@ -234,18 +250,9 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     if cfg.launcher and cfg.macos:
         guarded(log, "Desktop launcher",
                 lambda: log.lines(filter(None, [schedule.refresh_launcher(home, dry, tools.PATH)])))
-    guarded(log, "skill packages", lambda: sync_packages(cfg, log, work, dry), "skill", "agent")
-    def update_skills() -> None:
-        sources = {str(meta.get("source")) for meta in skills.locked(home).values() if meta.get("source")}
-        kept, allowed = collision_answers(cfg, sources)
-        if dry:
-            tools.update_skills(log, dry, cfg.skills_cli, home=home, enabled=enabled, hold=kept)
-            return
-        # the updater writes to every agent it finds installed, not only the enabled ones
-        with skills.guard_installs(home, tuple(TOOLS), sources, set(allowed.values()), work) as guard:
-            guard.failed = not tools.update_skills(log, dry, cfg.skills_cli, home=home, enabled=enabled, hold=kept)
-        settle_collisions(log, guard, {})        # an approval stays until a package install applies it
-    guarded(log, "skills update", update_skills)
+    if cfg.skills_cli:          # empty: no skills CLI release is known this run
+        guarded(log, "skill packages", lambda: sync_packages(cfg, log, work, dry), "skill", "agent")
+        guarded(log, "skills update", lambda: update_skills(cfg, log, work, dry))
     if cfg.plugin_skills:
         log("WARN", "plugin_skills is no longer used: Cursor loads Claude Code plugins' skills itself, so copies "
             "made it load them twice. To give Codex a plugin's skills, install the plugin in Codex "
@@ -925,7 +932,10 @@ def install_skills(cfg: Config, chosen: list, root: Path | None) -> int:
         if not held:
             print("another agent-sync run is in progress. Try again when it finishes.", file=sys.stderr)
             return 1
-        return _install_skills(cfg, chosen, root)
+        cli = tools.skills_cli(cfg, lambda _kind, text: print(f"  {text}", file=sys.stderr))
+        if cli is None:
+            return 1
+        return _install_skills(replace(cfg, skills_cli=cli), chosen, root)
 
 
 def _install_skills(cfg: Config, chosen: list, root: Path | None) -> int:

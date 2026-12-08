@@ -12,7 +12,7 @@ import pytest
 from agent_sync import backups, cli, pending, tools
 from agent_sync.config import Config, parse
 
-SKILLS_UPDATE = ["npx", "-y", "--prefer-online", "skills@latest", "update", "-g", "-y"]
+SKILLS_UPDATE = ["npx", "-y", "--prefer-online", "skills@1.0.0", "update", "-g", "-y"]   # conftest's release
 SKILLS_CHECK = (*SKILLS_UPDATE[:4], "check", "-g")
 BREW_UPDATE = ["brew", "update", "-q"]
 BREW_CASKS = ("brew", "outdated", "--cask", "--greedy", "--quiet")
@@ -197,6 +197,20 @@ def test_run_updates_global_skills_once_after_packages(tmp_path, monkeypatch, co
         assert commands.ran.count([*SKILLS_UPDATE, "example"]) == 1
 
 
+def test_a_run_skips_skill_steps_when_no_skills_cli_release_is_known(tmp_path, monkeypatch, commands, capsys):
+    from agent_sync import mcp
+
+    monkeypatch.setattr(mcp, "npm_released", lambda package: {})        # npm can't be asked; no earlier run
+    cfg = Config(home=tmp_path, skill_packages=["team/one"], update_clis=False, update_plugins=False,
+                 update_self=False)
+    monkeypatch.setattr(cli, "load", lambda: cfg)
+    monkeypatch.setattr(cli, "online", lambda: True)
+    monkeypatch.setattr(tools, "checkout", lambda *args: pytest.fail("fetched a package"))
+    cli.run(force=True, echo=True)
+    assert not [args for args in commands.ran if args[:1] == ["npx"]]
+    assert "no earlier run used one; skills are not installed or updated this run" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(("cli_name", "report"), [
     ("skills@latest", "Checking for skill updates…\n✓ All global skills are up to date\n"),
     ("skills@1.4.5", "Checking for skill updates...\n\nChecking 1 skill(s) for updates...\n\n"
@@ -224,7 +238,7 @@ def test_global_skills_check_failure_leaves_installed_skills_alone(tmp_path, com
     root = tmp_path / "backups"
 
     with backups.during(tmp_path, root):
-        tools.update_skills(commands.log, False, "skills@latest", home=tmp_path)
+        tools.update_skills(commands.log, False, SKILLS_UPDATE[3], home=tmp_path)
         assert not root.exists()
 
     assert commands.ran == []
@@ -252,7 +266,7 @@ def test_global_skill_update_backs_up_only_reported_installs(tmp_path, monkeypat
 
     monkeypatch.setattr(tools, "sh", sh)
     with backups.during(tmp_path, root):
-        tools.update_skills(commands.log, False, "skills@latest", home=tmp_path)
+        tools.update_skills(commands.log, False, SKILLS_UPDATE[3], home=tmp_path)
 
     assert changed.read_text() == "updated"
 

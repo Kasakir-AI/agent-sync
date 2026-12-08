@@ -86,7 +86,7 @@ def test_install_pins_each_skill_to_its_checked_commit(tmp_path, monkeypatch):
     cfg = cli.Config(home=home, agents=("claude", "codex"))
     assert cli.install_skills(cfg, [skill("docker-expert")], project) == 0
     (args, cwd), = ran
-    assert args[:4] == ["npx", "-y", cfg.skills_cli, "add"]
+    assert args[:4] == ["npx", "-y", "skills@1.0.0", "add"]           # the settled release, not @latest
     assert args[4] == f"https://github.com/org/skills/tree/{'a' * 40}/skills/docker-expert"
     assert "-g" not in args and cwd == project                    # into the project by default
 

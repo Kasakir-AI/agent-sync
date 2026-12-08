@@ -28,7 +28,7 @@ To edit the file yourself, start from [`config.example.toml`](../config.example.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `skill_packages` | `["backnotprop/pstack"]` | GitHub skill packages (`owner/repo`) to install, with their `agents/` subagents. |
-| `skills_cli` | `"skills@latest"` | The `skills` CLI that `npx` runs. Pin a version to hold it. |
+| `skills_cli` | `"skills"` | The `skills` CLI that `npx` runs: its newest release once it is 2 days old (`"skills@latest"` means the same). When npm can't be asked, the release used last. Pin a version, such as `"skills@1.2.3"`, to hold it. |
 | `remove_dropped_skills` | `true` | Uninstall skills that a package no longer ships. |
 | `mirror_skills` | `true` | Copy your own skills from the source agent to the others. |
 | `skip_skills` | `[]` | Your own skills that stay in the source agent only. |

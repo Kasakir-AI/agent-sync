@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from functools import cache
 from importlib import metadata
@@ -67,6 +68,47 @@ def checkout(package: str, dest: Path) -> tuple[int, str]:
         return (code, out) if code else sh(["git", "-C", str(dest), "reset", "-q", "--hard", "origin/HEAD"])
     dest.parent.mkdir(parents=True, exist_ok=True)
     return sh(["git", "clone", "-q", "--depth", "1", f"https://github.com/{package}.git", str(dest)])
+
+
+SKILLS_CLI_DEFAULTS = ("skills", "skills@latest")     # `skills_cli` values that mean "the newest settled release"
+SKILLS_CLI_RECORD = "skills-cli-version"               # in the state folder: the release a run used last
+RELEASE = re.compile(r"\d+\.\d+\.\d+")                  # not a pre-release
+
+
+def skills_cli(cfg, log, state: UpdateState | None = None, *, dry: bool = False) -> str | None:
+    """The `skills` CLI for npx to run. A version set in `skills_cli` runs as given. The default runs the newest
+    release that is mcp.SETTLE_DAYS old, as every other update waits; when npm can't say, the release used last.
+    None: neither is known, so nothing runs it."""
+    if cfg.skills_cli not in SKILLS_CLI_DEFAULTS:
+        return cfg.skills_cli
+    from . import writes
+
+    record = cfg.state_dir / SKILLS_CLI_RECORD
+    now = time.time()
+    try:
+        released = (state or UpdateState()).npm.released("skills")
+    except OSError:                     # no temporary npm cache: the lookup fails like an offline one
+        released = {}
+    settled = [version for version, stamp in released.items()
+               if RELEASE.fullmatch(version) and mcp.settled(stamp, now)]
+    if settled:
+        version = max(settled, key=mcp.numbers)
+        if not dry and not system.is_link(record):
+            try:
+                writes.update_text(record, lambda _text: version + "\n", new_mode=0o600)
+            except (OSError, ValueError) as error:          # only the fallback is lost
+                log("info", f"could not record the skills CLI release: {error}")
+        return f"skills@{version}"
+    try:
+        last = "" if system.is_link(record) else record.read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        last = ""
+    if RELEASE.fullmatch(last):
+        log("info", f"the skills CLI's releases could not be looked up; using skills@{last}, the one used last")
+        return f"skills@{last}"
+    log("skip", "the skills CLI's releases could not be looked up, and no earlier run used one; skills are not "
+        "installed or updated this run")
+    return None
 
 
 def skills(cli: str, *args: str) -> tuple[int, str]:

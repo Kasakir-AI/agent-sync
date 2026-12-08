@@ -28,7 +28,7 @@ class Config:
     source: str = "claude"                                   # the tool whose setup the others mirror
     agents: list[str] = field(default_factory=lambda: list(registry.DEFAULT_AGENTS))
     skill_packages: list[str] = field(default_factory=lambda: ["backnotprop/pstack"])
-    skills_cli: str = "skills@latest"                        # https://www.npmjs.com/package/skills
+    skills_cli: str = "skills"          # https://www.npmjs.com/package/skills; "skills": its newest settled release
     remove_dropped_skills: bool = True                       # uninstall package skills the package no longer ships
     agent_models: AgentModels = field(default_factory=AgentModels)
     agent_notes: dict[str, str] = field(default_factory=dict)  # agent name -> text added to the end of its prompt

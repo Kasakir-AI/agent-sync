@@ -16,8 +16,8 @@ agent-sync runs on your own computer with your permissions.
 
 - **Skill packages are code your agents follow.** A package in `skill_packages` installs for every agent you keep
   in step. List only packages you trust, and read what changed when they update.
-- **The `skills` CLI follows its newest release by default.** The default is `skills_cli = "skills@latest"`. Pin a
-  version, such as `"skills@1.9.0"`, to review updates first.
+- **The `skills` CLI follows its newest release once it is 2 days old.** That is the default, `skills_cli =
+  "skills"` (`"skills@latest"` means the same). Pin a version, such as `"skills@1.9.0"`, to review updates first.
 - **Updates stay within the major version you have.** This covers pinned MCP packages, the programs MCP servers
   run and global tools. A release must be at least 2 days old before agent-sync installs it, so a broken or
   compromised release does not reach every agent the hour it is published. Homebrew releases have no wait,
