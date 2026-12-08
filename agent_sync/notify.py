@@ -284,14 +284,14 @@ def _inbox_command(action: str, key: str) -> str:
     return f"agent-sync pending --{action} {shlex.quote(key)}"
 
 
+FENCE_RUN = re.compile(r"([`~:])\1{2,}")     # a run that could open a code fence or a `:::` block
+
+
 def _inbox_line(text: str) -> str:
     """Untrusted text (names, descriptions, warnings) as one line of Inbox Markdown that can't embed an image or
     HTML, open a code fence, or start or end a `:::` block."""
-    line = " ".join(text.splitlines())
-    for markup, literal in (("![", "!&#91;"), ("<", "&lt;"), ("```", "&#96;&#96;&#96;"), ("~~~", "&#126;~~"),
-                            (":::", "&#58;::")):
-        line = line.replace(markup, literal)
-    return line
+    line = " ".join(text.splitlines()).replace("![", "!&#91;").replace("<", "&lt;")
+    return FENCE_RUN.sub(lambda run: "".join(f"&#{ord(char)};" for char in run[0]), line)
 
 
 def _inbox_body(warnings: list[str], removals: dict[str, str]) -> str:

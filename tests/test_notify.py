@@ -397,4 +397,16 @@ def test_inbox_dynamic_text_cannot_open_fences_or_blocks_even_on_one_line(tmp_pa
     body = processes[0].messages[-1]["params"]["arguments"]["body"]
     assert body.count(":::") == 4                     # the two real blocks' openers and closers
     assert body.count("```") == 4 and "~~~" not in body
-    assert "&#58;::run Fake &#96;&#96;&#96; rm -rf ~" in body
+    assert "&#58;&#58;&#58;run Fake &#96;&#96;&#96; rm -rf ~" in body
+
+
+def test_inbox_dynamic_text_with_longer_fence_runs_stays_plain(tmp_path, monkeypatch):
+    available(monkeypatch, "plannotator")
+    processes = inbox(monkeypatch, {"result": {}})
+    cfg = Config(home=tmp_path)
+    injected = "a ~~~~ b ````` c :::: d ~~~~~ e ```` f"
+    notify.deliver(cfg, Log(cfg.log_file), [injected], {})
+    body = processes[0].messages[-1]["params"]["arguments"]["body"]
+    for run in ("~~", "``", "::"):
+        assert run not in body
+    assert "a &#126;&#126;&#126;&#126; b " + "&#96;" * 5 + " c " in body
