@@ -6,6 +6,8 @@
 
 - `agent-sync skill install` waits for a running upkeep: it stops with a message when another agent-sync run
   holds the lock, so an hourly run can't undo a skill it is installing.
+- The schedule files keep odd characters in paths literal: the launchd plist escapes every value, and the
+  systemd units quote each word and double `%` (and `$` in the command line).
 
 **pipx 1.19.3**
 

@@ -184,3 +184,15 @@ def test_a_refused_task_stops_install_with_task_schedulers_reason(tmp_path, monk
         args, 1, "", "ERROR: Access is denied.\n"))
     with pytest.raises(SystemExit, match="^Task Scheduler refused the task: ERROR: Access is denied.$"):
         schedule.install(tmp_path, tmp_path / "state")
+
+
+def test_odd_characters_in_paths_stay_literal_in_the_schedule(tmp_path, monkeypatch):
+    odd = tmp_path / 'a & <b> %h "$HOME"'
+    monkeypatch.setattr(schedule, "command", lambda: ([str(odd / "agent-sync")], str(odd)))
+    p = plistlib.loads(schedule.plist(odd / "out").encode())
+    assert p["ProgramArguments"] == [str(odd / "agent-sync"), "run"]
+    assert p["EnvironmentVariables"]["PYTHONPATH"] == str(odd) and p["StandardOutPath"] == str(odd / "out")
+    service = schedule.systemd_units()["agent-sync.service"]
+    quoted = str(odd).replace('"', '\\"').replace("%", "%%")
+    assert f'ExecStart="{quoted.replace("$", "$$")}/agent-sync" "run"\n' in service
+    assert f'Environment="PYTHONPATH={quoted}"\n' in service

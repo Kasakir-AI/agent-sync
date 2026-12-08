@@ -79,16 +79,23 @@ def plist(log_out: Path) -> str:
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
   <key>LowPriorityIO</key><true/>
-  <key>StandardOutPath</key><string>{log_out}</string>
-  <key>StandardErrorPath</key><string>{log_out}</string>
+  <key>StandardOutPath</key><string>{escape(str(log_out))}</string>
+  <key>StandardErrorPath</key><string>{escape(str(log_out))}</string>
 </dict></plist>
 """
 
 
+def unit_word(value: str, in_command: bool = True) -> str:
+    """One double-quoted word for a systemd unit file: `%` starts a specifier there and, in a command line, `$` a
+    variable, so both are doubled."""
+    value = value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    return '"' + (value.replace("$", "$$") if in_command else value) + '"'
+
+
 def systemd_units() -> dict[str, str]:
     cmd, pythonpath = command()
-    exec_start = " ".join(shlex.quote(a) for a in [*cmd, "run"])
-    env = f'Environment="PYTHONPATH={pythonpath}"\n' if pythonpath else ""
+    exec_start = " ".join(unit_word(a) for a in [*cmd, "run"])
+    env = f"Environment={unit_word(f'PYTHONPATH={pythonpath}', in_command=False)}\n" if pythonpath else ""
     return {
         "agent-sync.service": f"""[Unit]
 Description=agent-sync: keep your AI coding agents in step
