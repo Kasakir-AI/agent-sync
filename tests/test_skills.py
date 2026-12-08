@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -356,3 +357,27 @@ def test_a_package_skills_folder_never_leads_out_of_the_package(tmp_path):
     make_skill(nested / "skills", "kept")
     (nested / "skills/away").symlink_to(outside)               # a link inside the skills folder that leaves it
     assert skills.shipped(nested) == ["kept"]
+
+
+def test_an_unreadable_copy_counts_as_changed_and_the_other_skills_still_sync(tmp_path, monkeypatch):
+    claude, shared = tmp_path / ".claude/skills", tmp_path / ".agents/skills"
+    make_skill(claude, "locked")
+    (claude / "locked/notes.txt").write_text("notes")
+    make_skill(claude, "open")
+    assert len(skills.mirror(tmp_path, "claude")) == 2
+    unreadable = shared / "locked/notes.txt"
+    read_bytes = Path.read_bytes
+
+    def refuse(path):
+        if path == unreadable:
+            raise PermissionError(13, "Permission denied", str(path))
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    (claude / "open/SKILL.md").write_text("changed")
+    state = tmp_path / "state"
+    with pending.during(state, [], lambda *_: None, False):
+        out = skills.mirror(tmp_path, "claude")
+    assert f"copied skill open to {shared}" in out
+    assert (shared / "open/SKILL.md").read_text() == "changed"
+    assert list(pending.load(state)) == ["skill-copy:.agents/skills:locked"]

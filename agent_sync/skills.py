@@ -57,17 +57,26 @@ def tree_digest(folder: Path) -> str:
     return digest.hexdigest()
 
 
+def copy_digest(dest: Path) -> str | None:
+    """tree_digest of a copy, or None when a file in it can't be read: such a copy matches nothing."""
+    try:
+        return tree_digest(dest)
+    except OSError:
+        return None
+
+
 def edited(dest: Path, home: Path) -> bool:
     """A digest or the previous source can establish that a copy is unchanged."""
     lines = marker_text(dest).splitlines()
     recorded = next((line.removeprefix(DIGEST) for line in lines[1:] if line.startswith(DIGEST)), None)
     if recorded is not None:
-        return recorded != tree_digest(dest)
+        return recorded != copy_digest(dest)
     if not lines or not lines[0].startswith(COPY_MARK):
         return True
     previous = Path(lines[0].removeprefix(COPY_MARK))
     return not (previous.is_absolute() and inside(home, previous) and previous.resolve() != dest.resolve()
-                and (previous / "SKILL.md").is_file() and tree_digest(previous) == tree_digest(dest))
+                and (previous / "SKILL.md").is_file()
+                and (digest := copy_digest(dest)) is not None and copy_digest(previous) == digest)
 
 
 def folders(home: Path, enabled=DEFAULT_AGENTS) -> dict[str, Path]:
@@ -210,7 +219,7 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
                 continue                                   # another skill has its name: an existing copy stays
             digest = tree_digest(src)
             mark = f"{COPY_MARK}{src}\n{DIGEST}{digest}\n"
-            if dest.exists() and tree_digest(dest) == digest:
+            if dest.exists() and copy_digest(dest) == digest:
                 if marker_text(dest) != mark and not dry:
                     backups.save(dest)
                     # same files from a new place (a plugin's new version)
