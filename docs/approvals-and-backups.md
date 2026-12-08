@@ -15,8 +15,10 @@ A run never does these until you approve:
 - Replace a status line of yours.
 - Install a new major version of a program, unless `global_major_updates` or `mcp_major_updates` is on.
 - Share Claude Code's memory with the other agents.
-- Turn on removing exact duplicates (`fix_duplicates`), asked once under the key `setting:fix_duplicates`.
-  Approving turns it on; keeping leaves it off. The answer is saved in your settings and never asked again.
+- Turn on removing exact duplicates (`fix_duplicates`), asked once as "agent-sync: remove exact duplicate
+  skills?". Turn on saves `true` and Leave it off saves `false`, so it is never asked again. With no answer
+  nothing is removed, the run warns, and the Inbox buttons run `agent-sync pending --approve` or `--keep`
+  `setting:fix_duplicates`.
 
 ## How you are asked
 

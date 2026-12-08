@@ -318,7 +318,8 @@ def test_macos_memory_window_retries_after_dismissal(memory_upkeep, monkeypatch)
     assert load().mirror_memory is False and not dest.exists()
     assert main(["run", "--force"]) == 0
     assert len(calls) == 2
-    assert all('buttons {"Don\'t share", "Share"}' in args[2] for args, _ in calls)
+    assert all(args[-4:] == ["agent-sync: share memory notes?", args[-3], "Don't share", "Share"]
+               and args[-3].startswith("Share Claude Code's memory notes") for args, _ in calls)
 
 
 @pytest.mark.parametrize("marker", ["", "[]", '{"files":{"workspace.md":"bad"}}'])

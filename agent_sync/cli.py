@@ -195,34 +195,45 @@ def clean_up(cfg: Config, log: Log, current: Path | None, dry: bool, now: dateti
 GUARDED = (OSError, ValueError, TypeError, KeyError)   # JSON and Unicode decode errors are ValueErrors
 
 
-def ask_to_share_memory(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> None:
-    if (question := memory.question(cfg)) is None:
-        return
+DUPLICATES = notify.Choice(        # the one-time fix_duplicates question
+    "agent-sync: remove exact duplicate skills?",
+    "Turn on automatic removal of exact duplicate skills and MCP entries?",
+    "agent-sync removes a loose skill folder or a repeated MCP entry only when an identical copy that gets updates "
+    "exists and every agent keeps loading it. It backs the copy up first.\n"
+    "You can change this later with fix_duplicates in config.toml.",
+    "Turn on", "Leave it off")
+
+
+def ask_once(cfg: Config, log: Log, dry: bool, stack: ExitStack, setting: str, key: str, choice: notify.Choice,
+             waiting: tuple[str, str]) -> None:
+    """Ask `choice` while `setting` is unset and save the answer, yes or no, so it is never asked again. With no
+    answer the setting stays unset, `waiting` (a log kind and line) says so, and the Inbox gets the question, whose
+    buttons run `agent-sync pending --approve/--keep key`."""
     if dry:
-        log("info", f"Would ask: {question} [y/N]")
+        log("info", f"Would ask: {choice.question} [y/N]")
         return
-    answer = notify.memory_choice(cfg, log, question)
+    answer = notify.ask(cfg, log, choice)
     if answer is None:
-        log("info", "Memory sharing is waiting for your choice. No memory was shared this run.")
-        stack.callback(notify.memory_inbox, cfg, log, question, memory.CHOICE)
+        log(*waiting)
+        stack.callback(notify.ask_in_inbox, cfg, log, choice, key)
         return
-    save_setting(cfg.home, "mirror_memory", answer)
-    cfg.mirror_memory = answer
+    save_setting(cfg.home, setting, answer)
+    setattr(cfg, setting, answer)
 
 
-def fix_duplicates(cfg: Config, log: Log, dry: bool) -> bool:
-    """`fix_duplicates`, or while it is unset, the one-time question's answer (nothing is removed until it is yes)."""
-    if cfg.fix_duplicates is not None:
-        pending.removed(duplicates.SETTING)       # answered in the config: drop a question asked before
-        return cfg.fix_duplicates
-    if dry:
-        log("info", f"Would ask: {pending.question(duplicates.QUESTION)} [y/N]")
-    elif pending.due(duplicates.SETTING, duplicates.QUESTION, warn=False, by_key=True):
-        save_setting(cfg.home, "fix_duplicates", True)
-        pending.removed(duplicates.SETTING)
-        cfg.fix_duplicates = True
-        return True
-    return False
+def ask_to_share_memory(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> None:
+    if (question := memory.question(cfg)) is not None:
+        ask_once(cfg, log, dry, stack, "mirror_memory", memory.CHOICE,
+                 notify.Choice("agent-sync: share memory notes?", question, "", "Share", "Don't share"),
+                 ("info", "Memory sharing is waiting for your choice. No memory was shared this run."))
+
+
+def ask_to_fix_duplicates(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> None:
+    if cfg.fix_duplicates is None:
+        ask_once(cfg, log, dry, stack, "fix_duplicates", duplicates.SETTING, DUPLICATES,
+                 ("WARN", "Removing exact duplicates is waiting for your choice, so none were removed this run. "
+                          f"Answer the question, run `agent-sync pending --approve {duplicates.SETTING}` (or --keep), "
+                          "or set fix_duplicates in config.toml."))
 
 
 def guarded(log: Log, label: str, action: Callable[[], object], *owners: str) -> None:
@@ -280,9 +291,8 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
             log("ok", "your own skills mirrored")
         guarded(log, "your own skills", mirror_skills, "skill-copy")
 
-    answer = [False]
-    guarded(log, "duplicate removal setting", lambda: answer.__setitem__(0, fix_duplicates(cfg, log, dry)))
-    fix = answer[0]
+    guarded(log, "duplicate removal setting", lambda: ask_to_fix_duplicates(cfg, log, dry, stack))
+    fix = cfg.fix_duplicates is True
 
     def duplicate_skills() -> None:
         fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,
@@ -662,7 +672,7 @@ def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: boo
             approve = [key for key in approve if key != memory.CHOICE]
             keep = [key for key in keep if key != memory.CHOICE]
         entries = pending.load(cfg.state_dir)
-        answerable = {duplicates.SETTING} if cfg.fix_duplicates is None else set()   # asked yet or not
+        answerable = {duplicates.SETTING} if cfg.fix_duplicates is None else set()
         unknown = sorted((set(approve) | set(keep)) - entries.keys() - answerable)
         if unknown:
             print(f"Unknown pending removal key(s): {', '.join(unknown)}", file=sys.stderr)
@@ -674,12 +684,10 @@ def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: boo
         if any(setting):
             approve = [key for key in approve if key != duplicates.SETTING]
             keep = [key for key in keep if key != duplicates.SETTING]
-            entries.pop(duplicates.SETTING, None)
         if share or decline or keep or any(setting):
             stack.enter_context(backups.during(cfg.home, cfg.state_dir / "backups"))
         if any(setting):
             save_setting(cfg.home, "fix_duplicates", setting[0])
-            system.write_private_json(cfg.state_dir / pending.FILENAME, entries)
         if share or decline:
             save_setting(cfg.home, "mirror_memory", share)
         if approve or keep:

@@ -194,6 +194,7 @@ def test_odd_characters_in_paths_stay_literal_in_the_schedule(tmp_path, monkeypa
     assert p["ProgramArguments"] == [str(odd / "agent-sync"), "run"]
     assert p["EnvironmentVariables"]["PYTHONPATH"] == str(odd) and p["StandardOutPath"] == str(odd / "out")
     service = schedule.systemd_units()["agent-sync.service"]
-    quoted = str(odd).replace('"', '\\"').replace("%", "%%")
-    assert f'ExecStart="{quoted.replace("$", "$$")}/agent-sync" "run"\n' in service
-    assert f'Environment="PYTHONPATH={quoted}"\n' in service
+    def quoted(path):       # a backslash (in a Windows path) is escaped too, then `"` and `%`
+        return str(path).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    assert f'ExecStart="{quoted(odd / "agent-sync").replace("$", "$$")}" "run"\n' in service
+    assert f'Environment="PYTHONPATH={quoted(odd)}"\n' in service

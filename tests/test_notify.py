@@ -240,9 +240,11 @@ def test_windows_memory_question_asks_share_or_dont_share(tmp_path, monkeypatch,
     available(monkeypatch, "powershell")
     calls = dialogs(monkeypatch, (0, reply))
     cfg = Config(home=tmp_path)
-    assert notify.memory_choice(cfg, Log(cfg.log_file), "Share memory between the agents?") is answer
+    choice = notify.Choice("agent-sync: share memory notes?", "Share memory between the agents?", "", "Share",
+                           "Don't share")
+    assert notify.ask(cfg, Log(cfg.log_file), choice) is answer
     data = dialog_data(calls[0])
-    assert data["text"] == "Share memory between the agents?"
+    assert data["text"] == "Share memory between the agents?" and data["title"] == choice.title
     assert data["buttons"] == ["Share", "Don't share"] and data["default"] == "Don't share"
 
 

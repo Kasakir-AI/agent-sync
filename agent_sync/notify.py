@@ -50,13 +50,12 @@ on run argv
     return answer
 end run
 """
-SHARE = "Share"
-DECLINE = "Don't share"
-MACOS_MEMORY = """
+# A yes/no question: argv is the title, the text, the no button (the default) and the yes button.
+MACOS_CHOICE = """
 on run argv
     with timeout of 43200 seconds
-        set answer to display dialog (item 1 of argv) with title "agent-sync" ¬
-            buttons {"Don't share", "Share"} default button "Don't share" giving up after 43200
+        set answer to display dialog (item 2 of argv) with title (item 1 of argv) ¬
+            buttons {item 3 of argv, item 4 of argv} default button (item 3 of argv) giving up after 43200
     end timeout
     if gave up of answer then return ""
     return button returned of answer
@@ -172,8 +171,22 @@ def _macos(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set
     return approved, bool(clicked and not timed_out)
 
 
-def _macos_memory(log: Log, question: str) -> str | None:
-    return _dialog(log, ["osascript", "-e", MACOS_MEMORY, "--", question])
+class Choice(NamedTuple):
+    """A question asked once and saved as a setting: a title, the question, a few lines on what it means, and the
+    labels of its yes and no buttons."""
+    title: str
+    question: str
+    detail: str
+    yes: str
+    no: str
+
+    @property
+    def text(self) -> str:
+        return f"{self.question}\n\n{self.detail}" if self.detail else self.question
+
+
+def _macos_choice(log: Log, choice: Choice) -> str | None:
+    return _dialog(log, ["osascript", "-e", MACOS_CHOICE, "--", choice.title, choice.text, choice.no, choice.yes])
 
 
 def _linux(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set[str], bool]:
@@ -194,9 +207,9 @@ def _linux(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set
     return approved, clicked is not None
 
 
-def _linux_memory(log: Log, question: str) -> str | None:
-    return _dialog(log, ["zenity", "--list", "--title=agent-sync", f"--text={question}", "--column=Choice",
-                         f"--timeout={DIALOG_TIMEOUT}", "--", SHARE, DECLINE])
+def _linux_choice(log: Log, choice: Choice) -> str | None:
+    return _dialog(log, ["zenity", "--list", f"--title={choice.title}", f"--text={choice.text}", "--column=Choice",
+                         f"--timeout={DIALOG_TIMEOUT}", "--", choice.yes, choice.no])
 
 
 def _windows_dialog(log: Log, title: str, text: str, buttons: list[str], default: str,
@@ -224,34 +237,37 @@ def _windows(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[s
     return approved, clicked == "OK"
 
 
-def _windows_memory(log: Log, question: str) -> str | None:
-    return _windows_dialog(log, "agent-sync", question, [SHARE, DECLINE], DECLINE)[0]
+def _windows_choice(log: Log, choice: Choice) -> str | None:
+    return _windows_dialog(log, choice.title, choice.text, [choice.yes, choice.no], choice.no)[0]
 
 
-def _terminal_memory(_log: Log, question: str) -> bool | None:
-    answer = input(f"{question} [y/N] ").strip().lower()
+def _terminal_choice(_log: Log, choice: Choice) -> bool | None:
+    print(f"\n{choice.title}")
+    if choice.detail:
+        print(choice.detail)
+    answer = input(f"{choice.question} [y/N] ").strip().lower()
     return {"y": True, "yes": True, "n": False, "no": False, "": False}.get(answer)
 
 
-def _shared(ask: Callable[[Log, str], str | None]) -> Callable[[Log, str], bool | None]:
-    """A dialog's memory question as an answer: Share, Don't share, or None when it was dismissed."""
-    return lambda log, question: {SHARE: True, DECLINE: False}.get((ask(log, question) or "").strip())
+def _clicked(ask: Callable[[Log, Choice], str | None]) -> Callable[[Log, Choice], bool | None]:
+    """A dialog's button as an answer: yes, no, or None when it was dismissed."""
+    return lambda log, choice: {choice.yes: True, choice.no: False}.get((ask(log, choice) or "").strip())
 
 
 class Channel(NamedTuple):
     """One way to reach the user: whether it can now, then how it asks about removals and warnings and how it asks
-    the memory-sharing question."""
+    a one-time choice."""
     available: Callable[[], bool]
     deliver: Callable[[Log, list[str], dict[str, str]], tuple[set[str], bool]]
-    memory: Callable[[Log, str], bool | None]
+    choice: Callable[[Log, Choice], bool | None]
 
 
 CHANNELS: tuple[Channel, ...] = (
-    Channel(lambda: in_terminal(), _terminal, _terminal_memory),
-    Channel(lambda: system.MACOS and bool(find_command("osascript")), _macos, _shared(_macos_memory)),
+    Channel(lambda: in_terminal(), _terminal, _terminal_choice),
+    Channel(lambda: system.MACOS and bool(find_command("osascript")), _macos, _clicked(_macos_choice)),
     Channel(lambda: system.LINUX and bool(os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
-            and bool(find_command("zenity")), _linux, _shared(_linux_memory)),
-    Channel(lambda: system.WINDOWS and bool(find_command("powershell")), _windows, _shared(_windows_memory)),
+            and bool(find_command("zenity")), _linux, _clicked(_linux_choice)),
+    Channel(lambda: system.WINDOWS and bool(find_command("powershell")), _windows, _clicked(_windows_choice)),
 )
 
 
@@ -260,19 +276,22 @@ def _channel(cfg: Config) -> Channel | None:
     return next((channel for channel in (CHANNELS if cfg.notify else CHANNELS[:1]) if channel.available()), None)
 
 
-def memory_choice(cfg: Config, log: Log, question: str) -> bool | None:
+def ask(cfg: Config, log: Log, choice: Choice) -> bool | None:
+    """The answer to a one-time choice: yes, no, or None when nobody could answer or it was dismissed."""
     try:
         channel = _channel(cfg)
-        return channel.memory(log, question) if channel else None
+        return channel.choice(log, choice) if channel else None
     except (EOFError, KeyboardInterrupt):
         return None
 
 
-def memory_inbox(cfg: Config, log: Log, question: str, key: str) -> None:
+def ask_in_inbox(cfg: Config, log: Log, choice: Choice, key: str) -> None:
+    """Post a choice nobody answered to the Inbox: its yes button runs `pending --approve key`, its no `--keep`."""
     if cfg.notify and (command := find_command("plannotator")):
         buttons = [f":::run\n{label}\n\n```\n{_inbox_command(action, key)}\n```\n:::"
-                   for action, label in (("approve", SHARE), ("keep", DECLINE))]
-        _post_inbox(command, cfg, log, "\n\n".join([question, *buttons]), uuid.uuid4().hex)
+                   for action, label in (("approve", choice.yes), ("keep", choice.no))]
+        _post_inbox(command, cfg, log, "\n\n".join([f"## {choice.title}", choice.text, *buttons]),
+                    uuid.uuid4().hex)
 
 
 def _inbox_command(action: str, key: str) -> str:
@@ -298,13 +317,10 @@ def _inbox_body(warnings: list[str], removals: dict[str, str]) -> str:
     parts = ["\n".join(f"- {_inbox_line(warning)}" for warning in sorted(warnings))] if warnings else []
     for key, what in sorted(removals.items()):
         label = _inbox_line(what)
-        choices = ((("approve", f"Approve: {label}", "Press to turn this on."),
-                    ("keep", "Leave it off", "Press to leave this off and stop asking about it."))
-                   if key.startswith("setting:") else
-                   (("approve", f"Approve: {pending.change(label)}",
-                     "agent-sync asks before removing anything or installing a new major version. "
-                     "Press to let the next run do it."),
-                    ("keep", f"Keep: {label}", "Press to keep this item and stop asking about it.")))
+        choices = (("approve", f"Approve: {pending.change(label)}",
+                    "agent-sync asks before removing anything or installing a new major version. "
+                    "Press to let the next run do it."),
+                   ("keep", f"Keep: {label}", "Press to keep this item and stop asking about it."))
         for action, title, detail in choices:
             parts.append(f":::run\n{title}\n{detail}\n\n```\n{_inbox_command(action, key)}\n```\n:::")
     return "\n\n".join(parts)

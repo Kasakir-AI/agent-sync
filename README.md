@@ -136,7 +136,8 @@ one you wrote, upkeep puts yours back and asks whether the package's version sho
   [Plannotator](https://github.com/backnotprop/plannotator) Inbox when you have it.
 - Exact duplicates can go without a question each time, after a backup: a loose skill folder with the same files
   as a plugin's skill, a package install or a built-in skill, and a repeated MCP entry in one settings file. The
-  first run after you update asks once whether to turn this on; until you answer, nothing is removed.
+  first run after you update asks once, "agent-sync: remove exact duplicate skills?". Turn on or Leave it off
+  is saved and never asked again; until you answer, nothing is removed and each run ends with a warning.
   `fix_duplicates = true` or `false` in the settings answers it for you.
 - Before a run changes a file, it saves the original. `agent-sync restore` puts a backup back. Backups are
   kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`).

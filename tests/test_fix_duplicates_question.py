@@ -1,11 +1,12 @@
-"""`fix_duplicates` unset: upkeep asks once whether to remove exact duplicates, and removes nothing until yes."""
+"""`fix_duplicates` unset: upkeep asks once whether to remove exact duplicates. Yes saves true and No saves false,
+so it is never asked again; with no answer the setting stays unset and nothing is removed."""
 import pytest
 
-from agent_sync import cli, duplicates, notify, pending
+from agent_sync import cli, duplicates, notify
 from agent_sync.config import config_path, load
 from tests.test_duplicates import loose_copy, package
 
-QUESTION = "Turn on removing exact duplicates"
+QUESTION = cli.DUPLICATES.question
 
 
 @pytest.fixture
@@ -17,8 +18,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.tools, "skills", lambda *args: (0, "test"))
     monkeypatch.setattr(cli.membership, "available", lambda _: {})
     monkeypatch.setattr(cli, "update_skills", lambda *args: None)
-    monkeypatch.setattr(notify.sys.stdin, "isatty", lambda: True)
-    monkeypatch.setattr(notify.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(notify, "in_terminal", lambda: True)
     config = config_path(tmp_path)
     config.parent.mkdir(parents=True)
     base = ('agents = ["claude", "codex"]\nskill_packages = []\nmirror_roles = false\nmirror_skills = false\n'
@@ -29,13 +29,18 @@ def setup(tmp_path, monkeypatch):
     loose_copy(tmp_path, "grilling")
     prompts: list[str] = []
 
-    def run(reply: str = "") -> list[str]:
-        """One upkeep run that answers the question with `reply`; returns the questions it asked."""
+    def run(reply: str | BaseException = "") -> list[str]:
+        """One upkeep run that answers the question with `reply` (an exception: no answer); returns the questions
+        it asked."""
         prompts.clear()
 
         def ask(prompt):
             prompts.append(prompt)
-            return reply if prompt.startswith(QUESTION) else ""
+            if not prompt.startswith(QUESTION):
+                return ""
+            if isinstance(reply, BaseException):
+                raise reply
+            return reply
         monkeypatch.setattr("builtins.input", ask)
         assert cli.main(["run", "--force"]) == 0
         return [prompt for prompt in prompts if prompt.startswith(QUESTION)]
@@ -43,43 +48,61 @@ def setup(tmp_path, monkeypatch):
     return tmp_path, config, base, run
 
 
-def asked_key(home) -> bool:
-    return duplicates.SETTING in pending.load(load(home=home).state_dir)
+def copy_kept(home) -> bool:
+    return (home / ".codex/skills/grilling-copy").is_dir()
 
 
-def test_unset_asks_and_removes_nothing(setup):
-    home, _, _, run = setup
-    assert len(run("n")) == 1
-    assert (home / ".codex/skills/grilling-copy").is_dir()
-    assert asked_key(home) and load(home=home).fix_duplicates is None
-
-
-def test_approving_turns_it_on_and_removes_the_copy(setup):
+def test_yes_saves_true_and_removes_the_copy(setup):
     home, _, _, run = setup
     assert len(run("y")) == 1
-    assert (home / ".codex/skills/grilling-copy").is_dir()          # like any approval: the next run does it
-    assert run() == []
-    assert not (home / ".codex/skills/grilling-copy").exists()
-    assert load(home=home).fix_duplicates is True and not asked_key(home)
+    assert load(home=home).fix_duplicates is True and not copy_kept(home)
+    assert run("n") == []
 
 
-def test_the_inbox_approve_button_turns_it_on(setup):
+def test_no_saves_false_and_never_asks_again(setup):
     home, _, _, run = setup
-    run()
-    assert cli.main(["pending", "--approve", duplicates.SETTING]) == 0
-    assert load(home=home).fix_duplicates is True and not asked_key(home)
-    assert run() == []
-    assert not (home / ".codex/skills/grilling-copy").exists()
+    assert len(run("n")) == 1
+    assert load(home=home).fix_duplicates is False and copy_kept(home)
+    assert run("y") == [] and run("y") == []
+    assert load(home=home).fix_duplicates is False and copy_kept(home)
 
 
-def test_keeping_leaves_it_off_and_never_asks_again(setup):
+def test_no_answer_stays_unset_removes_nothing_and_warns(setup, capsys):
     home, _, _, run = setup
-    run()
-    assert cli.main(["pending", "--keep", duplicates.SETTING]) == 0
-    cfg = load(home=home)
-    assert cfg.fix_duplicates is False and cfg.keep_installed == [] and not asked_key(home)
-    assert run() == [] and run() == []
-    assert (home / ".codex/skills/grilling-copy").is_dir()
+    capsys.readouterr()
+    assert len(run(EOFError())) == 1
+    assert load(home=home).fix_duplicates is None and copy_kept(home)
+    out = capsys.readouterr().out
+    assert cli.DUPLICATES.title in out
+    assert "Warning: Removing exact duplicates is waiting for your choice" in out      # with the run's warnings
+    assert "WARN  Removing exact duplicates is waiting" in load(home=home).log_file.read_text(encoding="utf-8")
+    assert len(run("y")) == 1                       # asked again next run
+    assert load(home=home).fix_duplicates is True and not copy_kept(home)
+
+
+@pytest.mark.parametrize("option, value", [("--approve", True), ("--keep", False)])
+def test_the_inbox_buttons_save_the_answer(setup, option, value):
+    home, _, _, run = setup
+    run(EOFError())
+    assert cli.main(["pending", option, duplicates.SETTING]) == 0
+    assert load(home=home).fix_duplicates is value
+    assert run("y") == []
+    assert copy_kept(home) is not value
+
+
+def test_the_inbox_question_has_turn_on_and_leave_it_off_buttons(setup, monkeypatch):
+    _, config, base, run = setup
+    config.write_text(base.replace("notify = false", "notify = true"))
+    posted = []
+    monkeypatch.setattr(cli.notify, "find_command", lambda name: name)
+    monkeypatch.setattr(cli.notify, "_post_inbox", lambda command, cfg, log, body, digest: posted.append(body))
+    monkeypatch.setattr(cli.notify, "_channel", lambda cfg: None)
+    assert run() == []
+    body = next(body for body in posted if cli.DUPLICATES.title in body)
+    assert f"## {cli.DUPLICATES.title}" in body and "backs the copy up first" in body
+    assert ":::run\nTurn on" in body and ":::run\nLeave it off" in body
+    assert f"agent-sync pending --approve {duplicates.SETTING}" in body
+    assert f"agent-sync pending --keep {duplicates.SETTING}" in body
 
 
 @pytest.mark.parametrize("value", [True, False])
@@ -87,25 +110,25 @@ def test_an_explicit_setting_never_asks(setup, value):
     home, config, base, run = setup
     config.write_text(base + f"fix_duplicates = {str(value).lower()}\n")
     assert run() == []
-    assert (home / ".codex/skills/grilling-copy").is_dir() is not value
-    assert not asked_key(home)
+    assert copy_kept(home) is not value
 
 
 def test_a_dry_run_and_inventory_never_ask(setup, monkeypatch, capsys):
     home, _, _, _ = setup
     monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail(f"asked: {prompt}"))
     assert cli.main(["run", "--dry-run"]) == 0
+    assert f"Would ask: {QUESTION}" in capsys.readouterr().out
     assert cli.main(["inventory"]) == 0
-    assert (home / ".codex/skills/grilling-copy").is_dir() and not asked_key(home)
+    assert copy_kept(home) and load(home=home).fix_duplicates is None
     assert "wait for your answer" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("option, value", [("--approve", True), ("--keep", False)])
 def test_the_answer_works_before_any_run_asked(setup, option, value):
     home, _, _, _ = setup
-    assert not asked_key(home)
     assert cli.main(["pending", option, duplicates.SETTING]) == 0
-    assert load(home=home).fix_duplicates is value and not asked_key(home)
+    cfg = load(home=home)
+    assert cfg.fix_duplicates is value and cfg.keep_installed == []
 
 
 def test_an_answer_already_set_is_not_accepted_again(setup):
@@ -113,12 +136,3 @@ def test_an_answer_already_set_is_not_accepted_again(setup):
     config.write_text(base + "fix_duplicates = true\n")
     assert cli.main(["pending", "--keep", duplicates.SETTING]) == 1
     assert load(home=home).fix_duplicates is True
-
-
-def test_a_setting_made_after_the_question_drops_it(setup):
-    home, config, base, run = setup
-    run()
-    assert asked_key(home)
-    config.write_text(base + "fix_duplicates = false\n")
-    assert run() == []
-    assert not asked_key(home)
