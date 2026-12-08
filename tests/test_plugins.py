@@ -272,3 +272,28 @@ def test_a_plugin_from_another_marketplace_is_installed_only_once_approved(tmp_p
     with pending.during(state, [f"plugin:codex:{OLD}@{NEW}"], lambda *_: None, False):     # kept: never asked again
         plugins.own_versions(tmp_path, False, lambda *_: None, state_dir=state, catalog=lambda: [entry],
                              run=lambda _: pytest.fail("installed a kept plugin"))
+
+
+def test_a_rejected_plugin_that_cannot_be_removed_is_named_in_a_warning(tmp_path):
+    old_plugin(tmp_path)
+    state = tmp_path / "state"
+    entry = plugins.CatalogEntry(NEW, "netlify", "openai-curated-remote", "1.9.0", False)
+    logs = []
+
+    def run(args):
+        action, pid = args[2:]
+        if action == "add":
+            own_plugin(tmp_path, pid, "1.9.0", same_skills=False)       # installs, then fails the check
+            return 0, ""
+        return 1, "remove failed"
+
+    def log(*line):
+        logs.append(line)
+
+    with pending.during(state, [], log, False, now=50):
+        plugins.own_versions(tmp_path, False, log, state_dir=state, catalog=lambda: [entry], run=run)
+    approve_current(state)
+    with pending.during(state, [], log, False, now=100):
+        plugins.own_versions(tmp_path, False, log, state_dir=state, catalog=lambda: [entry], run=run)
+    warnings = [message for kind, message in logs if kind == "WARN"]
+    assert any(NEW in message and "still installed" in message for message in warnings)

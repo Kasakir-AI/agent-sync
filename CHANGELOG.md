@@ -21,7 +21,8 @@
   agent-sync's state folder, which is not copied into your backups.
 - Codex's own version of a plugin from another marketplace is installed only once you approve it, under the key
   `plugin:codex:<old plugin>@<new plugin>`. It used to be installed first and checked afterwards; plugins can bring
-  hooks and MCP servers. A dry run only says it would try it.
+  hooks and MCP servers. A dry run only says it would try it. When one fails its check and can't be removed again,
+  a warning names the plugin left installed.
 
 **pipx 1.19.3**
 

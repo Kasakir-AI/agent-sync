@@ -213,7 +213,9 @@ def own_versions(home: Path, dry: bool, log, *, enabled=DEFAULT_AGENTS, state_di
         if reason:
             choices[old.id] = {**(skipped if isinstance(skipped, dict) else {}), entry.id: entry.version}
             remember(rejected, choices)
-            command("remove", entry.id)
+            if not command("remove", entry.id):
+                log("WARN", f"Codex's own {entry.id} failed its check ({reason}) and could not be removed; it is "
+                            f"still installed next to {old.id}")
             log("info", f"Codex keeps {old.id} over its own {entry.id}: {reason}")
         elif candidate:
             loaded.append(candidate)
