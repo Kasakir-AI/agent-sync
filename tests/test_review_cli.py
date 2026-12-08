@@ -81,12 +81,12 @@ def test_run_reports_differences_after_mirroring(upkeep_home, capsys):
     assert summary in load(home=upkeep_home).log_file.read_text()
 
 
-def test_scan_failure_warns_without_failing_upkeep(upkeep_home, capsys):
+def test_scan_failure_fails_the_step_and_the_run(upkeep_home, capsys):
     put(upkeep_home, ".claude/CLAUDE.md", "bad bytes follow").write_bytes(b"\xff")
-    assert cli.main(["run", "--force", "--echo"]) == 0
+    assert cli.main(["run", "--force", "--echo"]) == 1
     output = capsys.readouterr().out
-    assert "WARN  could not compare settings for review" in output
-    assert "no problems" in output
+    assert "FAIL  settings review" in output
+    assert "no problems" not in output
 
 
 def test_a_dry_run_changes_nothing(upkeep_home, capsys):

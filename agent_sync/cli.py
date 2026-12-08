@@ -313,7 +313,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     if cfg.status_line:
         guarded(log, "status line", lambda: log.lines(statuslines.apply(home, dry, cfg, removals)),
                 *(f"statusline:{tool}" for tool in enabled if tool not in statuslines.SKIPPED))
-    log_review(cfg, log)
+    guarded(log, "settings review", lambda: log_review(cfg, log))
     guarded(log, "old agent-sync entry", lambda: tools.remove_old_tool(log, dry))
     if cfg.update_mcp_programs:
         guarded(log, "MCP programs", lambda: tools.update_mcp_programs(log, cfg, dry, state=updates))
@@ -448,12 +448,8 @@ def settle_collisions(log: Log, guard: skills.Guard, allowed: dict[str, str]) ->
 
 
 def log_review(cfg: Config, log: Log) -> None:
-    try:
-        scan = review.scan(cfg.home, cfg)
-        counts = Counter(group.status for group in scan.groups)
-    except Exception as e:
-        log("WARN", f"could not compare settings for review: {e}")
-        return
+    scan = review.scan(cfg.home, cfg)
+    counts = Counter(group.status for group in scan.groups)
     log.lines(scan.problems)
     differ, check, missing = counts["differ"], counts["check"], counts["missing"]
     if differ or check or missing:
