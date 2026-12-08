@@ -131,8 +131,8 @@ one you wrote, upkeep puts yours back and asks whether the package's version sho
 
 ## Approvals and backups
 
-- A run never removes something you or another program installed, and never installs a new major version, until
-  you approve it. It asks in the terminal, in a desktop dialog, or in the
+- A run never removes something you or another program installed, and never installs a new major version or a
+  Codex plugin from another marketplace, until you approve it. It asks in the terminal, in a desktop dialog, or in the
   [Plannotator](https://github.com/backnotprop/plannotator) Inbox when you have it.
 - Before a run changes a file, it saves the original. `agent-sync restore` puts a backup back. Backups are
   kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`).

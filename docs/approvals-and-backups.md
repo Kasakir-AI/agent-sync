@@ -9,6 +9,7 @@ A run never does these until you approve:
 - Remove a skill that a package dropped, or a copy of your own skill whose source is gone.
 - Replace a skill, subagent, or memory copy that you edited, or a skill or subagent that a package didn't install.
 - Remove an MCP settings entry that a plugin already brings.
+- Install Codex's own version of a plugin from another marketplace, to try in place of the Claude-format one.
 - Remove a Codex plugin that Codex's own version replaces.
 - Share a deletion from your source instructions.
 - Replace a status line of yours.

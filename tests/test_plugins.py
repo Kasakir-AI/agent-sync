@@ -137,6 +137,11 @@ def test_catalog_switch_commands_and_remembered_choices(tmp_path, mode, actions)
     before = config.read_bytes()
     rejections = {"loses skills": "lacks one of its skills", "loses MCP": "lacks one of its MCP servers",
                   "unverified": "could not be verified"}
+    with pending.during(state, [], log, dry, now=50):           # first asked: nothing is installed yet
+        plugins.own_versions(tmp_path, dry, log, state_dir=state, catalog=lambda: [entry], run=run)
+    assert calls == []
+    if actions:
+        approve_current(state)
     with pending.during(state, [], log, dry, now=100):
         with backups.during(tmp_path, state / "backups") as saved:
             plugins.own_versions(tmp_path, dry, log, state_dir=state, catalog=lambda: [entry], run=run)
@@ -153,7 +158,11 @@ def test_catalog_switch_commands_and_remembered_choices(tmp_path, mode, actions)
         plugins.own_versions(tmp_path, True, log, state_dir=state, catalog=lambda: [newer], run=run)
         assert "would try" in logs[-1][1] and "2.0.0" in logs[-1][1]
     else:
-        assert (state / "pending-removals.json").exists() == (mode == "success")
+        asked = {"success": [f"plugin:codex:{OLD}"], "add fails": [f"plugin:codex:{OLD}@{NEW}"]}.get(mode)
+        if asked is None:
+            assert not (state / "pending-removals.json").exists()
+        else:
+            assert list(pending.load(state)) == asked
         expected = {"success": "both", "add fails": "download failed", "dry": "would try",
                     "older": "older", "unknown": "could not be compared"}
         assert expected[mode] in logs[-1][1]
@@ -249,3 +258,17 @@ def test_a_hook_file_named_in_the_manifest_and_at_the_default_path_counts_once(t
         plugins.own_versions(tmp_path, False, lambda *line: logs.append(line), state_dir=tmp_path / "state",
                              run=lambda _: pytest.fail("would remove a plugin"))
         assert list(run.questions()) == [f"plugin:codex:{OLD}"]
+
+
+def test_a_plugin_from_another_marketplace_is_installed_only_once_approved(tmp_path):
+    old_plugin(tmp_path)
+    state = tmp_path / "state"
+    entry = plugins.CatalogEntry(NEW, "netlify", "openai-curated-remote", "1.9.0", False)
+    with pending.during(state, [], lambda *_: None, False) as run:
+        plugins.own_versions(tmp_path, False, lambda *_: None, state_dir=state, catalog=lambda: [entry],
+                             run=lambda _: pytest.fail("installed a plugin without approval"))
+        assert run.questions() == {f"plugin:codex:{OLD}@{NEW}": f"install Codex's own {NEW} 1.9.0 from the "
+                                   f"openai-curated-remote marketplace to try in place of {OLD} 1.7.0"}
+    with pending.during(state, [f"plugin:codex:{OLD}@{NEW}"], lambda *_: None, False):     # kept: never asked again
+        plugins.own_versions(tmp_path, False, lambda *_: None, state_dir=state, catalog=lambda: [entry],
+                             run=lambda _: pytest.fail("installed a kept plugin"))

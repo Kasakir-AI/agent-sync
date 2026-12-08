@@ -1,4 +1,5 @@
-"""Require approval before upkeep removes an item or installs a new major version."""
+"""Require approval before upkeep removes an item, installs a new major version or adds a plugin from another
+marketplace."""
 from __future__ import annotations
 
 import time
@@ -77,7 +78,7 @@ class Run:
 
 def change(what: str) -> str:
     """What approving a question does."""
-    return what if what.startswith(("upgrade ", "replace ")) else f"remove {what}"
+    return what if what.startswith(("upgrade ", "replace ", "install ")) else f"remove {what}"
 
 
 def question(what: str) -> str:

@@ -12,6 +12,9 @@
   `~~~`) and `:::` in them can no longer open a block or fake a runnable command.
 - A skill package's agents and Cursor plugin manifest are read only when they are real files inside the package:
   a link, or a path that leads out of the package, is skipped with a warning.
+- Codex's own version of a plugin from another marketplace is installed only once you approve it, under the key
+  `plugin:codex:<old plugin>@<new plugin>`. It used to be installed first and checked afterwards; plugins can bring
+  hooks and MCP servers. A dry run only says it would try it.
 
 **pipx 1.19.3**
 

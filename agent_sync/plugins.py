@@ -200,8 +200,12 @@ def own_versions(home: Path, dry: bool, log, *, enabled=DEFAULT_AGENTS, state_di
         if dry:
             log("dry", f"would try Codex's own {label(entry)} in place of {label(old)}")
             continue
-        if not command("add", entry.id):
+        # a plugin from another marketplace can bring hooks and MCP servers: install it only once approved
+        add = f"plugin:codex:{old.id}@{entry.id}"
+        if not pending.due(add, f"install Codex's own {label(entry)} from the {entry.marketplace} marketplace "
+                                f"to try in place of {label(old)}") or not command("add", entry.id):
             continue
+        pending.removed(add)
         refreshed = inventory.plugins(home, ("codex",))["codex"]
         candidate = next((p for p in refreshed if p.id == entry.id and p.made_for == "codex"), None)
         reason = (replacement_problem(old, candidate) if candidate
