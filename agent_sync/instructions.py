@@ -7,10 +7,10 @@ from difflib import SequenceMatcher
 from hashlib import sha256
 from pathlib import Path
 
-from . import pending
+from . import pending, system
 from .privacy import secret_rows, secret_values
 from .registry import DEFAULT_AGENTS, grouped_paths, paths
-from .textmerge import keys, load_baselines, meaningful, partner, reworded, save_baselines
+from .textmerge import keys, meaningful, partner, reworded
 
 KEY = "instructions:Global instructions"
 FRONT = re.compile(r"\A---[ \t]*\r?\n.*?^---[ \t]*(?:\r?\n|\Z)", re.M | re.S)
@@ -254,7 +254,7 @@ def _mirror_snapshot(home: Path, src: Path, groups: dict[Path, tuple[str, ...]],
             if writes.read_bytes(path) != before:
                 raise writes.Raced(path)
 
-    stored = load_baselines(baselines) if baselines else {}
+    stored = system.read_json(baselines) if baselines else {}
     entry = stored.get(KEY) if isinstance(stored.get(KEY), dict) else {}
     synced = line_list(entry.get("lines"))
     if original[src] is None or (not visible[src] and not synced and "local" not in entry):
@@ -463,7 +463,7 @@ def _mirror_snapshot(home: Path, src: Path, groups: dict[Path, tuple[str, ...]],
             updated.pop("held", None)
         updated.pop("deletion_batch", None)
         if updated != entry:
-            save_baselines(baselines, {**stored, KEY: updated})
+            system.write_private_json(baselines, {**stored, KEY: updated})
     if removal_key:
         pending.removed(removal_key)
     return messages

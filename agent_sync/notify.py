@@ -16,7 +16,7 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import NamedTuple
 
-from . import __version__, pending, schedule, system, textmerge, tools
+from . import __version__, pending, schedule, system, tools
 from .config import Config
 from .log import Log
 
@@ -371,12 +371,12 @@ def _inbox(command: str, cfg: Config, log: Log, warnings: list[str], removals: d
     path = cfg.state_dir / INBOX_FILE
     if system.is_link(path):
         return
-    seen = textmerge.load_baselines(path)
+    seen = system.read_json(path)
     if digest in seen:
         return
     if _post_inbox(command, cfg, log, body, digest):
         try:
-            textmerge.save_baselines(path, {**seen, digest: time.time()})
+            system.write_private_json(path, {**seen, digest: time.time()})
         except (OSError, ValueError) as exc:
             log("info", f"Could not save Inbox notification history: {exc}")
 

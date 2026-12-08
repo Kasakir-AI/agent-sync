@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypedDict
 
-from .textmerge import load_baselines, save_baselines
+from . import system
 
 FILENAME = "pending-removals.json"
 
@@ -24,7 +24,7 @@ class Removal(TypedDict):
 def load(state_dir: Path) -> dict[str, Removal]:
     return {
         key: Removal(first=item["first"], what=item["what"], approved=item.get("approved") is True)
-        for key, item in load_baselines(state_dir / FILENAME).items()
+        for key, item in system.read_json(state_dir / FILENAME).items()
         if isinstance(item, dict) and type(item.get("first")) in (int, float)
         and isinstance(item.get("what"), str)
     }
@@ -157,6 +157,6 @@ def during(state_dir: Path, keep: list[str], log, dry: bool, *, now: float | Non
         yield run
         path = state_dir / FILENAME
         if not dry and (run.seen or path.exists()):
-            save_baselines(path, run.entries())
+            system.write_private_json(path, run.entries())
     finally:
         current.reset(token)

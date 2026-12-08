@@ -1,4 +1,6 @@
 import json
+import os
+from stat import S_IMODE
 
 import pytest
 
@@ -150,6 +152,8 @@ def test_catalog_switch_commands_and_remembered_choices(tmp_path, mode, actions)
     assert calls == actions
     if mode in rejections:
         assert json.loads((state / "plugin-choices.json").read_text()) == {OLD: {NEW: version}}
+        if os.name == "posix":
+            assert S_IMODE((state / "plugin-choices.json").stat().st_mode) == 0o600
         assert rejections[mode] in logs[-1][1]
         assert config.read_bytes() == before and saved.folder is None
         plugins.own_versions(tmp_path, False, log, state_dir=state, catalog=lambda: [entry], run=run)

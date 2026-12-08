@@ -83,12 +83,7 @@ def lock_file(home: Path) -> Path:
 
 def locked(home: Path) -> dict[str, dict]:
     """The skills a package installed, from the `skills` CLI's lock file."""
-    p = lock_file(home)
-    try:
-        data = json.loads(p.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError, AttributeError):
-        return {}
-    entries = data.get("skills") if isinstance(data, dict) else None
+    entries = system.read_json(lock_file(home)).get("skills")
     return {name: meta for name, meta in entries.items() if isinstance(meta, dict)} if isinstance(entries, dict) else {}
 
 
@@ -112,16 +107,8 @@ def own(home: Path, source: str, skip: list[str]) -> dict[str, Path]:
 
 def plugin_installs(home: Path) -> dict[str, tuple[Path, str, bool]]:
     """The path, version and enabled state of each installed Claude Code user plugin."""
-    try:
-        installed = json.loads((home / ".claude/plugins/installed_plugins.json")
-                               .read_text(encoding="utf-8-sig")).get("plugins") or {}
-    except (OSError, ValueError, AttributeError):
-        return {}
-    try:
-        settings = json.loads((home / ".claude/settings.json").read_text(encoding="utf-8-sig"))
-        enabled = settings.get("enabledPlugins") or {}
-    except (OSError, ValueError, AttributeError):
-        enabled = {}
+    installed = system.read_json(home / ".claude/plugins/installed_plugins.json").get("plugins") or {}
+    enabled = system.read_json(home / ".claude/settings.json").get("enabledPlugins") or {}
     out = {}
     for pid, installs in sorted(installed.items()) if isinstance(installed, dict) else ():
         for meta in installs if isinstance(installs, list) else ():

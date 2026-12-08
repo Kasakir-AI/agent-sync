@@ -67,7 +67,6 @@ from .config import Config, load, save_setting
 from .locking import run_lock
 from .log import ACK_AGE, ACK_FILE, Log, WarningAcks
 from .registry import TOOLS
-from .textmerge import save_baselines
 
 DUE_HOURS = 20
 
@@ -646,7 +645,7 @@ def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: boo
                 save_setting(cfg.home, "keep_installed", list(dict.fromkeys([*cfg.keep_installed, *keep])))
                 for key in set(keep):
                     del entries[key]
-            save_baselines(cfg.state_dir / pending.FILENAME, entries)
+            system.write_private_json(cfg.state_dir / pending.FILENAME, entries)
         if ack or not editing:
             acknowledgements = WarningAcks(cfg.state_dir)
             log = Log(cfg.log_file, write=False)
@@ -900,13 +899,7 @@ def direct_skill(name: str):
 
 def same_source(skill, root: Path | None, home: Path) -> bool:
     """The skill of that name there now came from the same repository, by the `skills` CLI's lock file."""
-    if root is None:
-        lock = skills.locked(home)
-    else:
-        try:
-            lock = json.loads((root / "skills-lock.json").read_text(encoding="utf-8-sig")).get("skills") or {}
-        except (OSError, ValueError, AttributeError):
-            lock = {}
+    lock = skills.locked(home) if root is None else system.read_json(root / "skills-lock.json").get("skills") or {}
     entry = lock.get(skill.name or skill.id)
     return isinstance(entry, dict) and str(entry.get("source", "")).casefold() == skill.source.casefold()
 

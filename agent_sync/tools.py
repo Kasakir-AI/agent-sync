@@ -701,13 +701,6 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
     return False
 
 
-def read_json_object(path: Path) -> dict:
-    try:
-        return json_object(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
-
-
 def version_triplet(version: object) -> tuple[int, ...]:
     match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
     return tuple(map(int, match.groups())) if match else ()
@@ -737,7 +730,7 @@ def catalog_newer(installed: object, available: object) -> bool:
 
 def update_antigravity_plugins(log, dry: bool, home: Path) -> None:
     """Install newer versions from Antigravity's cached marketplaces."""
-    config = read_json_object(home / ".gemini/config/config.json")
+    config = system.read_json(home / ".gemini/config/config.json")
     installed = config.get("plugins")
     if not isinstance(installed, dict):
         return
@@ -749,7 +742,7 @@ def update_antigravity_plugins(log, dry: bool, home: Path) -> None:
         path = cache_root / marketplace / "marketplace.json"
         if not inside(cache_root, path):
             return {}
-        entries = read_json_object(path).get("plugins")
+        entries = system.read_json(path).get("plugins")
         if not isinstance(entries, list):
             return {}
         return {entry["name"]: entry.get("version") for entry in entries
@@ -797,8 +790,8 @@ def gemini_update_folders(home: Path) -> tuple[Path, ...]:
     root = home / ".gemini/extensions"
     return tuple(
         manifest.parent for manifest in sorted(root.glob("*/gemini-extension.json"))
-        if isinstance(read_json_object(manifest).get("name"), str)
-        and read_json_object(manifest.parent / ".gemini-extension-install.json").get("type")
+        if isinstance(system.read_json(manifest).get("name"), str)
+        and system.read_json(manifest.parent / ".gemini-extension-install.json").get("type")
         in ("git", "github-release", "local")
     )
 

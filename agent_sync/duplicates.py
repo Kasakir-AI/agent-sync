@@ -15,13 +15,12 @@ Two paths to one folder (a link) are one skill.
 from __future__ import annotations
 
 import os
-import tomllib
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
 
-from . import inventory, pending, skills
+from . import inventory, pending, skills, system
 from .registry import DEFAULT_AGENTS, TOOLS, inside
 
 SHOWN = 8                # names listed in a report line
@@ -105,10 +104,7 @@ def claude_where(home: Path, d: Path, locked: dict[str, dict] | None = None) -> 
 
 
 def codex_config(home: Path) -> dict:
-    try:
-        return tomllib.loads((home / ".codex/config.toml").read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
+    return system.read_toml(home / ".codex/config.toml")
 
 
 def codex_off(config: dict) -> set[str]:
@@ -118,10 +114,7 @@ def codex_off(config: dict) -> set[str]:
 
 
 def grok_config(home: Path) -> dict:
-    try:
-        return tomllib.loads((home / ".grok/config.toml").read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
+    return system.read_toml(home / ".grok/config.toml")
 
 
 def grok_compat(config: dict, vendor: str, cell: str) -> bool:

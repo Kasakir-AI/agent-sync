@@ -20,14 +20,12 @@ from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths, paths
 from .textmerge import (
     extends,
     keys,
-    load_baselines,
     meaningful,
     normalized,
     own_lines,
     removed_lines,
     reworded,
     rows,
-    save_baselines,
 )
 
 
@@ -683,7 +681,7 @@ def remember(path: Path, scan: Scan, choices: dict[str, str | dict]) -> None:
     """After an apply, store for each chosen setting the version now kept everywhere and the lines each tool kept of
     its own (the user saw and kept them), so the next review can tell a deleted line, a checked note and a new one
     apart. `scan` is taken after the apply. Recorded even when nothing had to be written."""
-    stored, groups = load_baselines(path), {group.key: group for group in scan.groups}
+    stored, groups = system.read_json(path), {group.key: group for group in scan.groups}
     for key, choice in choices.items():
         group = groups.get(key)
         chosen = choice if isinstance(choice, str) else choice.get("version")
@@ -698,7 +696,7 @@ def remember(path: Path, scan: Scan, choices: dict[str, str | dict]) -> None:
             # The mirror's record of each file's own sections, which a review choice does not touch.
             stored[key].update({name: entry[name] for name in ("local", "hidden", "moved")
                                 if isinstance(entry.get(name), dict)})
-    save_baselines(path, stored)
+    system.write_private_json(path, stored)
 
 
 def unchecked(group: Group, base: Version) -> dict[str, int]:
@@ -784,7 +782,7 @@ def scan(home: Path, cfg: Config, kinds: Iterable[str] | None = None) -> Scan:
             by_name.setdefault((name, version.id if version.scoped_rule else ""), []).append(version)
         groups.extend(Group(kind, name, versions, ()) for (name, _), versions in sorted(by_name.items()))
     pair_similar(groups)
-    stored = load_baselines(baseline_file(cfg))
+    stored = system.read_json(baseline_file(cfg))
     for group in groups:
         group.synced = synced(group, stored, cfg.source)
         kept = (stored.get(group.key) or {}).get("kept") if isinstance(stored.get(group.key), dict) else None

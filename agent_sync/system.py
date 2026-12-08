@@ -2,12 +2,15 @@
 picks the version for the running system when it loads, so callers use the name instead of testing `sys.platform`."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import stat
 import sys
+import tempfile
 import time
+import tomllib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -477,3 +480,38 @@ def tree(root: Path) -> Iterator[Path]:
             yield path
             if not is_link(path) and entry.is_dir(follow_symlinks=False):
                 todo.append(path)
+
+
+def read_json(path: Path) -> dict:
+    """The object a JSON file holds; {} when it is missing, unreadable or not an object."""
+    try:
+        data = json.loads(path.read_bytes().decode("utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def read_toml(path: Path) -> dict:
+    """The table a TOML file holds; {} when it is missing or unreadable."""
+    try:
+        return tomllib.loads(path.read_bytes().decode("utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_private_json(path: Path, data: dict) -> None:
+    """Replace `path` in one step with `data` as JSON, readable only by you, in a folder only you can open."""
+    text = (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_folder(path.parent)
+    if not is_link(path) and path.is_file() and path.read_bytes() == text:
+        private_file(path)
+        return
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")   # mkstemp makes it 0600
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(text)
+        replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)

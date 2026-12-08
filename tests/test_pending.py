@@ -185,7 +185,7 @@ def test_a_package_prefix_keeps_every_major_version_of_it(tmp_path):
 def test_state_records_are_private_when_created_or_unchanged(tmp_path):
     from stat import S_IMODE
 
-    from agent_sync.textmerge import save_baselines
+    from agent_sync import system
 
     root = tmp_path / "state"
     records = root / pending.FILENAME
@@ -196,7 +196,7 @@ def test_state_records_are_private_when_created_or_unchanged(tmp_path):
 
     root.chmod(0o755)
     records.chmod(0o644)
-    save_baselines(records, pending.load(root))
+    system.write_private_json(records, pending.load(root))
     assert S_IMODE(root.stat().st_mode) == 0o700
     assert S_IMODE(records.stat().st_mode) == 0o600
 

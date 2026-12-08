@@ -12,7 +12,6 @@ from itertools import pairwise
 from pathlib import Path
 
 from . import system
-from .textmerge import load_baselines, save_baselines
 
 STAMP = "%Y-%m-%d %H:%M:%S"
 LOG_STAMP = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"
@@ -28,7 +27,7 @@ class WarningAcks:
         self.path = state_dir / ACK_FILE
         cutoff = time.time() - ACK_AGE
         self.entries = {
-            key: stamp for key, stamp in ({} if system.is_link(self.path) else load_baselines(self.path)).items()
+            key: stamp for key, stamp in ({} if system.is_link(self.path) else system.read_json(self.path)).items()
             if type(stamp) in (int, float) and stamp > cutoff
         }
 
@@ -42,7 +41,7 @@ class WarningAcks:
     def save(self, warnings: list[str]) -> None:
         self.entries.update(dict.fromkeys(map(self.key, warnings), time.time()))
         if not system.is_link(self.path) and (self.entries or self.path.exists()):
-            save_baselines(self.path, self.entries)
+            system.write_private_json(self.path, self.entries)
 
 
 class Log:

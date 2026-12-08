@@ -60,7 +60,7 @@ def hook_parts(root: Path, manifest: dict, made_for: str | None) -> Iterator[str
             if not inside(root, path) or path.resolve() in read:
                 continue
             read.add(path.resolve())
-            events = settings(path).get("hooks")
+            events = system.read_json(path).get("hooks")
         else:
             events = source
         if not isinstance(events, dict):
@@ -109,13 +109,6 @@ def object_at(path: Path) -> dict:
     return data
 
 
-def settings(path: Path) -> dict:
-    try:
-        return object_at(path)
-    except (OSError, ValueError):
-        return {}
-
-
 def plugin_servers(root: Path, manifest: dict, manifest_path: Path) -> Iterator[tuple[Path, str, dict]]:
     """Each MCP server a plugin brings. A server file that is missing, malformed or outside the plugin is skipped."""
     declared = manifest.get("mcpServers")
@@ -150,7 +143,7 @@ def describe(tool: str, pid: str, root: Path, version: str, loads: bool) -> Plug
     interface = manifest.get("interface")
     display = interface.get("displayName") if isinstance(interface, dict) else None
     if tool == "codex" and not display and (root / ".app.json").is_file():
-        apps = settings(root / ".app.json").get("apps")
+        apps = system.read_json(root / ".app.json").get("apps")
         if isinstance(apps, dict):
             display = next(iter(apps), None)
     display = display or manifest.get("name") or name
@@ -237,7 +230,7 @@ def grok_plugins(home: Path) -> Iterator[tuple[str, Path, str, bool]]:
 
 def antigravity_plugins(home: Path) -> Iterator[tuple[str, Path, str, bool]]:
     root = home / ".gemini/config"
-    entries = settings(root / "config.json").get("plugins")
+    entries = system.read_json(root / "config.json").get("plugins")
     for name, entry in sorted(entries.items()) if isinstance(entries, dict) else ():
         if isinstance(entry, dict) and (folder := root / "plugins" / name).is_dir():
             installed = entry.get("installedFrom")
@@ -261,7 +254,7 @@ def gemini_enabled(rules: object, home: Path) -> bool:
 
 def gemini_plugins(home: Path) -> Iterator[tuple[str, Path, str, bool]]:
     root = home / ".gemini/extensions"
-    enablement = settings(root / "extension-enablement.json")
+    enablement = system.read_json(root / "extension-enablement.json")
     for path in sorted(root.glob("*/gemini-extension.json")):
         entry = enablement.get(path.parent.name)
         rules = entry.get("overrides") if isinstance(entry, dict) else None

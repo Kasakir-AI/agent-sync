@@ -15,7 +15,6 @@ import json
 import operator
 import re
 import time
-import tomllib
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -246,10 +245,7 @@ def uv_registry_requirement(fields: dict, version: str = "") -> str:
 def uv_install(package: Package, version: str) -> list[str] | None:
     if (directory := package.uv_directory) is None:
         return None
-    try:
-        receipt = tomllib.loads((directory / "uv-receipt.toml").read_text(encoding="utf-8-sig")).get("tool")
-    except (OSError, ValueError):
-        return None
+    receipt = system.read_toml(directory / "uv-receipt.toml").get("tool")
     if not isinstance(receipt, dict) or not isinstance(requirements := receipt.get("requirements"), list):
         return None
     if not requirements or not isinstance(first := requirements[0], dict) or first.get("name") != package.name:

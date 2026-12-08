@@ -4,15 +4,9 @@ unless the last synced version had it and the kept one deleted it since. The lin
 baselines (a JSON file in agent-sync's state folder)."""
 from __future__ import annotations
 
-import json
-import os
 import re
-import tempfile
 from collections.abc import Iterable
 from difflib import SequenceMatcher
-from pathlib import Path
-
-from . import system
 
 
 def comment(line: str) -> bool:
@@ -119,26 +113,3 @@ def removed_lines(target: str, winner: str, baseline: Iterable[str]) -> set[str]
             if tag == "=" and line.rstrip() in synced and line.rstrip() not in kept}
 
 
-def load_baselines(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def save_baselines(path: Path, stored: dict) -> None:
-    text = (json.dumps(stored, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    system.private_folder(path.parent)
-    if not system.is_link(path) and path.is_file() and path.read_bytes() == text:
-        system.private_file(path)
-        return
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    temp = Path(name)
-    try:
-        with os.fdopen(fd, "wb") as file:
-            file.write(text)
-        system.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)

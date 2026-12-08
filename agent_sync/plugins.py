@@ -1,9 +1,7 @@
 """Report duplicate plugins and prefer Codex's own plugin when it covers the same skills."""
 from __future__ import annotations
 
-import json
 import re
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -128,26 +126,13 @@ def replacement_problem(old: inventory.Plugin, candidate: inventory.Plugin) -> s
     return ""
 
 
-def remember(path: Path, choices: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as file:
-        temp = Path(file.name)
-        try:
-            json.dump(choices, file, indent=2)
-            file.write("\n")
-            file.close()
-            system.replace(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
-
-
 def own_versions(home: Path, dry: bool, log, *, enabled=DEFAULT_AGENTS, state_dir: Path,
                  catalog=codex_catalog, run=None) -> None:
     if "codex" not in enabled:
         return
     loaded = inventory.plugins(home, ("codex",))["codex"]
     rejected = state_dir / "plugin-choices.json"
-    choices = inventory.settings(rejected)
+    choices = system.read_json(rejected)
     available = None
 
     def command(action: str, pid: str) -> bool:
@@ -212,7 +197,7 @@ def own_versions(home: Path, dry: bool, log, *, enabled=DEFAULT_AGENTS, state_di
                   else "the Codex-format install could not be verified")
         if reason:
             choices[old.id] = {**(skipped if isinstance(skipped, dict) else {}), entry.id: entry.version}
-            remember(rejected, choices)
+            system.write_private_json(rejected, choices)
             if not command("remove", entry.id):
                 log("WARN", f"Codex's own {entry.id} failed its check ({reason}) and could not be removed; it is "
                             f"still installed next to {old.id}")

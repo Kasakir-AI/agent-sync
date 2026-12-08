@@ -306,7 +306,7 @@ def test_inbox_history_write_failure_keeps_delivery_nonfatal(tmp_path, monkeypat
     def read_only(*_args):
         raise OSError("read-only notification history")
 
-    monkeypatch.setattr(notify.textmerge, "save_baselines", read_only)
+    monkeypatch.setattr(notify.system, "write_private_json", read_only)
     assert notify.deliver(cfg, log, ["warning"], {}) == (set(), False)
     assert len(processes) == 1
     assert "Could not save Inbox notification history" in log.path.read_text()

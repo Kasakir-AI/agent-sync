@@ -6,7 +6,6 @@ from configparser import ConfigParser, Error
 from pathlib import Path
 
 from . import system
-from .textmerge import load_baselines, save_baselines
 
 CHECKOUT_NAME = re.compile(r"[A-Za-z0-9-]+__[A-Za-z0-9_.-]+")
 
@@ -53,7 +52,7 @@ def prune_records(path: Path, cutoff: float, dry: bool, log, *, legacy: bool = F
         return
     if not path.is_file():
         return
-    records = load_baselines(path)
+    records = system.read_json(path)
     migrated = path.stat().st_mtime if legacy else None
     kept = {}
     for key, stamp in records.items():
@@ -62,7 +61,7 @@ def prune_records(path: Path, cutoff: float, dry: bool, log, *, legacy: bool = F
         if type(stamp) in (int, float) and stamp > cutoff:
             kept[key] = stamp
     if records != kept and not dry:
-        save_baselines(path, kept)
+        system.write_private_json(path, kept)
     if expired := len(records) - len(kept):
         log("info", f"{'Would delete' if dry else 'Deleted'} {expired} expired records from {path.name}")
 
