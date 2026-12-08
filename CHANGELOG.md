@@ -34,7 +34,8 @@
 - A settings file that lists one MCP server twice with the same entry keeps the first and loses the rest, after a
   backup.
 - The MCP mirror no longer adds a server under a second name when the agent's settings already have the same entry,
-  so the removal above doesn't repeat every run.
+  so the removal above doesn't repeat every run. This includes GitHub Copilot CLI and Antigravity, whose settings
+  store entries in their own shape, and no "needs ... set" warning is given for a server already there.
 - Copies that differ, copies in a skills folder that is a link, skills in the source agent's folder, the source
   agent's MCP settings, names in `allow_duplicate_skills` and keys in `keep_installed` stay, with a warning as
   before. `fix_duplicates = false` turns the removals off.

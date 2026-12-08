@@ -65,7 +65,7 @@ def read_gemini(text: str) -> dict[str, dict]:
 
 
 def read_antigravity(text: str) -> dict[str, dict]:
-    return {name: {**server, "url": server.get("url") or server.get("serverUrl")}
+    return {name: {**server, **({"url": url} if (url := server.get("url") or server.get("serverUrl")) else {})}
             for name, server in json_servers(text).items() if isinstance(server, dict)}
 
 
@@ -163,6 +163,10 @@ def add_copilot(text: str, missing: dict[str, dict]) -> str:
     return add_json(text, {name: copilot_entry(server) for name, server in missing.items()})
 
 
+# How an added server reads back, where that differs from the portable server: Copilot gives each entry a type
+STORED = {"copilot-json": copilot_entry}
+
+
 ADDERS = {
     "claude-json": add_json,
     "codex-toml": add_codex,
@@ -248,6 +252,7 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
 
         def add(text: str, tool=tool, readers=readers, brought=brought, endpoints=endpoints, found=found) -> str:
             have = READERS[TOOLS[tool].mcp_format](text)
+            stored = STORED.get(TOOLS[tool].mcp_format, lambda server: server)
             found.clear()
             missing = {}
             for name, server in wanted.items():
@@ -261,17 +266,18 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
                 if endpoint in endpoints:
                     continue
                 _, unset = without_secrets(server)
+                copied = server
+                if unset:                       # copied without the credential env values, which each tool sets itself
+                    kept = {var: value for var, value in server.get("env", {}).items() if var not in unset}
+                    copied = {**{key: value for key, value in server.items() if key != "env"},
+                              **({"env": kept} if kept else {})}
+                if stored(server) in have.values() or stored(copied) in have.values() or copied in missing.values():
+                    continue                    # there under another name: a second name would be removed again
                 found += [f"WARN  MCP server {name} in {tool_names(readers)} needs {var} set: agent-sync does not "
                           "copy values that look like credentials" for var in unset]
                 if "args" in unset or "url" in unset:
                     continue                    # a credential inside the command line or address can't be left out
-                if unset:                       # copied without the credential env values, which each tool sets itself
-                    kept = {var: value for var, value in server["env"].items() if var not in unset}
-                    server = {**{key: value for key, value in server.items() if key != "env"},
-                              **({"env": kept} if kept else {})}
-                if server in have.values() or server in missing.values():
-                    continue                    # there under another name: a second name would be removed again
-                missing[name] = server
+                missing[name] = copied
             found += [f"{'would add' if dry else 'added'} MCP server {name} to {tool}" for name in missing]
             return ADDERS[TOOLS[tool].mcp_format](text, missing) if missing else text
 

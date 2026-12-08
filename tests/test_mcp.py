@@ -285,6 +285,24 @@ def test_mirror_adds_no_second_name_for_a_server_the_target_already_has(tmp_path
     assert mcp.read(tmp_path, "cursor") == {"my-web": {"url": "https://example.com/mcp"}, "docs": same}
 
 
+@pytest.mark.parametrize(("tool", "settings", "entry"), [
+    ("copilot", ".copilot/mcp-config.json", {"type": "local", "command": "npx", "args": ["-y", "docs-server@1.0.0"],
+                                             "tools": ["*"]}),
+    ("antigravity", ".gemini/config/mcp_config.json", {"command": "npx", "args": ["-y", "docs-server@1.0.0"]}),
+])
+def test_mirror_adds_no_second_name_in_the_shape_a_tool_stores(tmp_path, tool, settings, entry):
+    from tests.test_inventory import write
+
+    write(tmp_path, ".claude.json", {"mcpServers": {"docs": {"command": "npx", "args": ["-y", "docs-server@1.0.0"],
+                                                             "env": {"API_TOKEN": "sk-live-0123456789abcdef"}}}})
+    write(tmp_path, settings, {"mcpServers": {"my-docs": entry}})
+    with pending.during(tmp_path / "s", [], lambda *_: None, False):
+        for _ in range(2):
+            assert mcp.mirror(tmp_path, "claude", enabled=("claude", tool)) == []
+            assert mcp.same_server_twice(tmp_path, False, enabled=("claude", tool), source="claude", fix=True) == []
+    assert json.loads((tmp_path / settings).read_text()) == {"mcpServers": {"my-docs": entry}}
+
+
 def test_pins_change_only_selected_toml_and_json_strings(tmp_path):
     from tests.test_inventory import write
 
