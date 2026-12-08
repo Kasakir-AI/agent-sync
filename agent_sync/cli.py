@@ -291,10 +291,10 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
         guarded(log, "MCP duplicates", lambda: log.lines(mcp.dedupe(home, dry, enabled=enabled, source=cfg.source)))
         guarded(log, "MCP versions", mcp_versions)
         guarded(log, "MCP servers", lambda: log.lines(mcp.mirror(home, cfg.source, dry, enabled=enabled)))
-        guarded(log, "MCP servers", lambda: log.lines(mcp.same_server_twice(
-            home, dry, enabled=enabled, source=cfg.source, fix=cfg.fix_duplicates)))
         if log.problems == failed:
             log("ok", "MCP servers mirrored")
+    guarded(log, "duplicate MCP servers check", lambda: log.lines(mcp.same_server_twice(
+        home, dry, enabled=enabled, source=cfg.source, fix=cfg.fix_duplicates)))
     if cfg.mirror_instructions:
         def mirror_instructions() -> None:
             changes = instructions.mirror(home, cfg.source, dry, review.baseline_file(cfg), enabled=enabled)

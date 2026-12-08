@@ -1,6 +1,7 @@
 import json
 
-from agent_sync import backups, duplicates, pending
+from agent_sync import backups, cli, duplicates, pending
+from tests import test_pending_cli
 from tests.test_skills import make_plugin, make_skill
 
 
@@ -231,3 +232,19 @@ def test_allowed_and_kept_names_stay(tmp_path):
     assert duplicates.removable(tmp_path, "claude", ["grilling"]) == []
     with pending.during(tmp_path / "state", ["grilling"], lambda *_: None, True):
         assert duplicates.removable(tmp_path, "claude") == []
+
+
+upkeep = test_pending_cli.upkeep
+
+
+def test_upkeep_removes_an_identical_mcp_repeat_without_mirroring_mcp(upkeep, monkeypatch, capsys):
+    from tests.test_inventory import write
+
+    assert not upkeep.mirror_mcp
+    web = {"url": "https://example.com/mcp"}
+    path = write(upkeep.home, ".cursor/mcp.json", {"mcpServers": {"web": web, "web2": web}})
+    monkeypatch.setattr(test_pending_cli.notify, "deliver", lambda *args: (set(), False))
+    cli.main(["run", "--force", "--echo"])
+    assert "removed MCP server web2 from Cursor settings: the same as web" in capsys.readouterr().out
+    assert json.loads(path.read_text())["mcpServers"] == {"web": web}
+
