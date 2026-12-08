@@ -274,6 +274,16 @@ def test_a_copy_in_a_linked_skills_folder_stays(tmp_path):
     assert (dotfiles / "grilling-copy/SKILL.md").is_file()
 
 
+def test_a_copy_grok_does_not_read_is_not_its_remaining_copy(tmp_path):
+    make_plugin(tmp_path, "pack@market", ["notes"])
+    make_skill(tmp_path / ".cursor/skills", "notes", "pack's notes")     # Grok reads it, and no other copy
+    make_skill(tmp_path / ".claude/skills", "notes", "pack's notes")     # Grok's Claude compatibility is off
+    (tmp_path / ".grok").mkdir()
+    (tmp_path / ".grok/config.toml").write_text("[compat.claude]\nskills = false\n")
+    with pending.during(tmp_path / "state", [], lambda *_: None, True):
+        assert duplicates.removable(tmp_path, "claude", enabled=("claude", "cursor", "grok")) == []
+
+
 upkeep = test_pending_cli.upkeep
 
 

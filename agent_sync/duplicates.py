@@ -256,7 +256,14 @@ def doubled(home: Path, seen: dict[str, list[Seen]], target: Path, name: str, sr
                    for s in seen.get(tool, []))]
 
 
-HIDDEN = {"cursor": CURSOR_FOLDERS, "grok": (".grok/skills", ".agents/skills", ".claude/skills", ".cursor/skills")}
+def hidden(home: Path) -> dict[str, tuple[str, ...]]:
+    """The skills folders Cursor and Grok read, where a copy they skip today can come forward."""
+    config = grok_config(home)
+    grok = (skills.EXTRA_ROOTS["grok"], ".agents/skills",
+            *[f".{vendor}/skills" for vendor in ("claude", "cursor") if grok_compat(config, vendor, "skills")])
+    return {"cursor": CURSOR_FOLDERS, "grok": grok}
+
+
 KEEPERS = ("plugin", "package", "built-in")     # copies that get updates: a loose copy beside one can go
 
 
@@ -299,6 +306,7 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
     protected = {home / TOOLS[source].skills_dir, home / skills.EXTRA_ROOTS.get(source, TOOLS[source].skills_dir)}
     digest = cache(skills.tree_digest)
     gone: set[str] = set()
+    behind_roots = hidden(home)
 
     def linked(folder: Path) -> bool:
         """`folder` or one above it is a link (to a dotfiles checkout, say): removing would delete there."""
@@ -310,7 +318,7 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
 
         def kept(tool: str, found: list[Seen]) -> bool:
             # Cursor reads one folder per path and Grok one per name: a copy they skip now, they read without this one
-            behind = [p for root in HIDDEN.get(tool, ()) if os.path.realpath(p := home / root / loose.path.name)
+            behind = [p for root in behind_roots.get(tool, ()) if os.path.realpath(p := home / root / loose.path.name)
                       not in gone | {real} and (p / "SKILL.md").is_file() and skill_name(p) == loose.name]
             if any(digest(p) != digest(loose.path) for p in behind):
                 return False    # removing this copy would bring a different one forward
