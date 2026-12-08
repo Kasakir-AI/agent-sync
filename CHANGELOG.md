@@ -47,6 +47,8 @@
 - Instruction files no longer have the `<!-- agent-sync: begin -->` block that releases before 0.7.0 wrote
   stripped out. Any such block left in a file is now read as your own text. `agent-sync review` used to erase
   your text between those markers in a rule; it keeps it now.
+- Undated notification records from before 0.9 are dropped instead of being dated, and the old `conflicts` entry
+  in the instructions record is no longer read.
 
 ## 0.13.0 (2026-12-05)
 

@@ -1,5 +1,4 @@
 import json
-import os
 import time
 from datetime import datetime
 
@@ -74,7 +73,7 @@ def test_run_cleans_only_owned_state_even_when_upkeep_is_skipped(state, mode, mo
         assert not expired.parent.exists() and not dropped.parent.exists()
         assert json.loads(ack.read_text()) == {"new": new}
         records = json.loads(inbox.read_text())
-        assert records["new"] == new and type(records["legacy"]) is float and "old" not in records
+        assert records == {"new": new}
         assert "old line" not in log.read_text() and "continued" not in log.read_text()
 
 
@@ -152,14 +151,6 @@ def test_status_reports_backup_size_folder_count_and_limits(state, monkeypatch, 
 def test_config_rejects_invalid_backup_limit(tmp_path, value):
     with pytest.raises(ValueError, match="backup_max_mb"):
         parse(f"backup_max_mb = {value}", tmp_path / "config.toml", tmp_path)
-
-
-def test_undated_inbox_records_expire_using_the_files_original_age(state):
-    inbox = write(state.state_dir, notify.INBOX_FILE, {"legacy": True})
-    old = time.time() - ACK_AGE - 10
-    os.utime(inbox, (old, old))
-    assert cli.main(["run", "--force"]) == 0
-    assert json.loads(inbox.read_text()) == {}
 
 
 def test_the_scheduler_output_is_trimmed_to_its_newest_whole_lines(tmp_path):

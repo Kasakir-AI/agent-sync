@@ -182,8 +182,7 @@ def clean_up(cfg: Config, log: Log, current: Path | None, dry: bool, now: dateti
     guarded(log, "package cache retention", lambda: cleanup.prune_packages(root / "packages", cfg.skill_packages,
                                                                           dry, log))
     for name in (ACK_FILE, notify.INBOX_FILE):
-        guarded(log, name, lambda name=name: cleanup.prune_records(
-            root / name, cutoff, dry, log, legacy=name == notify.INBOX_FILE))
+        guarded(log, name, lambda name=name: cleanup.prune_records(root / name, cutoff, dry, log))
 
     guarded(log, "scheduler output", lambda: cleanup.trim_output(root / schedule.OUTPUT_FILE, dry, log))
 

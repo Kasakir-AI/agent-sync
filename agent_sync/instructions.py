@@ -278,7 +278,7 @@ def _mirror_snapshot(home: Path, src: Path, groups: dict[Path, tuple[str, ...]],
     limits, replacements, held = {}, {}, {}
     removal_key = None
     synced_counts = Counter(synced)
-    tracked = list(dict.fromkeys((*synced, *line_list(entry.get("conflicts")),
+    tracked = list(dict.fromkeys((*synced,
                                  *(line for item in previous.values()
                                    for line in (*item.get("missing", []), *item.get("reworded", {}))))))
     counts = {path: Counter(lines) for path, lines in visible.items()}
@@ -456,7 +456,6 @@ def _mirror_snapshot(home: Path, src: Path, groups: dict[Path, tuple[str, ...]],
         updated = {**entry, "lines": lines, "local": local,
                    "hidden": {names[path]: sorted(hidden[path].elements()) for path in groups},
                    "moved": {names[path]: sorted(rows.elements()) for path, rows in moves.items() if rows}}
-        updated.pop("conflicts", None)
         if held:
             updated["held"] = held
         else:

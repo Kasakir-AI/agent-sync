@@ -46,20 +46,14 @@ def prune_packages(root: Path, packages: list[str], dry: bool, log) -> None:
             log("info", f"{'Would delete' if dry else 'Deleted'} package checkout {path}")
 
 
-def prune_records(path: Path, cutoff: float, dry: bool, log, *, legacy: bool = False) -> None:
+def prune_records(path: Path, cutoff: float, dry: bool, log) -> None:
     if system.is_link(path):
         log("WARN", f"skipped symlink {path}")
         return
     if not path.is_file():
         return
     records = system.read_json(path)
-    migrated = path.stat().st_mtime if legacy else None
-    kept = {}
-    for key, stamp in records.items():
-        if legacy and stamp is True:
-            stamp = migrated
-        if type(stamp) in (int, float) and stamp > cutoff:
-            kept[key] = stamp
+    kept = {key: stamp for key, stamp in records.items() if type(stamp) in (int, float) and stamp > cutoff}
     if records != kept and not dry:
         system.write_private_json(path, kept)
     if expired := len(records) - len(kept):
