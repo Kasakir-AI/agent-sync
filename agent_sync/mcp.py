@@ -274,10 +274,7 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
             return ADDERS[TOOLS[tool].mcp_format](text, missing) if missing else text
 
         try:
-            if dry:
-                add(path.read_text(encoding="utf-8-sig") if path.exists() else "")
-            else:
-                writes.update_text(path, add, new_mode=0o600)
+            writes.update_text(path, add, new_mode=0o600, dry=dry)
         except writes.Raced as raced:
             changes.append(f"WARN  {raced}")
             continue
@@ -376,10 +373,7 @@ def dedupe(home: Path, dry: bool, *, enabled=DEFAULT_AGENTS, source: str | None 
             return updated
 
         try:
-            if dry:
-                remove((writes.read_bytes(path) or b"").decode("utf-8-sig"))
-            else:
-                writes.update_text(path, remove)
+            writes.update_text(path, remove, dry=dry)
         except writes.Raced as raced:
             lines.append(f"WARN  {raced}")
             continue
@@ -606,10 +600,7 @@ def pins(home: Path, dry: bool, *, enabled=DEFAULT_AGENTS, keep: list[str], late
             return updated
 
         try:
-            if dry:
-                bump(path.read_text(encoding="utf-8-sig"))
-            else:
-                writes.update_text(path, bump)
+            writes.update_text(path, bump, dry=dry)
         except writes.Raced as raced:
             lines.append(f"WARN  {raced}")
             continue

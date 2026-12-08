@@ -60,16 +60,11 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
                 return current
             return ("\n".join(header + roles) + ("\n" + rest if rest else "") + "\n").replace("\n\n\n", "\n\n")
 
-        if dry:
-            current = path.read_text(encoding="utf-8-sig") if path.exists() else ""
-            if change(current) == current:
+        try:
+            if not writes.update_text(path, change, dry=dry):
                 continue
-        else:
-            try:
-                if not writes.update_text(path, change):
-                    continue
-            except writes.Raced as raced:
-                changes.append(f"WARN  {raced}")
-                continue
+        except writes.Raced as raced:
+            changes.append(f"WARN  {raced}")
+            continue
         changes.append(f"{'would update' if dry else 'updated'} {path}")
     return changes

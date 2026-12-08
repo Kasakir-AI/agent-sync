@@ -148,14 +148,13 @@ def apply(home: Path, dry: bool, cfg: Config, run: pending.Run) -> list[str]:
             return json_update(text, tool, command, run)
 
         try:
+            if not writes.update_text(path, change, new_mode=0o600, empty="" if toml_file else "{}", dry=dry):
+                continue
+            where = path.relative_to(home).as_posix()
             if dry:
-                text = path.read_text(encoding="utf-8-sig") if path.exists() else ("" if toml_file else "{}")
-                if change(text) != text:
-                    verb = "create" if created else "update"
-                    lines.append(f"dry  would {verb} {path.relative_to(home).as_posix()} "
-                                 f"({TOOLS[tool].name} status line)")
-            elif writes.update_text(path, change, new_mode=0o600, empty="" if toml_file else "{}"):
-                lines.append(f"{'created' if created else 'updated'} {path.relative_to(home).as_posix()}")
+                lines.append(f"dry  would {'create' if created else 'update'} {where} ({TOOLS[tool].name} status line)")
+            else:
+                lines.append(f"{'created' if created else 'updated'} {where}")
         except writes.Raced as raced:
             pending.incomplete()
             lines.append(f"WARN  {raced}")

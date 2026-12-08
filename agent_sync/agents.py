@@ -76,9 +76,7 @@ class Agent:
 
 
 def write_if_changed(path: Path, text: str, dry: bool = False) -> bool:
-    if dry:
-        return not path.exists() or path.read_text(encoding="utf-8-sig") != text
-    return writes.update_text(path, lambda _: text)
+    return writes.update_text(path, lambda _: text, dry=dry)
 
 
 def grok_markdown(agent: Agent, models: AgentModels) -> str:

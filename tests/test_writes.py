@@ -33,6 +33,16 @@ def test_update_creates_new_files_with_the_mode_asked_for(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]   # no temp file left behind
 
 
+def test_a_dry_update_says_whether_it_would_write_and_writes_nothing(tmp_path):
+    path = tmp_path / "settings.json"
+    assert writes.update_text(path, lambda text: text + "x", empty="{}", dry=True)
+    assert not path.exists()
+    path.write_text("same\n")
+    assert writes.update_text(path, lambda text: text + "x", dry=True)
+    assert not writes.update_text(path, lambda text: text, dry=True)
+    assert path.read_text() == "same\n"
+
+
 def test_role_mirror_warns_and_leaves_a_file_that_keeps_changing(tmp_path, monkeypatch):
     src = tmp_path / ".claude/rules/pstack-models.md"
     src.parent.mkdir(parents=True)

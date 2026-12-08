@@ -127,8 +127,11 @@ def edited(data: bytes | None, change: Callable[[str], str], empty: str = "") ->
     return None if data is not None and after == text else after.encode()
 
 
-def update_text(path: Path, change: Callable[[str], str], *, new_mode: int = 0o644, empty: str = "") -> bool:
-    """`update` for a UTF-8 text file; a missing file reads as `empty`."""
+def update_text(path: Path, change: Callable[[str], str], *, new_mode: int = 0o644, empty: str = "",
+                dry: bool = False) -> bool:
+    """`update` for a UTF-8 text file; a missing file reads as `empty`. A dry run only says whether it would write."""
+    if dry:
+        return edited(read_bytes(path), change, empty) is not None
     return update(path, lambda data: edited(data, change, empty), new_mode=new_mode)
 
 
