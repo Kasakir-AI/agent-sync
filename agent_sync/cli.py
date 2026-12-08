@@ -231,7 +231,7 @@ def ask_to_share_memory(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> N
 def ask_to_fix_duplicates(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> None:
     if cfg.fix_duplicates is None:
         ask_once(cfg, log, dry, stack, "fix_duplicates", duplicates.SETTING, DUPLICATES,
-                 ("WARN", "Removing exact duplicates is waiting for your choice, so none were removed this run. "
+                 ("WARN", "Removing exact duplicates is waiting for your choice: duplicates stay until you answer. "
                           f"Answer the question, run `agent-sync pending --approve {duplicates.SETTING}` (or --keep), "
                           "or set fix_duplicates in config.toml."))
 
