@@ -366,3 +366,34 @@ def test_the_default_skills_cli_is_the_newest_settled_release(tmp_path, monkeypa
     (cfg.state_dir / tools.SKILLS_CLI_RECORD).unlink()
     assert tools.skills_cli(cfg, lambda *line: logs.append(line)) is None
     assert logs[-1][0] == "skip"
+
+
+def test_recording_the_skills_cli_release_leaves_the_backups_alone(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from agent_sync import backups, mcp
+
+    monkeypatch.setattr(mcp, "npm_released", lambda package: {"1.4.0": "2020-01-01T00:00:00Z"})
+    cfg = Config(home=tmp_path)
+    record = cfg.state_dir / tools.SKILLS_CLI_RECORD
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("1.3.0\n")
+    root = tmp_path / "backups"
+    with backups.during(tmp_path, root, now=datetime(2026, 12, 1)):
+        assert tools.skills_cli(cfg, lambda *line: None) == "skills@1.4.0"
+    assert record.read_text() == "1.4.0\n"
+    assert record.stat().st_mode & 0o777 == 0o600
+    assert not root.exists() or not any(root.rglob(tools.SKILLS_CLI_RECORD))
+
+
+def test_the_skills_cli_release_is_not_recorded_through_a_link(tmp_path, monkeypatch):
+    from agent_sync import mcp
+
+    monkeypatch.setattr(mcp, "npm_released", lambda package: {"1.4.0": "2020-01-01T00:00:00Z"})
+    cfg = Config(home=tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.write_text("kept\n")
+    cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    (cfg.state_dir / tools.SKILLS_CLI_RECORD).symlink_to(elsewhere)
+    assert tools.skills_cli(cfg, lambda *line: None) == "skills@1.4.0"
+    assert elsewhere.read_text() == "kept\n"

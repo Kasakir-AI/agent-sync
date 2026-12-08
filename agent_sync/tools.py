@@ -84,6 +84,10 @@ def skills_cli(cfg, log, state: UpdateState | None = None, *, dry: bool = False)
     from . import writes
 
     record = cfg.state_dir / SKILLS_CLI_RECORD
+    try:
+        last = "" if system.is_link(record) else record.read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        last = ""
     now = time.time()
     try:
         released = (state or UpdateState()).npm.released("skills")
@@ -93,16 +97,16 @@ def skills_cli(cfg, log, state: UpdateState | None = None, *, dry: bool = False)
                if RELEASE.fullmatch(version) and mcp.settled(stamp, now)]
     if settled:
         version = max(settled, key=mcp.numbers)
-        if not dry and not system.is_link(record):
-            try:
-                writes.update_text(record, lambda _text: version + "\n", new_mode=0o600)
-            except (OSError, ValueError) as error:          # only the fallback is lost
+        if not dry and version != last and not system.is_link(record):
+            try:                        # agent-sync's own state: written in place, never into the user's backups
+                temp = writes.stage(record, (version + "\n").encode(), 0o600)
+                try:
+                    system.replace(temp, record)
+                finally:
+                    temp.unlink(missing_ok=True)
+            except OSError as error:                        # only the fallback is lost
                 log("info", f"could not record the skills CLI release: {error}")
         return f"skills@{version}"
-    try:
-        last = "" if system.is_link(record) else record.read_text(encoding="utf-8-sig").strip()
-    except OSError:
-        last = ""
     if RELEASE.fullmatch(last):
         log("info", f"the skills CLI's releases could not be looked up; using skills@{last}, the one used last")
         return f"skills@{last}"
