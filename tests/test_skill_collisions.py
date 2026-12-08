@@ -225,3 +225,26 @@ def test_skills_update_never_updates_everything_while_a_name_is_held(tmp_path, m
 
 def test_package_names_match_in_any_case(tmp_path):
     assert set(skills.package_folders({"notes": {"source": "Org/Pack"}}, "org/pack")) == {"notes"}
+
+
+def test_a_linked_cursor_plugin_manifest_is_skipped_with_a_warning(tmp_path, monkeypatch):
+    outside = tmp_path / "outside.json"
+    outside.write_text('{"version": "9.9.9"}')
+
+    cfg, _ = setup(tmp_path, monkeypatch)
+    real_checkout = tools.checkout
+
+    def checkout(package, folder):
+        code = real_checkout(package, folder)
+        (folder / "agents").mkdir(exist_ok=True)
+        (folder / "agents/helper.md").write_text("---\nname: helper\ndescription: Helps.\n---\nHelp.\n")
+        (folder / ".cursor-plugin").mkdir(exist_ok=True)
+        manifest = folder / ".cursor-plugin/plugin.json"
+        if not manifest.is_symlink():
+            manifest.symlink_to(outside)
+        return code
+
+    monkeypatch.setattr(tools, "checkout", checkout)
+    log = Log(tmp_path / "log", write=False)
+    run(cfg, log)
+    assert any(".cursor-plugin/plugin.json" in warning and PACKAGE in warning for warning in log.warnings)

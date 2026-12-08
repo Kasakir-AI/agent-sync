@@ -401,8 +401,11 @@ def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
                 settle_collisions(log, guard, allowed)
         if (checkout / "agents").is_dir():
             manifest = checkout / ".cursor-plugin/plugin.json"
-            version = (json.loads(manifest.read_text(encoding="utf-8-sig")).get("version", "0")
-                       if agents.package_file(checkout, manifest) else "0")
+            version = "0"
+            if agents.package_file(checkout, manifest):
+                version = json.loads(manifest.read_text(encoding="utf-8-sig")).get("version", "0")
+            elif manifest.exists() or system.is_link(manifest):
+                log("WARN", f".cursor-plugin/plugin.json in {package} is a link or leaves the package; skipped")
             try:
                 log.lines(agents.mirror(checkout, package, cfg.home, cfg.agent_models, version, dry,
                                         cfg.agent_notes, enabled=cfg.agents))
