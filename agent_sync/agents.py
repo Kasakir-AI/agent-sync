@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import backups, pending, system, writes
 from .config import AgentModels
-from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths
+from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths, inside
 from .tomledit import basic_string
 
 
@@ -164,6 +164,11 @@ def mirror_agent(path: Path, text: str, package: str, key: str, dry: bool, chang
         changes.append(f"updated {path}")
 
 
+def package_file(checkout: Path, path: Path) -> bool:
+    """A real file of the package's checkout: not a link, and not resolving to a place outside it."""
+    return not system.is_link(path) and path.is_file() and inside(checkout, path)
+
+
 def mirror(package_dir: Path, package: str, home: Path, models: AgentModels, version: str = "0",
            dry: bool = False, notes: dict[str, str] | None = None, *, enabled=DEFAULT_AGENTS) -> list[str]:
     """Write every agent of `package_dir/agents` for the enabled tools. Returns one line per changed file.
@@ -171,7 +176,12 @@ def mirror(package_dir: Path, package: str, home: Path, models: AgentModels, ver
     With dry=True nothing is written and the lines say "would ..."."""
     changes: list[str] = []
     verb = "would update" if dry else "updated"
-    agents = [Agent.parse(f.read_text(encoding="utf-8-sig")) for f in sorted((package_dir / "agents").glob("*.md"))]
+    agents = []
+    for f in sorted((package_dir / "agents").glob("*.md")):
+        if package_file(package_dir, f):
+            agents.append(Agent.parse(f.read_text(encoding="utf-8-sig")))
+        else:
+            changes.append(f"WARN  {f.name} in {package} is a link or leaves the package; skipped")
     slug = package.split("/")[-1]
     targets = grouped_paths({tool.id: home / tool.agents_dir.format(pkg=slug)
                              for tool in TOOLS.values() if tool.id in enabled and tool.agents_dir})

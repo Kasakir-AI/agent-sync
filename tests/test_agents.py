@@ -155,3 +155,16 @@ def test_mirror_keeps_an_unmarked_agent_in_the_local_plugin(tmp_path):
         assert not run.questions()
     assert path.read_text() == "My plugin agent.\n"
     assert any(line.startswith("WARN  ") and str(path) in line for line in changes)
+
+
+def test_mirror_skips_package_agents_that_are_links_or_leave_the_package(tmp_path):
+    home, pkg = tmp_path / "home", package(tmp_path)
+    private = tmp_path / "private.md"
+    private.write_text(REVIEWER.replace("reviewer", "secret"))
+    (pkg / "agents/secret.md").symlink_to(private)
+    (pkg / "agents/sub").symlink_to(tmp_path, target_is_directory=True)
+    changes = agents.mirror(pkg, "someone/pack", home, AgentModels())
+    assert "WARN  secret.md in someone/pack is a link or leaves the package; skipped" in changes
+    assert (home / ".claude/agents/helper.md").exists() and not (home / ".claude/agents/secret.md").exists()
+    assert agents.package_file(pkg, pkg / "agents/helper.md")
+    assert not agents.package_file(pkg, pkg / "agents/sub/private.md")

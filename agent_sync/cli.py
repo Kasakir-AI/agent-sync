@@ -395,7 +395,7 @@ def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
         if (checkout / "agents").is_dir():
             manifest = checkout / ".cursor-plugin/plugin.json"
             version = (json.loads(manifest.read_text(encoding="utf-8-sig")).get("version", "0")
-                       if manifest.exists() else "0")
+                       if agents.package_file(checkout, manifest) else "0")
             try:
                 log.lines(agents.mirror(checkout, package, cfg.home, cfg.agent_models, version, dry,
                                         cfg.agent_notes, enabled=cfg.agents))

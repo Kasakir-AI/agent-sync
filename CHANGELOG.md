@@ -10,6 +10,8 @@
   systemd units quote each word and double `%` (and `$` in the command line).
 - Plannotator Inbox notices show names, descriptions and warnings as plain text: code fences (```` ``` ````,
   `~~~`) and `:::` in them can no longer open a block or fake a runnable command.
+- A skill package's agents and Cursor plugin manifest are read only when they are real files inside the package:
+  a link, or a path that leads out of the package, is skipped with a warning.
 
 **pipx 1.19.3**
 
