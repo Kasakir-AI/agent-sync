@@ -11,6 +11,7 @@
 
 | Release | Added |
 | --- | --- |
+| 0.14.0 | Exact duplicate skills and MCP entries removed (asks first), security fixes, less code |
 | 0.13.0 | GitHub Copilot CLI, and Plannotator updates |
 | 0.12.0 | Grok Build |
 | 0.11.3 | Documents checked against the code, and a daily check that PyPI shows the current README |
