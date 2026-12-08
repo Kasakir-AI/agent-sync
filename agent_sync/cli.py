@@ -210,6 +210,20 @@ def ask_to_share_memory(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> N
     cfg.mirror_memory = answer
 
 
+def fix_duplicates(cfg: Config, log: Log, dry: bool) -> bool:
+    """`fix_duplicates`, or while it is unset, the one-time question's answer (nothing is removed until it is yes)."""
+    if cfg.fix_duplicates is not None:
+        return cfg.fix_duplicates
+    if dry:
+        log("info", f"Would ask: {pending.question(duplicates.QUESTION)} [y/N]")
+    elif pending.due(duplicates.SETTING, duplicates.QUESTION, warn=False, by_key=True):
+        save_setting(cfg.home, "fix_duplicates", True)
+        pending.removed(duplicates.SETTING)
+        cfg.fix_duplicates = True
+        return True
+    return False
+
+
 def guarded(log: Log, label: str, action: Callable[[], object], *owners: str) -> None:
     """Run one step; a step that fails logs FAIL and the run goes on with the next."""
     run = pending.current.get() if owners else None
@@ -265,9 +279,11 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
             log("ok", "your own skills mirrored")
         guarded(log, "your own skills", mirror_skills, "skill-copy")
 
+    fix = fix_duplicates(cfg, log, dry)
+
     def duplicate_skills() -> None:
         fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,
-                                     enabled=enabled) if cfg.fix_duplicates else []
+                                     enabled=enabled) if fix else []
         log.lines(duplicates.remove(fixes, dry))
         found = duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes if dry else ())
         log.lines(found, "WARN")
@@ -294,7 +310,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
         if log.problems == failed:
             log("ok", "MCP servers mirrored")
     guarded(log, "duplicate MCP servers check", lambda: log.lines(mcp.same_server_twice(
-        home, dry, enabled=enabled, source=cfg.source, fix=cfg.fix_duplicates)))
+        home, dry, enabled=enabled, source=cfg.source, fix=fix)))
     if cfg.mirror_instructions:
         def mirror_instructions() -> None:
             changes = instructions.mirror(home, cfg.source, dry, review.baseline_file(cfg), enabled=enabled)
@@ -575,10 +591,14 @@ def inventory_data(cfg: Config) -> dict:
                  "update": mcp.pin_update(version, latest(package))}
                 for _, package, version in mcp.npm_pins(server)]} for name, server, origin in servers],
         })
+    fix = cfg.fix_duplicates is not False       # unset: show what a yes to the question would remove
     with pending.during(cfg.state_dir, cfg.keep_installed, lambda _, text: problems.append(text), True):
         fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,
-                                     enabled=enabled) if cfg.fix_duplicates else []
-        repeats = mcp.same_server_twice(home, enabled=enabled, source=cfg.source, fix=cfg.fix_duplicates)
+                                     enabled=enabled) if fix else []
+        repeats = mcp.same_server_twice(home, enabled=enabled, source=cfg.source, fix=fix)
+    if cfg.fix_duplicates is None and (fixes or any(line.startswith("would remove") for line in repeats)):
+        problems.append("the removals below wait for your answer to whether upkeep may remove exact duplicates "
+                        f"(`agent-sync pending --approve {duplicates.SETTING}` or --keep)")
     problems += [f"upkeep would remove {fix.what}" for fix in fixes]
     problems += (duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes)
                  + plugins.twice(home, enabled=enabled)
@@ -643,8 +663,19 @@ def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: boo
         if unknown:
             print(f"Unknown pending removal key(s): {', '.join(unknown)}", file=sys.stderr)
             return 1
-        if share or decline or keep:
+        setting = duplicates.SETTING in approve, duplicates.SETTING in keep
+        if all(setting):
+            print(f"Choose either --approve or --keep for {duplicates.SETTING}.", file=sys.stderr)
+            return 1
+        if any(setting):
+            approve = [key for key in approve if key != duplicates.SETTING]
+            keep = [key for key in keep if key != duplicates.SETTING]
+            del entries[duplicates.SETTING]
+        if share or decline or keep or any(setting):
             stack.enter_context(backups.during(cfg.home, cfg.state_dir / "backups"))
+        if any(setting):
+            save_setting(cfg.home, "fix_duplicates", setting[0])
+            system.write_private_json(cfg.state_dir / pending.FILENAME, entries)
         if share or decline:
             save_setting(cfg.home, "mirror_memory", share)
         if approve or keep:

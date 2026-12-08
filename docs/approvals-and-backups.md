@@ -15,6 +15,8 @@ A run never does these until you approve:
 - Replace a status line of yours.
 - Install a new major version of a program, unless `global_major_updates` or `mcp_major_updates` is on.
 - Share Claude Code's memory with the other agents.
+- Turn on removing exact duplicates (`fix_duplicates`), asked once under the key `setting:fix_duplicates`.
+  Approving turns it on; keeping leaves it off. The answer is saved in your settings and never asked again.
 
 ## How you are asked
 

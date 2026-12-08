@@ -298,12 +298,14 @@ def _inbox_body(warnings: list[str], removals: dict[str, str]) -> str:
     parts = ["\n".join(f"- {_inbox_line(warning)}" for warning in sorted(warnings))] if warnings else []
     for key, what in sorted(removals.items()):
         label = _inbox_line(what)
-        for action, title, detail in (
-            ("approve", f"Approve: {pending.change(label)}",
-             "agent-sync asks before removing anything or installing a new major version. "
-             "Press to let the next run do it."),
-            ("keep", f"Keep: {label}", "Press to keep this item and stop asking about it."),
-        ):
+        choices = ((("approve", f"Approve: {label}", "Press to turn this on."),
+                    ("keep", "Leave it off", "Press to leave this off and stop asking about it."))
+                   if key.startswith("setting:") else
+                   (("approve", f"Approve: {pending.change(label)}",
+                     "agent-sync asks before removing anything or installing a new major version. "
+                     "Press to let the next run do it."),
+                    ("keep", f"Keep: {label}", "Press to keep this item and stop asking about it.")))
+        for action, title, detail in choices:
             parts.append(f":::run\n{title}\n{detail}\n\n```\n{_inbox_command(action, key)}\n```\n:::")
     return "\n\n".join(parts)
 

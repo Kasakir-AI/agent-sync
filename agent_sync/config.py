@@ -37,7 +37,8 @@ class Config:
     mirror_skills: bool = True                               # your own skills (not from a package) in the source tool
     skip_skills: list[str] = field(default_factory=list)     # skill names never mirrored
     allow_duplicate_skills: list[str] = field(default_factory=list)  # skill names a tool may load more than once
-    fix_duplicates: bool = True                              # remove identical loose skill copies and MCP entries
+    fix_duplicates: bool | None = None                       # remove identical loose skill copies and MCP entries;
+                                                             # unset: upkeep asks once
     keep_installed: list[str] = field(default_factory=list)
     keep_mcp_versions: list[str] = field(default_factory=list)  # MCP servers whose pinned package version stays
     mcp_major_updates: bool = False                          # let a pinned MCP package move to a new major version
@@ -134,8 +135,9 @@ def parse(text: str, path: Path, home: Path) -> Config:
         raise ValueError(f"source {cfg.source!r} must be enabled in agents")
     if not isinstance(cfg.notify, bool):
         raise ValueError("notify must be true or false")
-    if cfg.mirror_memory is not None and not isinstance(cfg.mirror_memory, bool):
-        raise ValueError("mirror_memory must be true or false")
+    for key in ("mirror_memory", "fix_duplicates"):
+        if getattr(cfg, key) is not None and not isinstance(getattr(cfg, key), bool):
+            raise ValueError(f"{key} must be true or false")
     for key in ("log_days", "backup_days", "backup_max_mb"):
         value = getattr(cfg, key)
         if type(value) is not int or value < 0:
@@ -148,7 +150,7 @@ def parse(text: str, path: Path, home: Path) -> Config:
         names = getattr(cfg, key)
         if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
             raise ValueError(f"{key} must be a list of memory note names")
-    for key in ("mcp_major_updates", "global_major_updates", "fix_duplicates"):
+    for key in ("mcp_major_updates", "global_major_updates"):
         if not isinstance(getattr(cfg, key), bool):
             raise ValueError(f"{key} must be true or false")
     for section, allowed in (("cli_commands", (*registry.TOOLS, "plannotator")), ("install_commands", INSTALL_ITEMS),

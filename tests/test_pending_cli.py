@@ -20,7 +20,8 @@ from tests.test_notify import available, inbox, on_system
 @pytest.fixture
 def upkeep(tmp_path, monkeypatch):
     cfg = Config(home=tmp_path, skill_packages=[], mirror_skills=False, mirror_roles=False, mirror_mcp=False,
-                 update_plugins=False, update_clis=False, update_mcp_programs=False, update_self=False)
+                 update_plugins=False, update_clis=False, update_mcp_programs=False, update_self=False,
+                 fix_duplicates=True)
     monkeypatch.setattr(cli, "load", lambda: cfg)
     monkeypatch.setattr(cli, "online", lambda: True)
     monkeypatch.setattr(cli.membership, "available", lambda cfg: {})

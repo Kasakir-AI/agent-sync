@@ -24,8 +24,10 @@ update_clis = true      # update all enabled CLIs, or choose a subset such as ["
 mirror_skills = true    # copy your own skills (not from a package) from the source tool to the others
 skip_skills = []        # your own skills that stay in the source tool, e.g. ["only-for-claude"]
 allow_duplicate_skills = []  # skill names a tool may load from two places without a warning, e.g. ["pdf"]
-fix_duplicates = true   # remove (after a backup) a loose skill folder identical to a plugin, package or built-in
-                        # copy, and a repeated MCP entry identical to the first in one settings file
+# Remove (after a backup) a loose skill folder identical to a plugin, package or built-in copy that every agent
+# keeps loading, and a repeated MCP entry identical to the first in one settings file. If you leave this unset,
+# upkeep asks once and removes nothing until you say yes. true or false never asks.
+# fix_duplicates = true
 mirror_instructions = false  # share global instructions across the enabled agents
 # If you leave this unset, upkeep asks once when Claude Code has notes and another agent is enabled.
 # mirror_memory = true  # share eligible memory notes. Set false to keep sharing off.

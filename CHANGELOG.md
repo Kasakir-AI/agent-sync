@@ -38,7 +38,12 @@
   store entries in their own shape, and no "needs ... set" warning is given for a server already there.
 - Copies that differ, copies in a skills folder that is a link, skills in the source agent's folder, the source
   agent's MCP settings, names in `allow_duplicate_skills` and keys in `keep_installed` stay, with a warning as
-  before. `fix_duplicates = false` turns the removals off.
+  before.
+- These removals are off until you say yes. The first run after the update asks once, the way other questions
+  reach you (terminal, window, Plannotator Inbox, or `agent-sync pending --approve setting:fix_duplicates`;
+  `--keep` leaves them off). The answer is saved as `fix_duplicates` and never asked again; setting
+  `fix_duplicates = true` or `false` yourself means no question. Until then the duplicates stay with warnings as
+  before, and `agent-sync inventory` says the removals wait for your answer.
 
 **pipx 1.19.3**
 

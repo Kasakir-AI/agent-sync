@@ -149,7 +149,8 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
 - Every run checks each agent for a skill loaded from two places, a plugin installed from two marketplaces, and an
   MCP server loaded from both its settings and a plugin. The log names both places. List skills you keep twice on
   purpose in `allow_duplicate_skills`.
-- Exact duplicates go without asking, after a backup (`fix_duplicates`, on by default):
+- Exact duplicates go without asking, after a backup, once you turn that on (`fix_duplicates`; while it is unset, a
+  run asks once and removes nothing until you say yes):
   - A loose skill folder, one no plugin, package or agent-sync put there, goes when a plugin's skill, a package
     install or a built-in skill has the same files, and every agent that loads it still loads an identical copy.
     It stays when Cursor or Grok would load a different copy in its place, and when its skills folder is a link

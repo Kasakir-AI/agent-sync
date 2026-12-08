@@ -15,6 +15,7 @@ Two paths to one folder (a link) are one skill.
 Upkeep removes a loose copy (a plain folder nothing updates) when a copy that gets updates (a plugin's skill, a
 package install or a tool's built-in) has the same files, and every tool that loads the loose copy keeps loading an
 identical one. It backs the folder up first. Copies that differ, and the source tool's own skills, stay as warnings.
+With `fix_duplicates` unset, upkeep asks once (SETTING) and removes nothing until the answer is yes.
 """
 from __future__ import annotations
 
@@ -29,6 +30,10 @@ from pathlib import Path
 
 from . import backups, inventory, pending, skills, system
 from .registry import DEFAULT_AGENTS, TOOLS, inside
+
+SETTING = "setting:fix_duplicates"          # the pending key of the one-time question; Approve: on, Keep: off
+QUESTION = ("turn on removing exact duplicates: a loose skill folder (or a repeated MCP entry) is removed only when "
+            "an identical copy that gets updates exists and every agent keeps loading it, and it is backed up first")
 
 SHOWN = 8                # names listed in a report line
 

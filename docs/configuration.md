@@ -33,7 +33,7 @@ To edit the file yourself, start from [`config.example.toml`](../config.example.
 | `mirror_skills` | `true` | Copy your own skills from the source agent to the others. |
 | `skip_skills` | `[]` | Your own skills that stay in the source agent only. |
 | `allow_duplicate_skills` | `[]` | Skills an agent may load from two places without a warning. Upkeep leaves them in place too. |
-| `fix_duplicates` | `true` | Remove exact duplicates after a backup: a loose skill folder with the same files as a plugin's skill, a package install or a built-in skill, and a repeated MCP entry identical to the first in one settings file. |
+| `fix_duplicates` | unset | Remove exact duplicates after a backup: a loose skill folder with the same files as a plugin's skill, a package install or a built-in skill, and a repeated MCP entry identical to the first in one settings file. While unset, a run asks once and removes nothing until you say yes; `true` or `false` never asks. |
 
 ## Subagents and model roles
 

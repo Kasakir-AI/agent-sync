@@ -249,7 +249,7 @@ def memory_upkeep(tmp_path, monkeypatch):
     config.write_text(
         'agents = ["claude", "codex"]\nskill_packages = []\nmirror_roles = false\n'
         "mirror_skills = false\nmirror_mcp = false\nstatus_line = false\nupdate_plugins = false\n"
-        "update_clis = false\nupdate_mcp_programs = false\nupdate_self = false\n"
+        "update_clis = false\nupdate_mcp_programs = false\nupdate_self = false\nfix_duplicates = true\n"
     )
     return cli.main, config, dest
 

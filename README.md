@@ -134,9 +134,10 @@ one you wrote, upkeep puts yours back and asks whether the package's version sho
 - A run never removes something you or another program installed, and never installs a new major version or a
   Codex plugin from another marketplace, until you approve it. It asks in the terminal, in a desktop dialog, or in the
   [Plannotator](https://github.com/backnotprop/plannotator) Inbox when you have it.
-- One exception: an exact duplicate goes without asking, after a backup. That is a loose skill folder with the same
-  files as a plugin's skill, a package install or a built-in skill, and a repeated MCP entry in one settings file.
-  `fix_duplicates = false` turns this off.
+- Exact duplicates can go without a question each time, after a backup: a loose skill folder with the same files
+  as a plugin's skill, a package install or a built-in skill, and a repeated MCP entry in one settings file. The
+  first run after you update asks once whether to turn this on; until you answer, nothing is removed.
+  `fix_duplicates = true` or `false` in the settings answers it for you.
 - Before a run changes a file, it saves the original. `agent-sync restore` puts a backup back. Backups are
   kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`).
 - Values that look like secrets stay in their agent. agent-sync does not copy them to MCP settings, shared memory
@@ -191,7 +192,7 @@ Paths start in your home folder. On Windows, that is `%USERPROFILE%`.
 | All | `~/.agents/memory/*` (memory copies), MCP server programs and global tools through their package managers |
 
 Upkeep also removes exact duplicate skill folders, such as `~/.codex/skills/<name>` or `~/.cursor/skills/<name>`,
-when every agent that loads one still loads an identical copy (`fix_duplicates`).
+when every agent that loads one still loads an identical copy, once you turn that on (`fix_duplicates`).
 
 `agent-sync skill install` writes only into the project's skill folders, such as `.claude/skills` and
 `.agents/skills`. With `--global`, it writes into the folders above.

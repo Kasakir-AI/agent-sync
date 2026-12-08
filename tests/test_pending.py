@@ -78,7 +78,7 @@ def test_package_skill_removals_require_approval_and_save_the_originals(tmp_path
     from tests.test_skills import make_skill
 
     cfg = Config(home=tmp_path, skill_packages=["org/first", "org/second"], update_plugins=False,
-                 update_mcp_programs=False, update_clis=False, update_self=False)
+                 update_mcp_programs=False, update_clis=False, update_self=False, fix_duplicates=True)
     monkeypatch.setattr(cli, "load", lambda: cfg)
     monkeypatch.setattr(cli, "online", lambda: True)
     monkeypatch.setattr(tools, "PATH", str(tmp_path / "no-bin"))

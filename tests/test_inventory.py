@@ -213,6 +213,8 @@ def test_inventory_says_which_duplicates_upkeep_would_remove(tmp_path, monkeypat
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
     problems = json.loads(capsys.readouterr().out)["problems"]
     assert problems == [
+        "the removals below wait for your answer to whether upkeep may remove exact duplicates "
+        "(`agent-sync pending --approve setting:fix_duplicates` or --keep)",
         "upkeep would remove skill grilling-copy from ~/.codex/skills: it has the same files as the copy in "
         "~/.agents/skills (package someone/skills)",
         "upkeep would remove MCP server web2 from Cursor settings: the same as web"]
