@@ -256,7 +256,7 @@ def doubled(home: Path, seen: dict[str, list[Seen]], target: Path, name: str, sr
                    for s in seen.get(tool, []))]
 
 
-HIDDEN = {"cursor": CURSOR_FOLDERS, "grok": (".grok/skills", ".agents/skills")}
+HIDDEN = {"cursor": CURSOR_FOLDERS, "grok": (".grok/skills", ".agents/skills", ".claude/skills", ".cursor/skills")}
 KEEPERS = ("plugin", "package", "built-in")     # copies that get updates: a loose copy beside one can go
 
 
@@ -305,7 +305,10 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
 
         def kept(tool: str, found: list[Seen]) -> bool:
             # Cursor reads one folder per path and Grok one per name: a copy they skip now, they read without this one
-            behind = [home / root / loose.path.name for root in HIDDEN.get(tool, ())]
+            behind = [p for root in HIDDEN.get(tool, ()) if os.path.realpath(p := home / root / loose.path.name)
+                      not in gone | {real} and (p / "SKILL.md").is_file() and skill_name(p) == loose.name]
+            if any(digest(p) != digest(loose.path) for p in behind):
+                return False    # removing this copy would bring a different one forward
             return any(os.path.realpath(p) not in gone | {real} and (p / "SKILL.md").is_file()
                        and skill_name(p) == loose.name and digest(p) == digest(loose.path)
                        for p in [s.path for s in found] + behind)

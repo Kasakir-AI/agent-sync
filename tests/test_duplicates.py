@@ -249,6 +249,16 @@ def test_a_package_install_in_an_agents_own_skills_folder_stays(tmp_path):
     assert (tmp_path / ".codex/skills/grilling/SKILL.md").is_file()
 
 
+
+def test_a_copy_that_hides_a_different_one_from_cursor_stays(tmp_path):
+    make_plugin(tmp_path, "pack@market", ["notes"])
+    make_skill(tmp_path / ".cursor/skills", "notes", "pack's notes")
+    make_skill(tmp_path / ".claude/skills", "notes", "my own notes")     # Cursor skips it for ~/.cursor/skills/notes
+    removed, _ = upkeep_fix(tmp_path, source="codex")
+    assert removed == []
+    assert (tmp_path / ".cursor/skills/notes").is_dir()
+
+
 upkeep = test_pending_cli.upkeep
 
 

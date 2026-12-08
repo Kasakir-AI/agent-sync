@@ -152,6 +152,7 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
 - Exact duplicates go without asking, after a backup (`fix_duplicates`, on by default):
   - A loose skill folder, one no plugin, package or agent-sync put there, goes when a plugin's skill, a package
     install or a built-in skill has the same files, and every agent that loads it still loads an identical copy.
+    It stays when Cursor or Grok would load a different copy in its place.
     Copies in the source agent's skills folder stay, since the mirror reads them.
   - A repeated MCP entry in one settings file goes when its whole entry equals the first one's. The source agent's
     settings stay as they are.

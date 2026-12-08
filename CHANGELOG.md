@@ -28,8 +28,9 @@
 **Exact duplicates are removed**
 
 - Upkeep removes a loose skill folder when a plugin's skill, a package install or a built-in skill has the same
-  files and every agent that loads it still loads an identical copy. It backs the folder up first and logs it. A
-  dry run says what it would remove, and `agent-sync inventory` lists it.
+  files, every agent that loads it still loads an identical copy, and none would load a different copy in its
+  place. It backs the folder up first and logs it. A dry run says what it would remove, and `agent-sync inventory`
+  lists it.
 - A settings file that lists one MCP server twice with the same entry keeps the first and loses the rest, after a
   backup.
 - The MCP mirror no longer adds a server under a second name when the agent's settings already have the same entry,
