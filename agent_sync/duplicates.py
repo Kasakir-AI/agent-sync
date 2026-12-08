@@ -300,6 +300,11 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
     digest = cache(skills.tree_digest)
     gone: set[str] = set()
 
+    def linked(folder: Path) -> bool:
+        """`folder` or one above it is a link (to a dotfiles checkout, say): removing would delete there."""
+        base = home if folder.is_relative_to(home) else Path(folder.anchor)
+        return Path(os.path.realpath(folder)) != Path(os.path.realpath(base)) / folder.relative_to(base)
+
     def kept_by_all(loose: Seen) -> bool:
         real = os.path.realpath(loose.path)
 
@@ -325,7 +330,8 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
                 continue
             kinds = {s: origin(s, roots, installs, packaged) for s in group}
             for s in group:
-                if kinds[s] != "loose" or s.path.parent in protected or os.path.realpath(s.path) in gone:
+                if (kinds[s] != "loose" or s.path.parent in protected or os.path.realpath(s.path) in gone
+                        or linked(s.path.parent)):
                     continue
                 key = f"skill-duplicate:{s.path.parent.relative_to(home).as_posix()}:{s.path.name}"
                 if pending.keeps(key):

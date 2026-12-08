@@ -259,6 +259,21 @@ def test_a_copy_that_hides_a_different_one_from_cursor_stays(tmp_path):
     assert (tmp_path / ".cursor/skills/notes").is_dir()
 
 
+
+def test_a_copy_in_a_linked_skills_folder_stays(tmp_path):
+    package(tmp_path, "someone/skills", ["grilling"])
+    dotfiles = tmp_path / "dotfiles/codex-skills"
+    dotfiles.mkdir(parents=True)
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex/skills").symlink_to(dotfiles, target_is_directory=True)
+    loose_copy(tmp_path, "grilling")
+    removed, left = upkeep_fix(tmp_path)
+    assert removed == []
+    assert ("Codex loads grilling more than once, from ~/.agents/skills (package someone/skills); "
+            "~/.codex/skills") in left
+    assert (dotfiles / "grilling-copy/SKILL.md").is_file()
+
+
 upkeep = test_pending_cli.upkeep
 
 
