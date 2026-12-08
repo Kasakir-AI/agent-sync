@@ -64,7 +64,7 @@ def managed(value: object) -> bool:
     )
 
 
-def approved(run: pending.Run, tool: str, current: object, wanted: object) -> bool:
+def approved(run: pending.Run, tool: str, current: object) -> bool:
     if current is MISSING or managed(current):
         return True
     command = current.get("command", current) if isinstance(current, dict) else current
@@ -78,7 +78,7 @@ def codex_update(text: str, run: pending.Run) -> str:
     if not isinstance(tui, dict):
         raise ValueError("expected tui to be a table")
     current = tui.get("status_line", MISSING)
-    if current == CODEX_ITEMS or not approved(run, "codex", current, CODEX_ITEMS):
+    if current == CODEX_ITEMS or not approved(run, "codex", current):
         return text
     root = tomledit.sections(text)[0]
     if tomledit.has_value(text, None, "tui"):
@@ -97,7 +97,7 @@ def grok_update(text: str, command: list[str], run: pending.Run) -> str:
         raise ValueError("expected ui to be a table")
     wanted = {"type": "command", "command": system.shell_command([*command, "grok"]), "padding": 0}
     current = ui.get("status_line", MISSING)
-    if current == wanted or not approved(run, "grok", current, wanted):
+    if current == wanted or not approved(run, "grok", current):
         return text
     root = tomledit.sections(text)[0]
     if tomledit.has_value(text, None, "ui"):
@@ -121,7 +121,7 @@ def json_update(text: str, tool: str, command: list[str], run: pending.Run) -> s
     if tool == "cursor":
         wanted["updateIntervalMs"] = 1000
     current = data.get("statusLine", MISSING)
-    if current == wanted or not approved(run, tool, current, wanted):
+    if current == wanted or not approved(run, tool, current):
         return text
     data["statusLine"] = wanted
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"

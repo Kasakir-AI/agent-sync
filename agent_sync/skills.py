@@ -16,7 +16,6 @@ removed.
 """
 from __future__ import annotations
 
-import filecmp
 import hashlib
 import json
 import os
@@ -162,28 +161,15 @@ def marker_text(d: Path) -> str:
         return ""
 
 
-def same_tree(a: Path, b: Path) -> bool:
-    cmp = filecmp.dircmp(a, b, ignore=[MARKER, ".DS_Store"])
-    if cmp.left_only or cmp.right_only or cmp.funny_files:
-        return False
-    if filecmp.cmpfiles(a, b, cmp.common_files, shallow=False)[1:] != ([], []):
-        return False
-    return all(same_tree(a / d, b / d) for d in cmp.common_dirs)
-
-
 def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = False, *,
            enabled=DEFAULT_AGENTS) -> list[str]:
     skip = skip or []
     def verb(done: str, would: str) -> str:
         return would if dry else done
 
-    # target folder -> name -> (the folder copied, its marker text, a note for the change line)
-    plan: dict[Path, dict[str, tuple[Path, str, str]]] = {}
     mine = own(home, source, skip)
     roots = grouped_paths(folders(home, enabled))
     source_dir = folders(home, enabled)[source]
-    for target in roots.keys() - {source_dir}:
-        plan[target] = {n: (d, f"{COPY_MARK}{d}\n", "") for n, d in mine.items()}
     changes: list[str] = []
 
     def remove_copy(dest: Path, reason: str) -> None:
@@ -199,9 +185,8 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
     from .duplicates import doubled, elsewhere, views  # they build on this module
     seen = views(home, enabled=enabled)
     left_out: dict[tuple[Path, tuple[str, ...]], list[str]] = {}   # (target, tools that have them) -> skill names
-    for target in sorted(plan):
-        wanted = plan[target]
-        for name, (src, mark, note) in wanted.items():
+    for target in sorted(roots.keys() - {source_dir}):
+        for name, src in mine.items():
             dest = target / name
             if system.is_link(dest):
                 if os.path.realpath(dest) != os.path.realpath(src):   # realpath, unlike resolve(), allows loops
@@ -223,8 +208,9 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
             if twice := doubled(home, seen, target, name, src, readers=roots[target]):
                 left_out.setdefault((target, tuple(twice)), []).append(name)
                 continue                                   # another skill has its name: an existing copy stays
-            mark += f"{DIGEST}{tree_digest(src)}\n"
-            if dest.exists() and same_tree(src, dest):
+            digest = tree_digest(src)
+            mark = f"{COPY_MARK}{src}\n{DIGEST}{digest}\n"
+            if dest.exists() and tree_digest(dest) == digest:
                 if marker_text(dest) != mark and not dry:
                     backups.save(dest)
                     # same files from a new place (a plugin's new version)
@@ -254,9 +240,9 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
                     if old.exists():
                         shutil.rmtree(old)
                 pending.removed(key)
-            changes.append(f"{verb('copied', 'would copy')} skill {name}{note} to {target}")
+            changes.append(f"{verb('copied', 'would copy')} skill {name} to {target}")
         for d in sorted(target.iterdir()) if target.is_dir() else []:
-            if not (d / MARKER).is_file() or system.is_link(d) or d.name in wanted:
+            if not (d / MARKER).is_file() or system.is_link(d) or d.name in mine:
                 continue
             if not marker_text(d).startswith(REVIEW_MARK):
                 remove_copy(d, "no longer in the source tool")

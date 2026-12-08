@@ -321,7 +321,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     guarded(log, "extra steps", lambda: tools.extra_steps(log, cfg.extra_steps, dry))
     if cfg.update_self:
         def update_self() -> None:
-            if tools.update_self(log, dry, home, state=updates) and cfg.launcher and cfg.macos:
+            if tools.update_self(log, dry, state=updates) and cfg.launcher and cfg.macos:
                 # the new version writes its own launcher now, not at the next run
                 exe = system.which("agent-sync", path=tools.PATH)
                 if exe:

@@ -649,7 +649,7 @@ def latest_release(url: str) -> str | None:
     return max(found)[1] if found else None
 
 
-def update_self(log, dry: bool = False, home: Path | None = None, *, state: UpdateState | None = None) -> bool:
+def update_self(log, dry: bool = False, *, state: UpdateState | None = None) -> bool:
     """Update agent-sync the way it was installed. Returns True when a new version was installed."""
     kind, where = how_installed()
     before = __version__
