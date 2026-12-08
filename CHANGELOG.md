@@ -12,6 +12,8 @@
   `~~~`) and `:::` in them can no longer open a block or fake a runnable command.
 - A skill package's agents and Cursor plugin manifest are read only when they are real files inside the package:
   a link, or a path that leads out of the package, is skipped with a warning.
+- A skill package's skills are looked for only inside the package: a `skills` folder that is a link, and links
+  that lead out of the package, are not followed, so a package can't send upkeep through the whole disk.
 - The `skills` CLI runs its newest release once that release is 2 days old, the wait every other update has. It
   used to run `skills@latest`, so a bad release reached every agent within the hour. The default `skills_cli` is
   now `"skills"`, and `"skills@latest"` means the same; a version you pin runs as given. When npm can't be asked,

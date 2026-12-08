@@ -370,3 +370,17 @@ def test_internal_skills_are_read_from_their_metadata_only(tmp_path):
         definition = tmp_path / f"pack/skills/{name}/SKILL.md"
         definition.write_text(definition.read_text().replace("description:", extra + "description:"))
     assert skills.shipped(tmp_path / "pack") == ["public"]
+
+
+def test_a_package_skills_folder_never_leads_out_of_the_package(tmp_path):
+    outside = tmp_path / "elsewhere"
+    make_skill(outside, "stray")
+    pack = tmp_path / "pack"
+    make_skill(pack / "extra", "own")
+    pack.joinpath("skills").symlink_to(outside)               # `skills` -> a folder outside the checkout
+    assert skills.shipped(pack) == ["own"]
+
+    nested = tmp_path / "nested"
+    make_skill(nested / "skills", "kept")
+    (nested / "skills/away").symlink_to(outside)               # a link inside the skills folder that leaves it
+    assert skills.shipped(nested) == ["kept"]

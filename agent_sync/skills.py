@@ -474,8 +474,9 @@ def guard_installs(home: Path, enabled, packages: set[str], allowed: set[str], w
 def shipped(checkout: Path) -> list[str]:
     from .duplicates import skill_name, walk
 
-    root = checkout / "skills" if (checkout / "skills").is_dir() else checkout
-    found = walk(root) or ([root] if (root / "SKILL.md").is_file() else [])
+    folder = checkout / "skills"
+    root = folder if folder.is_dir() and not system.is_link(folder) else checkout
+    found = walk(root, within=checkout) or ([root] if (root / "SKILL.md").is_file() else [])
     return sorted({skill_name(d) for d in found if not internal(d)})
 
 
