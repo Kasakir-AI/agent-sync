@@ -269,6 +269,8 @@ def mirror(home: Path, source: str, dry: bool = False, *, enabled=DEFAULT_AGENTS
                     kept = {var: value for var, value in server["env"].items() if var not in unset}
                     server = {**{key: value for key, value in server.items() if key != "env"},
                               **({"env": kept} if kept else {})}
+                if server in have.values() or server in missing.values():
+                    continue                    # there under another name: a second name would be removed again
                 missing[name] = server
             found += [f"{'would add' if dry else 'added'} MCP server {name} to {tool}" for name in missing]
             return ADDERS[TOOLS[tool].mcp_format](text, missing) if missing else text

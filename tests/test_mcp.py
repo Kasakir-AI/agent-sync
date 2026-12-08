@@ -270,6 +270,21 @@ def test_repeats_stay_in_the_source_tools_settings_in_a_dry_run_and_when_kept(tm
     assert (claude.read_bytes(), cursor.read_bytes()) == before
 
 
+def test_mirror_adds_no_second_name_for_a_server_the_target_already_has(tmp_path):
+    from tests.test_inventory import write
+
+    same = {"command": "npx", "args": ["-y", "docs-server@1.0.0"]}
+    write(tmp_path, ".claude.json", {"mcpServers": {"docs": same, "docs-too": dict(same),
+                                                    "web": {"url": "https://example.com/mcp"}}})
+    write(tmp_path, ".cursor/mcp.json", {"mcpServers": {"my-web": {"url": "https://example.com/mcp"}}})
+    with pending.during(tmp_path / "s", [], lambda *_: None, False):
+        assert mcp.mirror(tmp_path, "claude", enabled=("claude", "cursor")) == ["added MCP server docs to cursor"]
+        assert mcp.same_server_twice(tmp_path, False, enabled=("claude", "cursor"), source="claude", fix=True) == [
+            "WARN  Claude Code settings list the same MCP server more than once: docs, docs-too"]
+        assert mcp.mirror(tmp_path, "claude", enabled=("claude", "cursor")) == []
+    assert mcp.read(tmp_path, "cursor") == {"my-web": {"url": "https://example.com/mcp"}, "docs": same}
+
+
 def test_pins_change_only_selected_toml_and_json_strings(tmp_path):
     from tests.test_inventory import write
 
