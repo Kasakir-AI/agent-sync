@@ -13,7 +13,6 @@ from .registry import DEFAULT_AGENTS, grouped_paths, paths
 from .textmerge import keys, load_baselines, meaningful, partner, reworded, save_baselines
 
 KEY = "instructions:Global instructions"
-BLOCK = re.compile(r"\n*<!-- agent-sync: begin.*?<!-- agent-sync: end -->\n?", re.S)
 FRONT = re.compile(r"\A---[ \t]*\r?\n.*?^---[ \t]*(?:\r?\n|\Z)", re.M | re.S)
 LOCAL_START = "<!-- agent-sync: local -->"
 LOCAL_END = "<!-- agent-sync: end local -->"
@@ -32,11 +31,6 @@ def split_front(text: str) -> tuple[str, str]:
 
 def files(home: Path, enabled=DEFAULT_AGENTS) -> dict[str, Path]:
     return paths(home, enabled, "instructions")
-
-
-def own_text(text: str) -> str:
-    """Remove the block written by older releases."""
-    return BLOCK.sub("\n", text)
 
 
 def section_rows(lines: list[str]) -> dict[int, str]:
@@ -250,7 +244,7 @@ def _mirror_snapshot(home: Path, src: Path, groups: dict[Path, tuple[str, ...]],
                 raise
             pending.incomplete()
             return [f"WARN  {src} could not be read ({error}); instructions are shared again once it can"]
-    bodies = {path: own_text(split_front(text)[1] if "cursor" in groups[path] else text)
+    bodies = {path: split_front(text)[1] if "cursor" in groups[path] else text
               for path, text in current.items()}
     public = {path: shared_body(body) for path, body in bodies.items()}
     visible = {path: keys(body) for path, body in public.items()}

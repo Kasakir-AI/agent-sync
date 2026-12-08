@@ -6,9 +6,6 @@ from agent_sync import instructions, pending, writes
 from agent_sync.registry import TOOLS
 from tests.test_pending import approve_current
 
-OLD_BLOCK = ("<!-- agent-sync: begin (mirrored from CLAUDE.md; edit the source, not this block) -->\n{}\n"
-             "<!-- agent-sync: end -->\n")
-
 
 def setup(tmp_path, claude, codex):
     files = instructions.files(tmp_path)
@@ -26,7 +23,6 @@ def test_source_lines_are_merged_in_and_the_targets_own_notes_stay(tmp_path):
     baselines = tmp_path / "state/baselines.json"
     instructions.mirror(tmp_path, "claude", baselines=baselines)
     codex = files["codex"].read_text()
-    assert "agent-sync: begin" not in codex
     assert codex.count("Be brief.") == 1 and codex.count("Codex-only note.") == 1
     assert "alwaysApply: true" in files["cursor"].read_text()
     assert files["cursor"].read_text().endswith("# Mine\n\nBe brief.\n")
@@ -36,17 +32,6 @@ def test_source_lines_are_merged_in_and_the_targets_own_notes_stay(tmp_path):
     instructions.mirror(tmp_path, "claude", baselines=baselines)
     codex = files["codex"].read_text()
     assert "Be very brief." in codex and "Be brief.\n" not in codex and "Codex-only note." in codex
-
-
-def test_an_old_mirrored_block_folds_into_one_copy_of_each_line(tmp_path):
-    hand_kept = "# Mine\n\nBe brief.\n\nCodex-only note.\n"
-    source = "# Mine\n\nBe brief.\n\n## Cloudflare\n\nUse the cf CLI.\n"
-    files = setup(tmp_path, source, hand_kept + "\n" + OLD_BLOCK.format(source.strip()))
-    instructions.mirror(tmp_path, "claude")
-    codex = files["codex"].read_text()
-    assert "agent-sync: begin" not in codex
-    for line in ("# Mine", "Be brief.", "Codex-only note.", "## Cloudflare", "Use the cf CLI."):
-        assert codex.count(line) == 1, line
 
 
 def test_a_source_deletion_waits_and_preserves_tool_local_notes(tmp_path):

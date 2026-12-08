@@ -26,7 +26,6 @@ from .review import (
     current,
     fixed,
     leftovers,
-    read_text,
     shown,
     skill_digest,
     skill_files,
@@ -178,10 +177,7 @@ def plan(home: Path, scan: Scan, choices: dict[str, str | dict], source: str) ->
         for version in group.versions:
             if version.id == winner.id or version.origin == Origin.PLUGIN:
                 continue
-            if (version.digest != winner.digest or
-                    (group.kind == "instructions" and "cursor" not in version.tools
-                     and version.path.resolve() != winner.path.resolve()
-                     and instructions.BLOCK.search(read_text(version.path)))):
+            if version.digest != winner.digest:
                 targets.setdefault(checked_path(home, version.path), set()).update(version.tools)
                 for path, lines in leftovers(group, version, winner).items():
                     wanted = asked.pop(shown(home, path), None)
@@ -225,7 +221,6 @@ def instruction_text(step: Step, text: str) -> str:
     body, drop = step.winner.body, step.drop.get(step.path, frozenset())
     tool = step.tools[0]
     rest = instructions.split_front(text)[1] if tool == "cursor" else text
-    rest = instructions.own_text(rest)
     merged = merge(rest, body, drop, protected=instructions.local_rows(rest.splitlines()))
     return instructions.rendered(tool, text, merged, step.winner.path)
 

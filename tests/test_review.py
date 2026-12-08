@@ -24,8 +24,7 @@ def review_home(home, **settings):
 def test_instructions_keep_own_text_and_label_the_cursor_copy(tmp_path):
     paths = instructions.files(tmp_path)
     write(tmp_path, paths["claude"], "Make replies concise.\n")
-    write(tmp_path, paths["codex"], "Use examples from the project.\n\n<!-- agent-sync: begin -->\n"
-          "Make replies concise.\n<!-- agent-sync: end -->\n")
+    write(tmp_path, paths["codex"], "Use examples from the project.\n")
     write(tmp_path, paths["cursor"], "---\nalwaysApply: true\n---\nMake replies concise.\n")
     group, = review_home(tmp_path).groups
     claude, codex, cursor = group.versions
@@ -36,6 +35,12 @@ def test_instructions_keep_own_text_and_label_the_cursor_copy(tmp_path):
     assert codex.body.strip() == "Use examples from the project."
     assert [version.origin for version in group.versions] == [review.Origin.YOURS, review.Origin.YOURS,
                                                               review.Origin.COPY]
+
+
+def test_a_rule_keeps_text_between_old_agent_sync_markers(tmp_path):
+    write(tmp_path, ".claude/rules/notes.md", "<!-- agent-sync: begin -->\nKeep this line.\n<!-- agent-sync: end -->\n")
+    rule, = [group for group in review_home(tmp_path).groups if group.kind == "rule"]
+    assert "Keep this line." in rule.versions[0].body
 
 
 def test_scan_finds_skill_edits_and_merges_links(tmp_path):
@@ -359,15 +364,6 @@ def test_one_edited_line_changes_only_that_line_in_the_other_tool(tmp_path):
     assert apply_choice(tmp_path, "instructions", pick) == []
     group, = review_home(tmp_path).groups
     assert group.status == "same" and group.note == "Codex keeps 2 lines of its own"
-
-
-def test_codex_block_is_dropped_once_its_lines_are_in_the_file(tmp_path):
-    paths = instructions.files(tmp_path)
-    write(tmp_path, paths["claude"], "Keep replies short.\nRun the tests.\n")
-    codex = write(tmp_path, paths["codex"], "Codex sandbox notes.\n\n<!-- agent-sync: begin (mirrored) -->\n"
-                  "Keep replies short.\nRun the tests.\n<!-- agent-sync: end -->\n")
-    apply_choice(tmp_path, "instructions", lambda version: version.tools == ("claude",))
-    assert codex.read_text() == "Codex sandbox notes.\nKeep replies short.\nRun the tests.\n"
 
 
 def test_skill_merge_keeps_target_only_files_and_lines(tmp_path):

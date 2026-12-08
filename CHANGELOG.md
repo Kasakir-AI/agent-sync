@@ -42,6 +42,9 @@
 - The `plugin_skills` setting, retired in 0.7.0, is now an unknown setting like any other, so a run stops until
   you delete it from your settings file. Leftover plugin skill copies from before 0.7.0 are treated as ordinary
   agent-sync copies.
+- Instruction files no longer have the `<!-- agent-sync: begin -->` block that releases before 0.7.0 wrote
+  stripped out. Any such block left in a file is now read as your own text. `agent-sync review` used to erase
+  your text between those markers in a rule; it keeps it now.
 
 ## 0.13.0 (2026-12-05)
 

@@ -165,7 +165,6 @@ def is_scoped_rule(tool: str, front: str) -> bool:
 
 def text_version(kind: str, name: str, tool: str, path: Path, origin: Origin) -> Version:
     front, body = instructions.split_front(read_text(path))
-    body = instructions.BLOCK.sub("\n", body)
     if kind == "rule":
         body = instructions.shared_body(body)
     note = "mirrored global instructions" if origin == Origin.COPY else ""
@@ -178,7 +177,7 @@ def scan_instructions(home: Path, cfg: Config, locked: dict) -> Iterator[tuple[s
     for path, readers in grouped_paths(instructions.files(home, cfg.agents)).items():
         if path.is_file():
             _, body = instructions.split_front(read_text(path))
-            body = instructions.shared_body(instructions.own_text(body))
+            body = instructions.shared_body(body)
             origin = Origin.COPY if "cursor" in readers else Origin.YOURS
             note = "mirrored global instructions" if origin == Origin.COPY else ""
             yield name, make_version("instructions", name, readers, path, body, origin, note)
