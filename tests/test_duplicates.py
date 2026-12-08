@@ -248,3 +248,19 @@ def test_upkeep_removes_an_identical_mcp_repeat_without_mirroring_mcp(upkeep, mo
     assert "removed MCP server web2 from Cursor settings: the same as web" in capsys.readouterr().out
     assert json.loads(path.read_text())["mcpServers"] == {"web": web}
 
+
+def test_a_copy_that_could_not_be_removed_is_still_warned_about(upkeep, monkeypatch, capsys):
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)    # the skills lock is in ~/.agents
+    package(upkeep.home, "someone/skills", ["grilling"])
+    make_skill(upkeep.home / ".codex/skills", "grilling", "someone/skills's grilling")
+
+    def refuse(path, *args, **kwargs):
+        raise PermissionError("not allowed")
+
+    monkeypatch.setattr(duplicates.shutil, "rmtree", refuse)
+    monkeypatch.setattr(test_pending_cli.notify, "deliver", lambda *args: (set(), False))
+    cli.main(["run", "--force", "--echo"])
+    output = capsys.readouterr().out
+    assert "could not remove" in output
+    assert "Codex loads grilling more than once" in output
+    assert "no tool loads a skill twice" not in output

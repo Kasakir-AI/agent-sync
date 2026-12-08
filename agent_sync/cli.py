@@ -269,7 +269,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
         fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,
                                      enabled=enabled) if cfg.fix_duplicates else []
         log.lines(duplicates.remove(fixes, dry))
-        found = duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes)
+        found = duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes if dry else ())
         log.lines(found, "WARN")
         if not found:
             log("ok", "no tool loads a skill twice")
