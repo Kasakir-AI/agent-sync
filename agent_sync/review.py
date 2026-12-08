@@ -411,7 +411,7 @@ def newest(versions: list[Version]) -> Version | None:
     if len({rest for rest, _ in parts.values()}) > 1:
         return None
     def numbers(version: Version) -> list[tuple[int, ...]]:
-        return [tuple(int(part) for part in found.split(".")) for found in parts[version.id][1]]
+        return [mcp.numbers(found) for found in parts[version.id][1]]
     best = max(versions, key=numbers)
     return best if len({v.digest for v in versions if numbers(v) == numbers(best)}) == 1 else None
 

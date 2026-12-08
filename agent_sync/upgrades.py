@@ -81,8 +81,6 @@ def forward(installed: str, target: str) -> bool:
     old, new = mcp.numbers(installed), mcp.numbers(target)
     if not (old and new):
         return target != installed
-    width = max(len(old), len(new))
-    old, new = (part + (0,) * (width - len(part)) for part in (old, new))
     return new > old if old != new else suffix(target) > suffix(installed)
 
 

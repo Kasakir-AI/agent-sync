@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import backups, inventory, pending, system, tools
+from . import backups, inventory, mcp, pending, system, tools
 from .registry import DEFAULT_AGENTS, TOOLS
 
 MARKETPLACE = re.compile(r"^\s*Marketplace\s+`([^`]+)`")
@@ -68,7 +68,8 @@ def twice(home: Path, *, enabled=DEFAULT_AGENTS) -> list[str]:
 
 
 def numbers(version: str) -> tuple[int, ...]:
-    return tuple(map(int, version.split("."))) if DOTTED.fullmatch(version) else ()
+    """A plain dotted release's numbers; () for anything else, such as a prerelease."""
+    return mcp.numbers(version) if DOTTED.fullmatch(version) else ()
 
 
 def version_problem(current: str, candidate: str) -> str:

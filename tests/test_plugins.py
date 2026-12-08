@@ -301,3 +301,9 @@ def test_a_rejected_plugin_that_cannot_be_removed_is_named_in_a_warning(tmp_path
         plugins.own_versions(tmp_path, False, log, state_dir=state, catalog=lambda: [entry], run=run)
     warnings = [message for kind, message in logs if kind == "WARN"]
     assert any(NEW in message and "still installed" in message for message in warnings)
+
+
+def test_a_version_written_without_its_trailing_zero_is_the_same_release():
+    assert plugins.version_problem("1.2.0", "1.2") == ""
+    assert "older" in plugins.version_problem("1.2.1", "1.2")
+    assert "could not be compared" in plugins.version_problem("1.2.0", "1.2.0-beta")

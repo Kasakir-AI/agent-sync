@@ -36,6 +36,8 @@
 
 - A settings comparison that cannot run now fails its step (`FAIL settings review`) and the run exits with 1. It
   used to log a warning and still report "no problems".
+- A Codex plugin whose catalog version drops a trailing zero (`1.2` for `1.2.0`) is no longer called older than
+  the installed one.
 
 **Removed**
 

@@ -701,21 +701,20 @@ def update_self(log, dry: bool = False, home: Path | None = None, *, state: Upda
     return False
 
 
-def version_triplet(version: object) -> tuple[int, ...]:
-    match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
-    return tuple(map(int, match.groups())) if match else ()
-
-
+TRIPLET = re.compile(r"\d+\.\d+\.\d+")
 BUILD = "-agy."   # Antigravity's rebuilds of one release: 1.2.3-agy.1, 1.2.3-agy.2
 
 
 def catalog_newer(installed: object, available: object) -> bool:
     """The catalog's version is newer than the installed one: a higher X.Y.Z; for equal numbers, the release of an
     installed prerelease or another Antigravity build of it. Never a move from a release to a prerelease."""
-    old, new = version_triplet(installed), version_triplet(available)
-    if not old or not new or installed == available:
+    if not isinstance(installed, str) or not isinstance(available, str) or installed == available:
         return False
-    old_suffix, new_suffix = re.sub(r"^\d+\.\d+\.\d+", "", installed), re.sub(r"^\d+\.\d+\.\d+", "", available)
+    old_match, new_match = TRIPLET.match(installed), TRIPLET.match(available)
+    if not old_match or not new_match:
+        return False
+    old, new = mcp.numbers(old_match[0]), mcp.numbers(new_match[0])
+    old_suffix, new_suffix = installed[old_match.end():], available[new_match.end():]
 
     def prerelease(suffix: str) -> bool:
         return bool(suffix) and not suffix.startswith(BUILD)
@@ -757,7 +756,7 @@ def update_antigravity_plugins(log, dry: bool, home: Path) -> None:
         if not safe_id(marketplace) or not safe_id(name):
             continue
         latest = catalog(marketplace).get(name)
-        if latest == version and version_triplet(version):
+        if latest == version and isinstance(version, str) and TRIPLET.match(version):
             current += 1
         elif catalog_newer(version, latest):
             backup_plugins(home, "antigravity", dry, (home / ".gemini/config/plugins" / name,))

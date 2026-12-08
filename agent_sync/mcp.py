@@ -420,9 +420,15 @@ NUMBERS = re.compile(r"v?(\d+(?:\.\d+)*)")
 
 
 def numbers(version: str) -> tuple[int, ...]:
-    """The leading dotted numbers of a version (`v1.2.3-rc.1` -> (1, 2, 3)); () when there are none."""
+    """The leading dotted numbers of a version (`v1.2.3-rc.1` -> (1, 2, 3)); () when there are none. Trailing zeros
+    go, so `1.2` and `1.2.0` are the same release and compare as equal."""
     match = NUMBERS.match(version)
-    return tuple(map(int, match[1].split("."))) if match else ()
+    if not match:
+        return ()
+    found = tuple(map(int, match[1].split(".")))
+    while len(found) > 1 and found[-1] == 0:
+        found = found[:-1]
+    return found
 
 
 def npm_newest(package: str, major: int) -> str:
