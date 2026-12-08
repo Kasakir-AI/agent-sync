@@ -309,7 +309,11 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
     installs = {*skills.folders(home, TOOLS).values(), *(home / root for root in skills.EXTRA_ROOTS.values())}
     packaged = {n.casefold() for name in skills.locked(home) for n in (name, skills.install_name(name))}
     protected = {home / TOOLS[source].skills_dir, home / skills.EXTRA_ROOTS.get(source, TOOLS[source].skills_dir)}
-    digest = cache(skills.tree_digest)
+    digest = cache(skills.copy_digest)
+
+    def same(a: Path, b: Path) -> bool:
+        """Identical files; a copy with an unreadable file matches nothing, so it stays."""
+        return (found := digest(a)) is not None and found == digest(b)
     gone: set[str] = set()
     behind_roots = hidden(home)
 
@@ -325,10 +329,10 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
             # Cursor reads one folder per path and Grok one per name: a copy they skip now, they read without this one
             behind = [p for root in behind_roots.get(tool, ()) if os.path.realpath(p := home / root / loose.path.name)
                       not in gone | {real} and (p / "SKILL.md").is_file() and skill_name(p) == loose.name]
-            if any(digest(p) != digest(loose.path) for p in behind):
+            if any(not same(p, loose.path) for p in behind):
                 return False    # removing this copy would bring a different one forward
             return any(os.path.realpath(p) not in gone | {real} and (p / "SKILL.md").is_file()
-                       and skill_name(p) == loose.name and digest(p) == digest(loose.path)
+                       and skill_name(p) == loose.name and same(p, loose.path)
                        for p in [s.path for s in found] + behind)
         return all(kept(tool, found) for tool, found in seen.items()
                    if any(os.path.realpath(s.path) == real for s in found))
@@ -349,7 +353,7 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
                 key = f"skill-duplicate:{s.path.parent.relative_to(home).as_posix()}:{s.path.name}"
                 if pending.keeps(key):
                     continue
-                kept = next((k for k in group if kinds[k] in KEEPERS and digest(k.path) == digest(s.path)), None)
+                kept = next((k for k in group if kinds[k] in KEEPERS and same(k.path, s.path)), None)
                 if kept is not None and kept_by_all(s):
                     fixes.append(Fix(s, kept, key))
                     gone.add(os.path.realpath(s.path))

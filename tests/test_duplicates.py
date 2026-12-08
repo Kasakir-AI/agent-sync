@@ -314,3 +314,18 @@ def test_a_copy_that_could_not_be_removed_is_still_warned_about(upkeep, monkeypa
     assert "could not remove" in output
     assert "Codex loads grilling more than once" in output
     assert "no tool loads a skill twice" not in output
+
+
+def test_an_unreadable_file_leaves_the_copy_alone_instead_of_failing(tmp_path):
+    package(tmp_path, "someone/skills", ["grilling"])
+    loose_copy(tmp_path, "grilling")
+    folders = (".agents/skills/grilling", ".codex/skills/grilling-copy")
+    unreadable = [tmp_path / folder / "notes.txt" for folder in folders]
+    for path in unreadable:
+        path.write_text("same")
+        path.chmod(0)
+    try:
+        assert duplicates.removable(tmp_path, "claude") == []    # two unreadable copies never count as identical
+    finally:
+        for path in unreadable:
+            path.chmod(0o600)

@@ -213,6 +213,7 @@ def ask_to_share_memory(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> N
 def fix_duplicates(cfg: Config, log: Log, dry: bool) -> bool:
     """`fix_duplicates`, or while it is unset, the one-time question's answer (nothing is removed until it is yes)."""
     if cfg.fix_duplicates is not None:
+        pending.removed(duplicates.SETTING)       # answered in the config: drop a question asked before
         return cfg.fix_duplicates
     if dry:
         log("info", f"Would ask: {pending.question(duplicates.QUESTION)} [y/N]")
@@ -659,7 +660,8 @@ def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: boo
             approve = [key for key in approve if key != memory.CHOICE]
             keep = [key for key in keep if key != memory.CHOICE]
         entries = pending.load(cfg.state_dir)
-        unknown = sorted((set(approve) | set(keep)) - entries.keys())
+        answerable = {duplicates.SETTING} if cfg.fix_duplicates is None else set()   # asked yet or not
+        unknown = sorted((set(approve) | set(keep)) - entries.keys() - answerable)
         if unknown:
             print(f"Unknown pending removal key(s): {', '.join(unknown)}", file=sys.stderr)
             return 1
@@ -670,7 +672,7 @@ def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: boo
         if any(setting):
             approve = [key for key in approve if key != duplicates.SETTING]
             keep = [key for key in keep if key != duplicates.SETTING]
-            del entries[duplicates.SETTING]
+            entries.pop(duplicates.SETTING, None)
         if share or decline or keep or any(setting):
             stack.enter_context(backups.during(cfg.home, cfg.state_dir / "backups"))
         if any(setting):

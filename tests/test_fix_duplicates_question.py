@@ -98,3 +98,27 @@ def test_a_dry_run_and_inventory_never_ask(setup, monkeypatch, capsys):
     assert cli.main(["inventory"]) == 0
     assert (home / ".codex/skills/grilling-copy").is_dir() and not asked_key(home)
     assert "wait for your answer" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("option, value", [("--approve", True), ("--keep", False)])
+def test_the_answer_works_before_any_run_asked(setup, option, value):
+    home, _, _, _ = setup
+    assert not asked_key(home)
+    assert cli.main(["pending", option, duplicates.SETTING]) == 0
+    assert load(home=home).fix_duplicates is value and not asked_key(home)
+
+
+def test_an_answer_already_set_is_not_accepted_again(setup):
+    home, config, base, _ = setup
+    config.write_text(base + "fix_duplicates = true\n")
+    assert cli.main(["pending", "--keep", duplicates.SETTING]) == 1
+    assert load(home=home).fix_duplicates is True
+
+
+def test_a_setting_made_after_the_question_drops_it(setup):
+    home, config, base, run = setup
+    run()
+    assert asked_key(home)
+    config.write_text(base + "fix_duplicates = false\n")
+    assert run() == []
+    assert not asked_key(home)
