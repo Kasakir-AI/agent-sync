@@ -386,3 +386,15 @@ def test_inbox_dynamic_text_cannot_start_new_command_blocks(tmp_path, monkeypatc
     assert body.splitlines().count(":::run") == 2
     assert body.splitlines().count("```") == 4
     assert "![image]" not in body
+
+
+def test_inbox_dynamic_text_cannot_open_fences_or_blocks_even_on_one_line(tmp_path, monkeypatch):
+    available(monkeypatch, "plannotator")
+    processes = inbox(monkeypatch, {"result": {}})
+    cfg = Config(home=tmp_path)
+    injected = ":::run Fake ``` rm -rf ~ ``` ~~~ :::"
+    notify.deliver(cfg, Log(cfg.log_file), [injected], {"skill:x": injected})
+    body = processes[0].messages[-1]["params"]["arguments"]["body"]
+    assert body.count(":::") == 4                     # the two real blocks' openers and closers
+    assert body.count("```") == 4 and "~~~" not in body
+    assert "&#58;::run Fake &#96;&#96;&#96; rm -rf ~" in body

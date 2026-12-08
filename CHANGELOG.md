@@ -8,6 +8,8 @@
   holds the lock, so an hourly run can't undo a skill it is installing.
 - The schedule files keep odd characters in paths literal: the launchd plist escapes every value, and the
   systemd units quote each word and double `%` (and `$` in the command line).
+- Plannotator Inbox notices show names, descriptions and warnings as plain text: code fences (```` ``` ````,
+  `~~~`) and `:::` in them can no longer open a block or fake a runnable command.
 
 **pipx 1.19.3**
 

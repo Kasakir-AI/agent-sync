@@ -285,8 +285,13 @@ def _inbox_command(action: str, key: str) -> str:
 
 
 def _inbox_line(text: str) -> str:
+    """Untrusted text (names, descriptions, warnings) as one line of Inbox Markdown that can't embed an image or
+    HTML, open a code fence, or start or end a `:::` block."""
     line = " ".join(text.splitlines())
-    return line.replace("![", "!&#91;").replace("<", "&lt;")
+    for markup, literal in (("![", "!&#91;"), ("<", "&lt;"), ("```", "&#96;&#96;&#96;"), ("~~~", "&#126;~~"),
+                            (":::", "&#58;::")):
+        line = line.replace(markup, literal)
+    return line
 
 
 def _inbox_body(warnings: list[str], removals: dict[str, str]) -> str:
