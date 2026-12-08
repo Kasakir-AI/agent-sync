@@ -195,3 +195,26 @@ def test_gemini_enablement_matches_literal_path_characters(tmp_path):
     })
     loaded = inventory.plugins(home, ("gemini",))["gemini"]
     assert [plugin.name for plugin in loaded] == ["on"]
+
+
+def test_inventory_says_which_duplicates_upkeep_would_remove(tmp_path, monkeypatch, capsys):
+    from tests.test_duplicates import package
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)    # the skills lock is in ~/.agents
+    package(tmp_path, "someone/skills", ["grilling"])
+    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    assert cli.main(["inventory", "--json"]) == 0
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+    problems = json.loads(capsys.readouterr().out)["problems"]
+    assert problems == [
+        "upkeep would remove skill grilling from ~/.codex/skills: it has the same files as the copy in "
+        "~/.agents/skills (package someone/skills)"]
+
+    write(tmp_path, ".config/agent-sync/config.toml", "fix_duplicates = false\n")
+    assert cli.main(["inventory", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["problems"] == [
+        "Codex loads grilling more than once, from ~/.agents/skills (package someone/skills); ~/.codex/skills"]

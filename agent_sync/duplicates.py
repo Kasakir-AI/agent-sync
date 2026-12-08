@@ -11,16 +11,23 @@ What each tool loads (only what is switched on):
 - Gemini CLI and Antigravity also load the skills of their extensions and plugins.
 Tools show a plugin's skill as plugin:name, so names are compared after the last colon, ignoring case.
 Two paths to one folder (a link) are one skill.
+
+Upkeep removes a loose copy (a plain folder nothing updates) when a copy that gets updates (a plugin's skill, a
+package install or a tool's built-in) has the same files, and every tool that loads the loose copy keeps loading an
+identical one. It backs the folder up first. Copies that differ, and the source tool's own skills, stay as warnings.
 """
 from __future__ import annotations
 
 import os
+import shutil
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
 from itertools import combinations
 from pathlib import Path
 
-from . import inventory, pending, skills, system
+from . import backups, inventory, pending, skills, system
 from .registry import DEFAULT_AGENTS, TOOLS, inside
 
 SHOWN = 8                # names listed in a report line
@@ -249,13 +256,111 @@ def doubled(home: Path, seen: dict[str, list[Seen]], target: Path, name: str, sr
                    for s in seen.get(tool, []))]
 
 
-def report(home: Path, allow: list[str] | None = None, *, enabled=DEFAULT_AGENTS) -> list[str]:
-    """One line per tool and pair of places that give it the same skills, naming the skills."""
+HIDDEN = {"cursor": CURSOR_FOLDERS, "grok": (".grok/skills", ".agents/skills")}
+KEEPERS = ("plugin", "package", "built-in")     # copies that get updates: a loose copy beside one can go
+
+
+def origin(s: Seen, roots: set[Path], installs: set[Path], packaged: set[str]) -> str:
+    """What keeps a skill up to date: "plugin", "package" (an install the skills lock records, in a folder the
+    skills CLI installs to), "built-in", "agent-sync" (a mirror copy), "other" (a link, claude.ai synced skills, a
+    folder deeper in), or "loose": a plain folder in a skills folder that nothing updates."""
+    if s.plugin_id:
+        return "plugin"
+    if s.where.endswith("built-in"):
+        return "built-in"
+    if system.is_link(s.path) or s.path.parent not in roots or "synced" in s.where:
+        return "other"
+    if (s.path / skills.MARKER).exists():
+        return "agent-sync"
+    return "package" if s.path.parent in installs and s.path.name.casefold() in packaged else "loose"
+
+
+@dataclass(frozen=True)
+class Fix:
+    loose: Seen    # removed
+    kept: Seen     # an identical copy that gets updates
+    key: str       # for keep_installed
+
+    @property
+    def what(self) -> str:
+        return (f"skill {self.loose.path.name} from {self.loose.where}: it has the same files as the copy in "
+                f"{self.kept.where}")
+
+
+def removable(home: Path, source: str, allow: list[str] | None = None, *, enabled=DEFAULT_AGENTS) -> list[Fix]:
+    """The loose copies upkeep removes: each has an identical copy that gets updates, is outside the source tool's
+    skills folders (the mirror reads them), and every tool that loads it still loads an identical copy without it."""
+    seen = views(home, enabled=enabled)
+    allowed = {a.lower() for a in allow or []}
+    roots = skills.install_roots(home, enabled)
+    installs = set(skills.folders(home, TOOLS).values())    # the skills CLI installs for every tool it finds
+    packaged = {n.casefold() for name in skills.locked(home) for n in (name, skills.install_name(name))}
+    protected = {home / TOOLS[source].skills_dir, home / skills.EXTRA_ROOTS.get(source, TOOLS[source].skills_dir)}
+    digest = cache(skills.tree_digest)
+    gone: set[str] = set()
+
+    def kept_by_all(loose: Seen) -> bool:
+        real = os.path.realpath(loose.path)
+
+        def kept(tool: str, found: list[Seen]) -> bool:
+            # Cursor reads one folder per path and Grok one per name: a copy they skip now, they read without this one
+            behind = [home / root / loose.path.name for root in HIDDEN.get(tool, ())]
+            return any(os.path.realpath(p) not in gone | {real} and (p / "SKILL.md").is_file()
+                       and skill_name(p) == loose.name and digest(p) == digest(loose.path)
+                       for p in [s.path for s in found] + behind)
+        return all(kept(tool, found) for tool, found in seen.items()
+                   if any(os.path.realpath(s.path) == real for s in found))
+
+    fixes = []
+    for found in seen.values():
+        by_name: dict[str, list[Seen]] = defaultdict(list)
+        for s in found:
+            by_name[s.name].append(s)
+        for name, group in sorted(by_name.items()):
+            if len(group) < 2 or name in allowed:
+                continue
+            kinds = {s: origin(s, roots, installs, packaged) for s in group}
+            for s in group:
+                if kinds[s] != "loose" or s.path.parent in protected or os.path.realpath(s.path) in gone:
+                    continue
+                key = f"skill-duplicate:{s.path.parent.relative_to(home).as_posix()}:{s.path.name}"
+                if pending.keeps(key):
+                    continue
+                kept = next((k for k in group if kinds[k] in KEEPERS and digest(k.path) == digest(s.path)), None)
+                if kept is not None and kept_by_all(s):
+                    fixes.append(Fix(s, kept, key))
+                    gone.add(os.path.realpath(s.path))
+    return fixes
+
+
+def remove(fixes: list[Fix], dry: bool) -> list[str]:
+    """Back up and remove each loose copy (dry: say what would go)."""
+    lines = []
+    for fix in fixes:
+        if dry:
+            lines.append(f"would remove {fix.what}")
+            continue
+        try:
+            backups.save(fix.loose.path)
+            shutil.rmtree(fix.loose.path)
+        except OSError as error:
+            lines.append(f"WARN  could not remove {fix.loose.path}: {error}")
+            continue
+        lines.append(f"removed {fix.what}")
+    return lines
+
+
+def report(home: Path, allow: list[str] | None = None, *, enabled=DEFAULT_AGENTS,
+           without: Sequence[Fix] = ()) -> list[str]:
+    """One line per tool and pair of places that give it the same skills, naming the skills. `without`: copies
+    upkeep removes, left out (a dry run reports what would remain)."""
     allowed = {a.lower() for a in allow or []}
     run = pending.current.get()
     pairs = run.plugin_pairs if run is not None else set()
+    gone = {os.path.realpath(fix.loose.path) for fix in without}
     lines = []
     for tool, seen in views(home, enabled=enabled).items():
+        seen = [s for s in seen if os.path.realpath(s.path) not in gone]
         by_name: dict[str, list[Seen]] = defaultdict(list)
         for s in seen:
             by_name[s.name].append(s)

@@ -37,6 +37,7 @@ class Config:
     mirror_skills: bool = True                               # your own skills (not from a package) in the source tool
     skip_skills: list[str] = field(default_factory=list)     # skill names never mirrored
     allow_duplicate_skills: list[str] = field(default_factory=list)  # skill names a tool may load more than once
+    fix_duplicates: bool = True                              # remove identical loose skill copies and MCP entries
     keep_installed: list[str] = field(default_factory=list)
     keep_mcp_versions: list[str] = field(default_factory=list)  # MCP servers whose pinned package version stays
     mcp_major_updates: bool = False                          # let a pinned MCP package move to a new major version
@@ -86,7 +87,7 @@ class Config:
 KEYS = ("source", "agents", "skill_packages", "skills_cli", "remove_dropped_skills", "agent_notes", "mirror_roles",
         "mirror_mcp",
         "mcp_major_updates", "program_updates", "mirror_skills", "skip_skills",
-        "allow_duplicate_skills",
+        "allow_duplicate_skills", "fix_duplicates",
         "mirror_instructions", "mirror_memory", "private_memory", "share_memory", "warn_models", "keep_mcp_versions",
         "status_line", "keep_installed",
         "update_clis", "update_global_tools", "global_major_updates", "update_plugins", "update_mcp_programs",
@@ -147,7 +148,7 @@ def parse(text: str, path: Path, home: Path) -> Config:
         names = getattr(cfg, key)
         if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
             raise ValueError(f"{key} must be a list of memory note names")
-    for key in ("mcp_major_updates", "global_major_updates"):
+    for key in ("mcp_major_updates", "global_major_updates", "fix_duplicates"):
         if not isinstance(getattr(cfg, key), bool):
             raise ValueError(f"{key} must be true or false")
     for section, allowed in (("cli_commands", (*registry.TOOLS, "plannotator")), ("install_commands", INSTALL_ITEMS),

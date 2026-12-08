@@ -1,6 +1,6 @@
 import json
 
-from agent_sync import duplicates
+from agent_sync import backups, duplicates, pending
 from tests.test_skills import make_plugin, make_skill
 
 
@@ -147,3 +147,87 @@ def test_skill_pair_for_pending_plugin_replacement_is_reported_once_as_info(tmp_
         message, = duplicates.report(tmp_path, enabled=("codex",))
         assert message.startswith("info  ")
         assert "netlify-functions" in message and "waiting for your approval" in message
+
+
+def upkeep_fix(home, dry=False, source="claude"):
+    """What upkeep's duplicate step logs: the removals, then the warnings left."""
+    with backups.during(home, home / "backups"), pending.during(home / "state", [], lambda *_: None, dry):
+        fixes = duplicates.removable(home, source)
+        return duplicates.remove(fixes, dry), duplicates.report(home, without=fixes)
+
+
+def backed_up(home, folder):
+    return [p for p in (home / "backups").glob(f"*/{folder}/SKILL.md")]
+
+
+def test_a_loose_copy_beside_an_identical_package_install_is_backed_up_and_removed(tmp_path):
+    package(tmp_path, "someone/skills", ["grilling"])
+    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    assert duplicates.report(tmp_path) == [
+        "Codex loads grilling more than once, from ~/.agents/skills (package someone/skills); ~/.codex/skills"]
+
+    removed, left = upkeep_fix(tmp_path)
+    assert removed == ["removed skill grilling from ~/.codex/skills: it has the same files as the copy in "
+                       "~/.agents/skills (package someone/skills)"]
+    assert left == []
+    assert not (tmp_path / ".codex/skills/grilling").exists()
+    assert (tmp_path / ".agents/skills/grilling/SKILL.md").is_file()
+    assert backed_up(tmp_path, ".codex/skills/grilling")
+
+
+def test_a_loose_copy_beside_an_identical_plugin_skill_is_removed(tmp_path):
+    make_plugin(tmp_path, "pack@market", ["notes"])
+    make_skill(tmp_path / ".claude/skills", "notes", "pack's notes")   # Cursor loads the plugin's copy too
+    removed, left = upkeep_fix(tmp_path, source="codex")
+    assert removed == ["removed skill notes from ~/.claude/skills: it has the same files as the copy in "
+                       "Claude Code plugin pack@market"]
+    assert left == []
+    assert backed_up(tmp_path, ".claude/skills/notes")
+
+
+def test_copies_that_differ_stay_and_are_warned_about(tmp_path):
+    package(tmp_path, "someone/skills", ["grilling"])
+    make_skill(tmp_path / ".codex/skills", "grilling", "my own grilling")
+    removed, left = upkeep_fix(tmp_path)
+    assert removed == []
+    assert left == ["Codex loads grilling more than once, from ~/.agents/skills (package someone/skills); "
+                    "~/.codex/skills"]
+    assert (tmp_path / ".codex/skills/grilling").is_dir()
+
+
+def test_a_copy_in_the_source_tools_folder_stays(tmp_path):
+    make_plugin(tmp_path, "pack@market", ["notes"])
+    make_skill(tmp_path / ".claude/skills", "notes", "pack's notes")
+    removed, left = upkeep_fix(tmp_path, source="claude")
+    assert removed == []
+    assert "Claude Code loads notes more than once, from Claude Code plugin pack@market; ~/.claude/skills" in left
+    assert (tmp_path / ".claude/skills/notes").is_dir()
+
+
+def test_a_copy_some_tool_would_lose_stays(tmp_path):
+    codex_plugin(tmp_path, "pack@someone", ["grilling"])
+    codex_config(tmp_path, '[plugins."pack@someone"]\nenabled = true\n')
+    make_skill(tmp_path / ".codex/skills", "grilling", "pack's grilling")  # Cursor reads it and has no plugin copy
+    removed, left = upkeep_fix(tmp_path)
+    assert removed == []
+    assert left == ["Codex loads grilling more than once, from Codex plugin pack@someone; ~/.codex/skills"]
+    assert (tmp_path / ".codex/skills/grilling").is_dir()
+
+
+def test_a_dry_run_removes_nothing(tmp_path):
+    package(tmp_path, "someone/skills", ["grilling"])
+    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    removed, left = upkeep_fix(tmp_path, dry=True)
+    assert removed == ["would remove skill grilling from ~/.codex/skills: it has the same files as the copy in "
+                       "~/.agents/skills (package someone/skills)"]
+    assert left == []
+    assert (tmp_path / ".codex/skills/grilling").is_dir()
+    assert not (tmp_path / "backups").exists()
+
+
+def test_allowed_and_kept_names_stay(tmp_path):
+    package(tmp_path, "someone/skills", ["grilling"])
+    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    assert duplicates.removable(tmp_path, "claude", ["grilling"]) == []
+    with pending.during(tmp_path / "state", ["grilling"], lambda *_: None, True):
+        assert duplicates.removable(tmp_path, "claude") == []

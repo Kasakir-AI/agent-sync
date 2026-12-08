@@ -24,6 +24,16 @@
   hooks and MCP servers. A dry run only says it would try it. When one fails its check and can't be removed again,
   a warning names the plugin left installed.
 
+
+**Exact duplicates are removed**
+
+- Upkeep removes a loose skill folder when a plugin's skill, a package install or a built-in skill has the same
+  files and every agent that loads it still loads an identical copy. It backs the folder up first and logs it. A
+  dry run says what it would remove, and `agent-sync inventory` lists it.
+- Copies that differ, skills in the source agent's folder, names in
+  `allow_duplicate_skills` and keys in `keep_installed` stay, with a warning as before. `fix_duplicates = false`
+  turns the removals off.
+
 **pipx 1.19.3**
 
 - pipx 1.19.3 and later won't update a tool whose Python another account can change, such as the python.org

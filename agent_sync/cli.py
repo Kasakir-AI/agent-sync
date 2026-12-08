@@ -266,7 +266,10 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
         guarded(log, "your own skills", mirror_skills, "skill-copy")
 
     def duplicate_skills() -> None:
-        found = duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled)
+        fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,
+                                     enabled=enabled) if cfg.fix_duplicates else []
+        log.lines(duplicates.remove(fixes, dry))
+        found = duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes)
         log.lines(found, "WARN")
         if not found:
             log("ok", "no tool loads a skill twice")
@@ -571,7 +574,11 @@ def inventory_data(cfg: Config) -> dict:
                  "update": mcp.pin_update(version, latest(package))}
                 for _, package, version in mcp.npm_pins(server)]} for name, server, origin in servers],
         })
-    problems += (duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled)
+    with pending.during(cfg.state_dir, cfg.keep_installed, lambda _, text: problems.append(text), True):
+        fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,
+                                     enabled=enabled) if cfg.fix_duplicates else []
+    problems += [f"upkeep would remove {fix.what}" for fix in fixes]
+    problems += (duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes)
                  + plugins.twice(home, enabled=enabled)
                  + mcp.same_server_twice(home, enabled=enabled)
                  + mcp.pins(home, True, enabled=enabled, keep=cfg.keep_mcp_versions, latest=latest,

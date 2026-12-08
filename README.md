@@ -134,6 +134,8 @@ one you wrote, upkeep puts yours back and asks whether the package's version sho
 - A run never removes something you or another program installed, and never installs a new major version or a
   Codex plugin from another marketplace, until you approve it. It asks in the terminal, in a desktop dialog, or in the
   [Plannotator](https://github.com/backnotprop/plannotator) Inbox when you have it.
+- One exception: an exact duplicate goes without asking, after a backup. That is a loose skill folder with the same
+  files as a plugin's skill, a package install or a built-in skill. `fix_duplicates = false` turns this off.
 - Before a run changes a file, it saves the original. `agent-sync restore` puts a backup back. Backups are
   kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`).
 - Values that look like secrets stay in their agent. agent-sync does not copy them to MCP settings, shared memory
@@ -186,6 +188,9 @@ Paths start in your home folder. On Windows, that is `%USERPROFILE%`.
 | Antigravity | `~/.gemini/config/skills/*`, `~/.gemini/config/agents/*.md`, `~/.agents/pstack-models.md`, `~/.gemini/config/mcp_config.json`, `~/.gemini/antigravity-cli/settings.json` (`statusLine`), Antigravity plugins, `~/.gemini/GEMINI.md` (opt-in, memory index) |
 | GitHub Copilot CLI | `~/.agents/skills/*`, `~/.copilot/agents/*.agent.md`, `~/.agents/pstack-models.md`, `~/.copilot/mcp-config.json` (`mcpServers`), `~/.copilot/copilot-instructions.md` (opt-in, memory index) |
 | All | `~/.agents/memory/*` (memory copies), MCP server programs and global tools through their package managers |
+
+Upkeep also removes exact duplicate skill folders, such as `~/.codex/skills/<name>` or `~/.cursor/skills/<name>`,
+when every agent that loads one still loads an identical copy (`fix_duplicates`).
 
 `agent-sync skill install` writes only into the project's skill folders, such as `.claude/skills` and
 `.agents/skills`. With `--global`, it writes into the folders above.

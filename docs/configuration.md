@@ -32,7 +32,8 @@ To edit the file yourself, start from [`config.example.toml`](../config.example.
 | `remove_dropped_skills` | `true` | Uninstall skills that a package no longer ships. |
 | `mirror_skills` | `true` | Copy your own skills from the source agent to the others. |
 | `skip_skills` | `[]` | Your own skills that stay in the source agent only. |
-| `allow_duplicate_skills` | `[]` | Skills an agent may load from two places without a warning. |
+| `allow_duplicate_skills` | `[]` | Skills an agent may load from two places without a warning. Upkeep leaves them in place too. |
+| `fix_duplicates` | `true` | Remove exact duplicates after a backup: a loose skill folder with the same files as a plugin's skill, a package install or a built-in skill. |
 
 ## Subagents and model roles
 
