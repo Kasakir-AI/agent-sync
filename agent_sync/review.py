@@ -284,24 +284,9 @@ def scan_skills(home: Path, cfg: Config, locked: dict) -> Iterator[tuple[str, Ve
 
 
 def portable(server: dict) -> dict | None:
-    if not isinstance(server, dict):
-        return None
-    if server.get("command") and (not isinstance(server.get("args") or [], list)
-                                  or not isinstance(server.get("env") or {}, dict)):
-        return None
-    try:
-        value = mcp.portable(server)
-    except (TypeError, ValueError):
-        return None
-    if value is None:
-        return None
-    if "url" in value:
-        return value if isinstance(value["url"], str) else None
-    env = value.get("env", {})
-    if (isinstance(value["command"], str) and all(isinstance(arg, str) for arg in value["args"])
-            and all(isinstance(key, str) and isinstance(val, str) for key, val in env.items())):
-        return value
-    return None
+    """mcp.portable, for a server whose environment values are all text."""
+    value = mcp.portable(server)
+    return value if value and all(isinstance(val, str) for val in value.get("env", {}).values()) else None
 
 
 SEPARATOR = f"[{re.escape(system.SEPARATORS)}]"     # one character that ends a folder's name
