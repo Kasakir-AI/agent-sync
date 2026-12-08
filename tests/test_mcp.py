@@ -228,8 +228,46 @@ def test_same_server_twice_warns_without_writing(tmp_path):
     }})
     before = path.read_bytes()
     assert mcp.same_server_twice(tmp_path, enabled=("claude",)) == [
-        "Claude Code settings list the same MCP server more than once: a, b, c"]
+        "WARN  Claude Code settings list the same MCP server more than once: a, b, c"]
     assert path.read_bytes() == before
+
+
+def test_an_identical_repeat_in_one_settings_file_is_backed_up_and_removed(tmp_path):
+    from tests.test_inventory import write
+
+    same = {"command": "npx", "args": ["-y", "docs-server@1.0.0"]}
+    path = write(tmp_path, ".cursor/mcp.json", {"mcpServers": {
+        "docs": same, "docs-again": dict(same), "docs-other": {**same, "env": {"MODE": "x"}}}})
+    toml = write(tmp_path, ".codex/config.toml",
+                 '[mcp_servers.web]\nurl = "https://example.com/mcp"\n\n'
+                 '[mcp_servers.web2]\nurl = "https://example.com/mcp"\n')
+    with backups.during(tmp_path, tmp_path / "backups"), pending.during(tmp_path / "s", [], lambda *_: None, False):
+        lines = mcp.same_server_twice(tmp_path, False, enabled=("claude", "codex", "cursor"), source="claude",
+                                      fix=True)
+    assert lines == [
+        "removed MCP server web2 from Codex settings: the same as web",
+        "WARN  Cursor settings list the same MCP server more than once: docs, docs-other",
+        "removed MCP server docs-again from Cursor settings: the same as docs"]
+    assert set(json.loads(path.read_text())["mcpServers"]) == {"docs", "docs-other"}
+    assert set(tomllib.loads(toml.read_text())["mcp_servers"]) == {"web"}
+    assert len(list((tmp_path / "backups").glob("*/.cursor/mcp.json"))) == 1
+
+
+def test_repeats_stay_in_the_source_tools_settings_in_a_dry_run_and_when_kept(tmp_path):
+    from tests.test_inventory import write
+
+    servers = {"mcpServers": {"a": {"url": "https://example.com/mcp"}, "b": {"url": "https://example.com/mcp"}}}
+    claude, cursor = write(tmp_path, ".claude.json", servers), write(tmp_path, ".cursor/mcp.json", servers)
+    before = claude.read_bytes(), cursor.read_bytes()
+    with pending.during(tmp_path / "s", [], lambda *_: None, True):
+        assert mcp.same_server_twice(tmp_path, True, enabled=("claude", "cursor"), source="claude", fix=True) == [
+            "WARN  Claude Code settings list the same MCP server more than once: a, b",
+            "would remove MCP server b from Cursor settings: the same as a"]
+    with pending.during(tmp_path / "s", ["mcp:cursor:b"], lambda *_: None, False):
+        assert mcp.same_server_twice(tmp_path, False, enabled=("claude", "cursor"), source="claude", fix=True) == [
+            "WARN  Claude Code settings list the same MCP server more than once: a, b",
+            "WARN  Cursor settings list the same MCP server more than once: a, b"]
+    assert (claude.read_bytes(), cursor.read_bytes()) == before
 
 
 def test_pins_change_only_selected_toml_and_json_strings(tmp_path):

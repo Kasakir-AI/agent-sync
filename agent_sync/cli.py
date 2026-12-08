@@ -291,7 +291,8 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
         guarded(log, "MCP duplicates", lambda: log.lines(mcp.dedupe(home, dry, enabled=enabled, source=cfg.source)))
         guarded(log, "MCP versions", mcp_versions)
         guarded(log, "MCP servers", lambda: log.lines(mcp.mirror(home, cfg.source, dry, enabled=enabled)))
-        guarded(log, "MCP servers", lambda: log.lines(mcp.same_server_twice(home, enabled=enabled), "WARN"))
+        guarded(log, "MCP servers", lambda: log.lines(mcp.same_server_twice(
+            home, dry, enabled=enabled, source=cfg.source, fix=cfg.fix_duplicates)))
         if log.problems == failed:
             log("ok", "MCP servers mirrored")
     if cfg.mirror_instructions:
@@ -577,10 +578,12 @@ def inventory_data(cfg: Config) -> dict:
     with pending.during(cfg.state_dir, cfg.keep_installed, lambda _, text: problems.append(text), True):
         fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,
                                      enabled=enabled) if cfg.fix_duplicates else []
+        repeats = mcp.same_server_twice(home, enabled=enabled, source=cfg.source, fix=cfg.fix_duplicates)
     problems += [f"upkeep would remove {fix.what}" for fix in fixes]
     problems += (duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes)
                  + plugins.twice(home, enabled=enabled)
-                 + mcp.same_server_twice(home, enabled=enabled)
+                 + [f"upkeep {line}" if line.startswith("would remove") else line.removeprefix("WARN  ")
+                    for line in repeats]
                  + mcp.pins(home, True, enabled=enabled, keep=cfg.keep_mcp_versions, latest=latest,
                             released=npm.released, major=cfg.mcp_major_updates))
     with pending.during(cfg.state_dir, cfg.keep_installed, lambda _, text: problems.append(text), True) as removals:

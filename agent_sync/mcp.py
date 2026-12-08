@@ -387,17 +387,43 @@ def dedupe(home: Path, dry: bool, *, enabled=DEFAULT_AGENTS, source: str | None 
     return lines
 
 
-def same_server_twice(home: Path, *, enabled=DEFAULT_AGENTS) -> list[str]:
+def same_server_twice(home: Path, dry: bool = True, *, enabled=DEFAULT_AGENTS, source: str | None = None,
+                      fix: bool = False) -> list[str]:
+    """One settings file listing one server under several names. With `fix`, a later entry whose whole config equals
+    the first one's is backed up and removed (dry: "would remove"); the source tool's settings are never touched.
+    The rest are warnings."""
+    from . import writes
+
     lines = []
-    for _, readers, _, _, entries in settings_files(home, enabled, lines):
+    for path, readers, codex, _, entries in settings_files(home, enabled, lines):
         names: dict[inventory.Endpoint, list[str]] = {}
         for name, server in entries.items():
             if identity := inventory.endpoint(server):
                 names.setdefault(identity, []).append(name)
-        for group in names.values():
-            if len(group) > 1:
-                lines.append(f"{tool_names(readers)} settings list the same MCP server more than once: "
-                             + ", ".join(group))
+        repeats = []
+        for first, *later in (group for group in names.values() if len(group) > 1):
+            same = [name for name in later if fix and source not in readers and entries[name] == entries[first]
+                    and not pending.keeps(f"mcp:{readers[0]}:{name}")]
+            repeats += [(name, first) for name in same]
+            if differ := [name for name in later if name not in same]:
+                lines.append(f"WARN  {tool_names(readers)} settings list the same MCP server more than once: "
+                             + ", ".join([first, *differ]))
+        if not repeats:
+            continue
+
+        def drop(text: str, codex=codex, repeats=repeats) -> str:
+            for name, _ in repeats:
+                text = (writes.codex_mcp_text if codex else writes.json_mcp_text)(text, name, None)
+            return text
+
+        try:
+            if not dry:
+                writes.update_text(path, drop)
+        except (OSError, ValueError) as error:
+            lines.append(f"WARN  could not remove repeated MCP servers from {path}: {error}")
+            continue
+        lines += [f"{'would remove' if dry else 'removed'} MCP server {name} from {tool_names(readers)} settings: "
+                  f"the same as {first}" for name, first in repeats]
     return lines
 
 

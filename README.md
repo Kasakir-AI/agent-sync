@@ -135,7 +135,8 @@ one you wrote, upkeep puts yours back and asks whether the package's version sho
   Codex plugin from another marketplace, until you approve it. It asks in the terminal, in a desktop dialog, or in the
   [Plannotator](https://github.com/backnotprop/plannotator) Inbox when you have it.
 - One exception: an exact duplicate goes without asking, after a backup. That is a loose skill folder with the same
-  files as a plugin's skill, a package install or a built-in skill. `fix_duplicates = false` turns this off.
+  files as a plugin's skill, a package install or a built-in skill, and a repeated MCP entry in one settings file.
+  `fix_duplicates = false` turns this off.
 - Before a run changes a file, it saves the original. `agent-sync restore` puts a backup back. Backups are
   kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`).
 - Values that look like secrets stay in their agent. agent-sync does not copy them to MCP settings, shared memory

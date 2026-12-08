@@ -153,8 +153,11 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
   - A loose skill folder, one no plugin, package or agent-sync put there, goes when a plugin's skill, a package
     install or a built-in skill has the same files, and every agent that loads it still loads an identical copy.
     Copies in the source agent's skills folder stay, since the mirror reads them.
+  - A repeated MCP entry in one settings file goes when its whole entry equals the first one's. The source agent's
+    settings stay as they are.
   - Copies that differ stay and the log warns about them. `agent-sync inventory` lists what the next run would
-    remove. Keep one with its key in `keep_installed`, such as `skill-duplicate:.codex/skills:<name>`.
+    remove. Keep one with its key in `keep_installed`, such as `skill-duplicate:.codex/skills:<name>` or
+    `mcp:cursor:<name>`.
 - `warn_models` warns when a model you list appears in an agent's settings.
 - The log keeps `log_days` days. Its path is in
   [Where agent-sync keeps its files](configuration.md#where-agent-sync-keeps-its-files).
