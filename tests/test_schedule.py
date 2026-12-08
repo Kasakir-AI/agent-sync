@@ -63,12 +63,13 @@ def test_save_setting_keeps_the_file(tmp_path):
     assert load(path, home=tmp_path).launcher is True
 
 
-def test_unknown_setting_is_an_error(tmp_path):
-    (tmp_path / "c.toml").write_text("mirror_skils = false\n")
+@pytest.mark.parametrize("line", ["mirror_skils = false", 'plugin_skills = ["writing"]'])   # a typo, a retired one
+def test_unknown_setting_is_an_error(tmp_path, line):
+    (tmp_path / "c.toml").write_text(line + "\n")
     try:
         load(tmp_path / "c.toml", home=tmp_path)
     except ValueError as e:
-        assert "mirror_skils" in str(e)
+        assert line.split(" ")[0] in str(e)
     else:
         raise AssertionError("a typo in a setting name should not be ignored")
 

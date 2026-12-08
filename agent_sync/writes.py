@@ -270,8 +270,7 @@ def write_skill(step: Step, read: Reader) -> dict[Path, tuple[Content, str]]:
         elif not isinstance(data, Link):
             out[path] = (data, "")
     mark = read(marker)
-    if (isinstance(mark, bytes) and mark.startswith(skills.COPY_MARK.encode())
-            and not mark.startswith(skills.PLUGIN_MARK.encode())):
+    if isinstance(mark, bytes) and mark.startswith(skills.COPY_MARK.encode()):
         merged = skill_files(step.path)
         merged.update((os.fspath(path.relative_to(step.path)), data) for path, (data, _) in out.items())
         if merged != winner:

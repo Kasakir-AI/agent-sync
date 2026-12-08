@@ -36,7 +36,6 @@ class Config:
     mirror_mcp: bool = True                                  # user-level MCP servers
     mirror_skills: bool = True                               # your own skills (not from a package) in the source tool
     skip_skills: list[str] = field(default_factory=list)     # skill names never mirrored
-    plugin_skills: list[str] = field(default_factory=list)   # no longer used; a run warns while it is set
     allow_duplicate_skills: list[str] = field(default_factory=list)  # skill names a tool may load more than once
     keep_installed: list[str] = field(default_factory=list)
     keep_mcp_versions: list[str] = field(default_factory=list)  # MCP servers whose pinned package version stays
@@ -86,7 +85,7 @@ class Config:
 
 KEYS = ("source", "agents", "skill_packages", "skills_cli", "remove_dropped_skills", "agent_notes", "mirror_roles",
         "mirror_mcp",
-        "mcp_major_updates", "program_updates", "mirror_skills", "skip_skills", "plugin_skills",
+        "mcp_major_updates", "program_updates", "mirror_skills", "skip_skills",
         "allow_duplicate_skills",
         "mirror_instructions", "mirror_memory", "private_memory", "share_memory", "warn_models", "keep_mcp_versions",
         "status_line", "keep_installed",

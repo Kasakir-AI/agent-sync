@@ -26,7 +26,6 @@ REPO_URL = "https://github.com/Kasakir-AI/agent-sync/blob/main/"
 SKIPPED = {"CHANGELOG.md", "THIRD_PARTY_LICENSES.md"}
 # snake_case names in backticks that are not settings: files, functions and other programs' keys
 NOT_SETTINGS = {"skill_catalog", "pending_removals", "last_run", "node_repl"}
-RETIRED = {"plugin_skills"}       # read only to warn that it is no longer used
 DEFAULTS = config.Config()
 # Numbers the documents state, from the code that decides them: (pattern every listed file must match, files)
 FACTS = [
@@ -66,7 +65,7 @@ def commands() -> dict[tuple[str, ...], set[str]]:
 
 
 def settings() -> set[str]:
-    top = {field.name for field in dataclasses.fields(config.Config)} - {"home"} - RETIRED
+    top = {field.name for field in dataclasses.fields(config.Config)} - {"home"}
     return top | {field.name for field in dataclasses.fields(config.AgentModels)}     # [agent_models] keys
 
 
@@ -158,7 +157,7 @@ def problems() -> list[str]:
     commented = set(re.findall(r"^#?\s*\[*([a-z_]+)\]*\s*=?", (ROOT / "config.example.toml").read_text(
         encoding="utf-8-sig"), re.MULTILINE))
     found += [f"config.example.toml: `{key}` is not a setting" for key in set(example) - keys]
-    top = {field.name for field in dataclasses.fields(config.Config)} - {"home"} - RETIRED
+    top = {field.name for field in dataclasses.fields(config.Config)} - {"home"}
     found += [f"config.example.toml: no `{key}`" for key in sorted(top - set(example) - commented)]
     return found
 

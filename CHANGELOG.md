@@ -37,6 +37,12 @@
 - A settings comparison that cannot run now fails its step (`FAIL settings review`) and the run exits with 1. It
   used to log a warning and still report "no problems".
 
+**Removed**
+
+- The `plugin_skills` setting, retired in 0.7.0, is now an unknown setting like any other, so a run stops until
+  you delete it from your settings file. Leftover plugin skill copies from before 0.7.0 are treated as ordinary
+  agent-sync copies.
+
 ## 0.13.0 (2026-12-05)
 
 **Plannotator updates**

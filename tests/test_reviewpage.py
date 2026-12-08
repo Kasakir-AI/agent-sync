@@ -90,7 +90,7 @@ def test_only_the_local_token_url_can_get_or_change_settings(request_page, tmp_p
     assert request_page("plan", {"choices": {}}, path="/plan")[0] == 404
     assert request_page("plan", {"choices": {}}, host="example.com:8765")[0] == 403
     assert request_page("plan", {"choices": {}}, content_type="text/plain")[0] == 415
-    assert not load(home=tmp_path).plugin_skills
+    assert load(home=tmp_path) == Config(home=tmp_path)
 
 
 @pytest.mark.posix("POSIX permission bits")

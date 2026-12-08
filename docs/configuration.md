@@ -34,8 +34,6 @@ To edit the file yourself, start from [`config.example.toml`](../config.example.
 | `skip_skills` | `[]` | Your own skills that stay in the source agent only. |
 | `allow_duplicate_skills` | `[]` | Skills an agent may load from two places without a warning. |
 
-A run warns while the retired plugin_skills setting is in your file. Delete it.
-
 ## Subagents and model roles
 
 | Setting | Default | What it does |

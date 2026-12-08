@@ -263,10 +263,7 @@ def skill_version(home: Path, name: str, tools: tuple[str, ...], path: Path) -> 
         if Path(source).is_absolute():
             source = shown(home, Path(source))
         note = f"copied from {source}" if source else ""
-        if marker_text.startswith(skills.PLUGIN_MARK):
-            origin = Origin.PLUGIN
-        else:
-            origin = Origin.EDITED_COPY if reviewed or modified > marker.stat().st_mtime + 2 else Origin.COPY
+        origin = Origin.EDITED_COPY if reviewed or modified > marker.stat().st_mtime + 2 else Origin.COPY
     return make_version("skill", name, tools, path, read_text(path / "SKILL.md"), origin, note,
                         digest=digest, modified=modified)
 
@@ -283,16 +280,9 @@ def skill_folders(home: Path, enabled=DEFAULT_AGENTS) -> dict[tuple[str, Path], 
     return folders
 
 
-def plugin_of(path: Path) -> str:
-    """The plugin a skill copy came from, or "" when agent-sync did not copy it from a plugin."""
-    if not skills.is_plugin_copy(path):
-        return ""
-    return read_text(path / skills.MARKER).removeprefix(skills.PLUGIN_MARK).split(":", 1)[0].strip() or "unknown"
-
-
 def scan_skills(home: Path, cfg: Config, locked: dict) -> Iterator[tuple[str, Version]]:
     for (name, path), tools in skill_folders(home, cfg.agents).items():
-        if name not in locked and not plugin_of(path):
+        if name not in locked:
             yield name, skill_version(home, name, tuple(tool for tool in TOOLS if tool in tools), path)
 
 
@@ -830,7 +820,6 @@ def scan(home: Path, cfg: Config, kinds: Iterable[str] | None = None) -> Scan:
                           else "A rule with this name already exists in the other tool.")
         else:
             group.status, group.note = judge(group, installers)
-    managed.update(f"{pid} plugin skills" for _, path in skill_folders(home, cfg.agents) if (pid := plugin_of(path)))
     for tool in cfg.agents:
         pattern = TOOLS[tool].agent_glob
         count = sum(path.is_file() for path in home.glob(pattern)) if pattern else 0

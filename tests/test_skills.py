@@ -128,34 +128,6 @@ def make_plugin(home, pid, skills_in, enabled=True, scope="user", manifest_skill
     return root
 
 
-def test_plugin_skills_are_never_copied_and_old_copies_go(tmp_path):
-    shared = tmp_path / ".agents/skills"
-    root = make_plugin(tmp_path, "writing@market", ["outline", "edit-prose"])
-    make_skill(shared, "outline", "writing's outline")                 # a copy an earlier version made
-    (shared / "outline" / skills.MARKER).write_text(f"{skills.PLUGIN_MARK}writing@market: {root}/skills/outline\n")
-
-    state = tmp_path / "state"
-    with pending.during(state, [], lambda *_: None, True) as run:
-        assert skills.mirror(tmp_path, "claude", dry=True) == []
-        assert list(run.questions()) == ["skill-copy:.agents/skills:outline"]
-    assert (shared / "outline").exists() and not state.exists()
-    assert mirror_removals(tmp_path, "claude") == [
-        f"removed skill outline from {shared} (agent-sync no longer copies plugin skills)"]
-    assert not (shared / "outline").exists() and not (shared / "edit-prose").exists()
-    assert skills.mirror(tmp_path, "claude") == []
-
-
-def test_old_plugin_copies_go_when_codex_is_the_source(tmp_path):
-    shared = tmp_path / ".agents/skills"
-    root = make_plugin(tmp_path, "writing@market", ["outline"])
-    make_skill(shared, "outline", "writing's outline")
-    (shared / "outline" / skills.MARKER).write_text(f"{skills.PLUGIN_MARK}writing@market: {root}/skills/outline\n")
-    make_skill(shared, "codex-own")
-    assert mirror_removals(tmp_path, "codex") == [
-        f"removed skill outline from {shared} (agent-sync no longer copies plugin skills)"]
-    assert (shared / "codex-own").exists()
-
-
 def test_a_copy_whose_name_another_skill_has_is_kept_with_a_warning(tmp_path):
     claude, shared = tmp_path / ".claude/skills", tmp_path / ".agents/skills"
     make_skill(claude, "outline", "my outline")

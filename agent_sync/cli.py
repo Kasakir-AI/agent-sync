@@ -253,10 +253,6 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     if cfg.skills_cli:          # empty: no skills CLI release is known this run
         guarded(log, "skill packages", lambda: sync_packages(cfg, log, work, dry), "skill", "agent")
         guarded(log, "skills update", lambda: update_skills(cfg, log, work, dry))
-    if cfg.plugin_skills:
-        log("WARN", "plugin_skills is no longer used: Cursor loads Claude Code plugins' skills itself, so copies "
-            "made it load them twice. To give Codex a plugin's skills, install the plugin in Codex "
-            "(`codex plugin list`), then remove plugin_skills from your settings.")
     if cfg.update_plugins:
         guarded(log, "plugin updates", lambda: tools.update_plugins(log, dry, home, enabled=enabled))
         if ("codex" in enabled and system.which("codex", path=tools.PATH)

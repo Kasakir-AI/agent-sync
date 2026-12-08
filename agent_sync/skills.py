@@ -35,7 +35,6 @@ EXTRA_ROOTS = {"codex": ".codex/skills", "cursor": ".cursor/skills", "grok": ".g
 
 MARKER = ".agent-sync"
 COPY_MARK = "copied by agent-sync from "
-PLUGIN_MARK = COPY_MARK + "Claude Code plugin "
 REVIEW_MARK = "kept by agent-sync review\n"
 DIGEST = "files: "   # a marker's second line: the digest of the files agent-sync copied
 
@@ -67,10 +66,7 @@ def edited(dest: Path, home: Path) -> bool:
         return recorded != tree_digest(dest)
     if not lines or not lines[0].startswith(COPY_MARK):
         return True
-    source = lines[0].removeprefix(COPY_MARK)
-    if lines[0].startswith(PLUGIN_MARK):
-        source = lines[0].partition(": ")[2]
-    previous = Path(source)
+    previous = Path(lines[0].removeprefix(COPY_MARK))
     return not (previous.is_absolute() and inside(home, previous) and previous.resolve() != dest.resolve()
                 and (previous / "SKILL.md").is_file() and tree_digest(previous) == tree_digest(dest))
 
@@ -179,10 +175,6 @@ def marker_text(d: Path) -> str:
         return ""
 
 
-def is_plugin_copy(d: Path) -> bool:
-    return marker_text(d).startswith(PLUGIN_MARK)
-
-
 def same_tree(a: Path, b: Path) -> bool:
     cmp = filecmp.dircmp(a, b, ignore=[MARKER, ".DS_Store"])
     if cmp.left_only or cmp.right_only or cmp.funny_files:
@@ -205,8 +197,6 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
     source_dir = folders(home, enabled)[source]
     for target in roots.keys() - {source_dir}:
         plan[target] = {n: (d, f"{COPY_MARK}{d}\n", "") for n, d in mine.items()}
-    if source_dir == home / TOOLS["codex"].skills_dir:
-        plan.setdefault(source_dir, {})  # Clean up old plugin copies in the shared directory.
     changes: list[str] = []
 
     def remove_copy(dest: Path, reason: str) -> None:
@@ -223,7 +213,7 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
     seen = views(home, enabled=enabled)
     left_out: dict[tuple[Path, tuple[str, ...]], list[str]] = {}   # (target, tools that have them) -> skill names
     for target in sorted(plan):
-        wanted, in_source = plan[target], target == source_dir
+        wanted = plan[target]
         for name, (src, mark, note) in wanted.items():
             dest = target / name
             if system.is_link(dest):
@@ -238,9 +228,6 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
                         and made_for_each_tool(home, name, [(roots[source_dir], src), (roots[target], dest)])):
                     changes.append(f"WARN  {dest} exists and is not a copy agent-sync made; left alone")
                 continue                                   # a tool's own version (an installer's): nothing to say
-            if dest.exists() and in_source and not is_plugin_copy(dest):
-                changes.append(f"WARN  {dest} is a copy from an earlier source tool; left alone")
-                continue
             have = elsewhere(home, seen, target, name, src, readers=roots[target])
             if have:                                       # every tool reading `target` loads this very skill already
                 if dest.exists():
@@ -284,14 +271,8 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
         for d in sorted(target.iterdir()) if target.is_dir() else []:
             if not (d / MARKER).is_file() or system.is_link(d) or d.name in wanted:
                 continue
-            marker = marker_text(d)
-            if marker.startswith(REVIEW_MARK):
-                continue
-            plugin = marker.startswith(PLUGIN_MARK)
-            if in_source and not plugin:
-                continue                                   # a copy from an earlier source tool; not ours to judge
-            why = "agent-sync no longer copies plugin skills" if plugin else "no longer in the source tool"
-            remove_copy(d, why)
+            if not marker_text(d).startswith(REVIEW_MARK):
+                remove_copy(d, "no longer in the source tool")
     for (target, twice), names in sorted(left_out.items()):
         have = " and ".join(TOOLS[tool].name for tool in twice)
         what = f"skill {names[0]}" if len(names) == 1 else f"{len(names)} skills ({', '.join(names[:8])})"

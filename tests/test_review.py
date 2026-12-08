@@ -78,7 +78,7 @@ def test_scan_aligns_plugins_by_bare_name(tmp_path):
     }}))
     write(tmp_path, ".codex/config.toml", '[plugins."clip@registry"]\nenabled = false\n')
     (tmp_path / ".cursor/plugins/local/clip").mkdir(parents=True)
-    plugins = review_home(tmp_path, plugin_skills=["clip"]).plugins
+    plugins = review_home(tmp_path).plugins
 
     assert list(plugins) == ["clip"]
     assert plugins["clip"]["claude"] == [review.Plugin("clip@market", skills=1)]
@@ -113,14 +113,6 @@ def test_roles_compare_the_choices_without_the_notes(tmp_path):
     assert {version.body for version in group.versions} == {"reviewers: model-a"}
     assert [version.origin for version in group.versions] == [review.Origin.YOURS, review.Origin.COPY,
                                                               review.Origin.COPY]
-
-
-def test_plugin_skill_copies_are_counted_not_compared(tmp_path):
-    write(tmp_path, ".agents/skills/clip/SKILL.md", "Clip documents.\n")
-    write(tmp_path, ".agents/skills/clip/.agent-sync", skills.PLUGIN_MARK + "clip@market: /plugins/clip\n")
-    scanned = review_home(tmp_path)
-    assert scanned.groups == []
-    assert scanned.managed == {"clip@market plugin skills": 1}
 
 
 def test_recommend_an_edit_over_a_newer_copy(tmp_path):

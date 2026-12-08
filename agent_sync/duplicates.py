@@ -90,9 +90,6 @@ def shared_where(home: Path, d: Path, locked: dict[str, dict] | None = None) -> 
     source = ((skills.locked(home) if locked is None else locked).get(d.name) or {}).get("source")
     if source and len(rel.parts) == 1:
         return f"~/.agents/skills (package {source})"
-    if skills.is_plugin_copy(d):
-        pid = skills.marker_text(d).removeprefix(skills.PLUGIN_MARK).split(":", 1)[0]
-        return f"~/.agents/skills (agent-sync copy from Claude Code plugin {pid})"
     if (d / skills.MARKER).exists():
         return "~/.agents/skills (agent-sync copy)"
     return "~/.agents/skills"
