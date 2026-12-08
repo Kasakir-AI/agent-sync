@@ -65,7 +65,8 @@ def read_gemini(text: str) -> dict[str, dict]:
 
 
 def read_antigravity(text: str) -> dict[str, dict]:
-    return {name: {**server, **({"url": url} if (url := server.get("url") or server.get("serverUrl")) else {})}
+    return {name: {**{key: value for key, value in server.items() if key != "serverUrl"},
+                   **({"url": url} if (url := server.get("url") or server.get("serverUrl")) else {})}
             for name, server in json_servers(text).items() if isinstance(server, dict)}
 
 

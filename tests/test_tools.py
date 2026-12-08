@@ -382,7 +382,8 @@ def test_recording_the_skills_cli_release_leaves_the_backups_alone(tmp_path, mon
     with backups.during(tmp_path, root, now=datetime(2026, 12, 1)):
         assert tools.skills_cli(cfg, lambda *line: None) == "skills@1.4.0"
     assert record.read_text() == "1.4.0\n"
-    assert record.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert record.stat().st_mode & 0o777 == 0o600
     assert not root.exists() or not any(root.rglob(tools.SKILLS_CLI_RECORD))
 
 

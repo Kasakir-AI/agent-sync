@@ -575,3 +575,8 @@ def test_mirror_copies_a_server_whose_header_names_an_environment_variable(tmp_p
     assert changes == ["added MCP server remote to cursor"]
     assert json.loads((tmp_path / ".cursor/mcp.json").read_text())["mcpServers"]["remote"]["args"] == args
 
+
+
+def test_an_antigravity_remote_server_reads_as_one_url():
+    servers = mcp.read_antigravity(json.dumps({"mcpServers": {"docs": {"serverUrl": "https://example.com/mcp"}}}))
+    assert servers == {"docs": {"url": "https://example.com/mcp"}}

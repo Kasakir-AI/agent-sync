@@ -280,7 +280,9 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
             log("ok", "your own skills mirrored")
         guarded(log, "your own skills", mirror_skills, "skill-copy")
 
-    fix = fix_duplicates(cfg, log, dry)
+    answer = [False]
+    guarded(log, "duplicate removal setting", lambda: answer.__setitem__(0, fix_duplicates(cfg, log, dry)))
+    fix = answer[0]
 
     def duplicate_skills() -> None:
         fixes = duplicates.removable(home, cfg.source, cfg.allow_duplicate_skills,

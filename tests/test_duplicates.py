@@ -1,5 +1,6 @@
 import json
 import shutil
+from pathlib import Path
 
 from agent_sync import backups, cli, duplicates, pending
 from tests import test_pending_cli
@@ -316,16 +317,16 @@ def test_a_copy_that_could_not_be_removed_is_still_warned_about(upkeep, monkeypa
     assert "no tool loads a skill twice" not in output
 
 
-def test_an_unreadable_file_leaves_the_copy_alone_instead_of_failing(tmp_path):
+def test_an_unreadable_file_leaves_the_copy_alone_instead_of_failing(tmp_path, monkeypatch):
     package(tmp_path, "someone/skills", ["grilling"])
     loose_copy(tmp_path, "grilling")
-    folders = (".agents/skills/grilling", ".codex/skills/grilling-copy")
-    unreadable = [tmp_path / folder / "notes.txt" for folder in folders]
-    for path in unreadable:
-        path.write_text("same")
-        path.chmod(0)
-    try:
-        assert duplicates.removable(tmp_path, "claude") == []    # two unreadable copies never count as identical
-    finally:
-        for path in unreadable:
-            path.chmod(0o600)
+    for folder in (".agents/skills/grilling", ".codex/skills/grilling-copy"):
+        (tmp_path / folder / "notes.txt").write_text("same")
+    read_bytes = Path.read_bytes
+
+    def unreadable(self):
+        if self.name == "notes.txt":
+            raise PermissionError(13, "Permission denied", str(self))
+        return read_bytes(self)
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
+    assert duplicates.removable(tmp_path, "claude") == []    # two unreadable copies never count as identical
