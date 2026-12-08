@@ -293,7 +293,8 @@ def removable(home: Path, source: str, allow: list[str] | None = None, *, enable
     seen = views(home, enabled=enabled)
     allowed = {a.lower() for a in allow or []}
     roots = skills.install_roots(home, enabled)
-    installs = set(skills.folders(home, TOOLS).values())    # the skills CLI installs for every tool it finds
+    # the skills CLI installs for every tool it finds, into its skills folder or its own one (~/.codex/skills)
+    installs = {*skills.folders(home, TOOLS).values(), *(home / root for root in skills.EXTRA_ROOTS.values())}
     packaged = {n.casefold() for name in skills.locked(home) for n in (name, skills.install_name(name))}
     protected = {home / TOOLS[source].skills_dir, home / skills.EXTRA_ROOTS.get(source, TOOLS[source].skills_dir)}
     digest = cache(skills.tree_digest)

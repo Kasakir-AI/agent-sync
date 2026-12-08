@@ -198,13 +198,13 @@ def test_gemini_enablement_matches_literal_path_characters(tmp_path):
 
 
 def test_inventory_says_which_duplicates_upkeep_would_remove(tmp_path, monkeypatch, capsys):
-    from tests.test_duplicates import package
+    from tests.test_duplicates import loose_copy, package
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)    # the skills lock is in ~/.agents
     package(tmp_path, "someone/skills", ["grilling"])
-    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    loose_copy(tmp_path, "grilling")
     web = {"url": "https://example.com/mcp"}
     write(tmp_path, ".cursor/mcp.json", {"mcpServers": {"web": web, "web2": web}})
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
@@ -213,7 +213,7 @@ def test_inventory_says_which_duplicates_upkeep_would_remove(tmp_path, monkeypat
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
     problems = json.loads(capsys.readouterr().out)["problems"]
     assert problems == [
-        "upkeep would remove skill grilling from ~/.codex/skills: it has the same files as the copy in "
+        "upkeep would remove skill grilling-copy from ~/.codex/skills: it has the same files as the copy in "
         "~/.agents/skills (package someone/skills)",
         "upkeep would remove MCP server web2 from Cursor settings: the same as web"]
 
@@ -221,4 +221,5 @@ def test_inventory_says_which_duplicates_upkeep_would_remove(tmp_path, monkeypat
     assert cli.main(["inventory", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["problems"] == [
         "Codex loads grilling more than once, from ~/.agents/skills (package someone/skills); ~/.codex/skills",
+        "Cursor loads grilling more than once, from ~/.agents/skills (package someone/skills); ~/.codex/skills",
         "Cursor settings list the same MCP server more than once: web, web2"]

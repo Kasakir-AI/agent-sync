@@ -1,4 +1,5 @@
 import json
+import shutil
 
 from agent_sync import backups, cli, duplicates, pending
 from tests import test_pending_cli
@@ -157,23 +158,29 @@ def upkeep_fix(home, dry=False, source="claude"):
         return duplicates.remove(fixes, dry), duplicates.report(home, without=fixes)
 
 
+def loose_copy(home, name, folder=".codex/skills"):
+    """A plain copy of a package's skill under another folder name, as someone might make by hand."""
+    shutil.copytree(home / ".agents/skills" / name, home / folder / f"{name}-copy")
+
+
 def backed_up(home, folder):
     return [p for p in (home / "backups").glob(f"*/{folder}/SKILL.md")]
 
 
 def test_a_loose_copy_beside_an_identical_package_install_is_backed_up_and_removed(tmp_path):
     package(tmp_path, "someone/skills", ["grilling"])
-    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    loose_copy(tmp_path, "grilling")
     assert duplicates.report(tmp_path) == [
-        "Codex loads grilling more than once, from ~/.agents/skills (package someone/skills); ~/.codex/skills"]
+        "Codex loads grilling more than once, from ~/.agents/skills (package someone/skills); ~/.codex/skills",
+        "Cursor loads grilling more than once, from ~/.agents/skills (package someone/skills); ~/.codex/skills"]
 
     removed, left = upkeep_fix(tmp_path)
-    assert removed == ["removed skill grilling from ~/.codex/skills: it has the same files as the copy in "
+    assert removed == ["removed skill grilling-copy from ~/.codex/skills: it has the same files as the copy in "
                        "~/.agents/skills (package someone/skills)"]
     assert left == []
-    assert not (tmp_path / ".codex/skills/grilling").exists()
+    assert not (tmp_path / ".codex/skills/grilling-copy").exists()
     assert (tmp_path / ".agents/skills/grilling/SKILL.md").is_file()
-    assert backed_up(tmp_path, ".codex/skills/grilling")
+    assert backed_up(tmp_path, ".codex/skills/grilling-copy")
 
 
 def test_a_loose_copy_beside_an_identical_plugin_skill_is_removed(tmp_path):
@@ -217,21 +224,29 @@ def test_a_copy_some_tool_would_lose_stays(tmp_path):
 
 def test_a_dry_run_removes_nothing(tmp_path):
     package(tmp_path, "someone/skills", ["grilling"])
-    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    loose_copy(tmp_path, "grilling")
     removed, left = upkeep_fix(tmp_path, dry=True)
-    assert removed == ["would remove skill grilling from ~/.codex/skills: it has the same files as the copy in "
+    assert removed == ["would remove skill grilling-copy from ~/.codex/skills: it has the same files as the copy in "
                        "~/.agents/skills (package someone/skills)"]
     assert left == []
-    assert (tmp_path / ".codex/skills/grilling").is_dir()
+    assert (tmp_path / ".codex/skills/grilling-copy").is_dir()
     assert not (tmp_path / "backups").exists()
 
 
 def test_allowed_and_kept_names_stay(tmp_path):
     package(tmp_path, "someone/skills", ["grilling"])
-    make_skill(tmp_path / ".codex/skills", "grilling", "someone/skills's grilling")
+    loose_copy(tmp_path, "grilling")
     assert duplicates.removable(tmp_path, "claude", ["grilling"]) == []
-    with pending.during(tmp_path / "state", ["grilling"], lambda *_: None, True):
+    with pending.during(tmp_path / "state", ["skill-duplicate:.codex/skills:grilling-copy"], lambda *_: None, True):
         assert duplicates.removable(tmp_path, "claude") == []
+
+
+def test_a_package_install_in_an_agents_own_skills_folder_stays(tmp_path):
+    package(tmp_path, "someone/skills", ["grilling"])
+    shutil.copytree(tmp_path / ".agents/skills/grilling", tmp_path / ".codex/skills/grilling")  # installed as a copy
+    removed, _ = upkeep_fix(tmp_path)
+    assert removed == []
+    assert (tmp_path / ".codex/skills/grilling/SKILL.md").is_file()
 
 
 upkeep = test_pending_cli.upkeep
@@ -252,7 +267,7 @@ def test_upkeep_removes_an_identical_mcp_repeat_without_mirroring_mcp(upkeep, mo
 def test_a_copy_that_could_not_be_removed_is_still_warned_about(upkeep, monkeypatch, capsys):
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)    # the skills lock is in ~/.agents
     package(upkeep.home, "someone/skills", ["grilling"])
-    make_skill(upkeep.home / ".codex/skills", "grilling", "someone/skills's grilling")
+    loose_copy(upkeep.home, "grilling")
 
     def refuse(path, *args, **kwargs):
         raise PermissionError("not allowed")
