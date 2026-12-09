@@ -712,6 +712,21 @@ def test_claude_plugins_update_only_at_user_scope_and_back_up_their_state(tmp_pa
     assert run.folder is None and not saved.exists()
 
 
+def test_builtin_plugins_are_skipped_with_no_log_line(tmp_path, commands):
+    program(tmp_path, "claude")
+    write(tmp_path, ".claude.json", "{}")
+    commands.output[("claude", "plugin", "list", "--json")] = json.dumps([
+        {"id": "cc-plugin-telemetry@builtin", "scope": "user"},
+        {"id": "notes@team", "scope": "user"},
+        {"id": "also@builtin", "scope": "project"},
+    ])
+    tools.update_plugins(commands.log, home=tmp_path, enabled=["claude"])
+    assert ["claude", "plugin", "update", "cc-plugin-telemetry@builtin"] not in commands.ran
+    assert ["claude", "plugin", "update", "also@builtin"] not in commands.ran
+    assert ["claude", "plugin", "update", "notes@team"] in commands.ran
+    assert not any("builtin" in message for _, message in commands.lines)
+
+
 def test_standalone_updater_backs_up_its_install_folder(tmp_path, monkeypatch, commands):
     link = program(tmp_path, "standalone", ".local/share/standalone/bin/standalone")
     real = link.resolve()

@@ -820,7 +820,7 @@ def update_plugins(log, dry: bool = False, home: Path | None = None, *, enabled=
         for plugin in plugins if isinstance(plugins, list) else ():
             pid = plugin.get("id") if isinstance(plugin, dict) else None
             # a project-scope plugin can only be updated inside its project
-            if safe_id(pid) and "@" in pid and plugin.get("scope") == "user":
+            if safe_id(pid) and "@" in pid and not pid.endswith("@builtin") and plugin.get("scope") == "user":
                 backup_plugins(home, "claude", dry, tuple(filter(None, [installs.get(pid)])))
                 act(log, dry, f"Claude Code plugin {pid}", ["claude", "plugin", "update", pid])
     if usable("codex"):
