@@ -1,10 +1,11 @@
 import json
 import os
+import subprocess
 from stat import S_IMODE
 
 import pytest
 
-from agent_sync import backups, pending, plugins
+from agent_sync import backups, pending, plugins, tools
 from tests.test_inventory import codex_plugin, write
 from tests.test_pending import approve_current
 from tests.test_skills import make_skill
@@ -307,3 +308,96 @@ def test_a_version_written_without_its_trailing_zero_is_the_same_release():
     assert plugins.version_problem("1.2.0", "1.2") == ""
     assert "older" in plugins.version_problem("1.2.1", "1.2")
     assert "could not be compared" in plugins.version_problem("1.2.0", "1.2.0-beta")
+
+
+def test_codex_catalog_merges_listed_and_installed_marketplaces(tmp_path, monkeypatch):
+    old_plugin(tmp_path)
+    own_plugin(tmp_path)
+    calls, timeouts, logs = [], [], []
+    outputs = {
+        ("marketplace", "list"): (
+            "MARKETPLACE              ROOT\n"
+            "claude-plugins-official  /checkout/claude-plugins-official\n"
+            "openai-curated           /checkout/openai-curated\n"
+        ),
+        ("list", "-m", "claude-plugins-official"): (
+            "Marketplace `claude-plugins-official`\n"
+            "/checkout/claude-plugins-official/.claude-plugin/marketplace.json\n\n"
+            "PLUGIN          STATUS              VERSION  SOURCE\n"
+            "netlify-skills  installed, enabled  1.7.0    ./plugins/netlify-skills\n"
+        ),
+        ("list", "-m", "openai-curated"): (
+            "Marketplace `openai-curated`\n"
+            "/checkout/openai-curated/.agents/plugins/marketplace.json\n\n"
+            "PLUGIN  STATUS         VERSION  SOURCE\n"
+            "linear  not installed  1.0.0    ./plugins/linear\n"
+        ),
+        ("list", "-m", "openai-curated-remote"): (
+            "Marketplace `openai-curated-remote`\n\n"
+            "PLUGIN   STATUS              VERSION  SOURCE\n"
+            "netlify  installed, enabled  1.9.0\n"
+        ),
+    }
+
+    def run(args, **kwargs):
+        calls.append(list(args))
+        timeouts.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(args, 0, outputs[tuple(args[2:])], "")
+
+    monkeypatch.setattr(tools.subprocess, "run", run)
+    entries = plugins.codex_catalog(tmp_path, lambda *line: logs.append(line))
+    assert calls == [
+        ["codex", "plugin", "marketplace", "list"],
+        ["codex", "plugin", "list", "-m", "claude-plugins-official"],
+        ["codex", "plugin", "list", "-m", "openai-curated"],
+        ["codex", "plugin", "list", "-m", "openai-curated-remote"],
+    ]
+    assert timeouts == [plugins.CATALOG_TIMEOUT] * 4
+    assert entries == [
+        plugins.CatalogEntry(OLD, "netlify-skills", "claude-plugins-official", "1.7.0", True),
+        plugins.CatalogEntry("linear@openai-curated", "linear", "openai-curated", "1.0.0", False),
+        plugins.CatalogEntry(NEW, "netlify", "openai-curated-remote", "1.9.0", True),
+    ]
+    assert [entry.claude_format for entry in entries] == [True, False, False]
+    assert logs == []
+
+
+def test_codex_catalog_warns_on_hung_marketplace_and_keeps_others(tmp_path, monkeypatch):
+    own_plugin(tmp_path)
+    logs = []
+
+    def run(args, **kwargs):
+        key = tuple(args[2:])
+        if key == ("marketplace", "list"):
+            return subprocess.CompletedProcess(args, 0, "MARKETPLACE     ROOT\nopenai-curated  /checkout\n", "")
+        if key == ("list", "-m", "openai-curated-remote"):
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+        return subprocess.CompletedProcess(
+            args, 0,
+            "Marketplace `openai-curated`\nPLUGIN  STATUS  VERSION\nlinear  not installed  1.0.0\n", "",
+        )
+
+    monkeypatch.setattr(tools.subprocess, "run", run)
+    entries = plugins.codex_catalog(tmp_path, lambda *line: logs.append(line))
+    assert entries == [plugins.CatalogEntry("linear@openai-curated", "linear", "openai-curated", "1.0.0", False)]
+    assert len(logs) == 1
+    assert logs[0][0] == "WARN" and "openai-curated-remote" in logs[0][1]
+
+
+def test_codex_catalog_warns_when_marketplace_list_fails_and_still_queries_installed(tmp_path, monkeypatch):
+    own_plugin(tmp_path)
+    logs = []
+
+    def run(args, **kwargs):
+        if tuple(args[2:]) == ("marketplace", "list"):
+            return subprocess.CompletedProcess(args, 1, "", "boom")
+        return subprocess.CompletedProcess(
+            args, 0,
+            "Marketplace `openai-curated-remote`\nPLUGIN   STATUS  VERSION\nnetlify  installed, enabled  1.9.0\n", "",
+        )
+
+    monkeypatch.setattr(tools.subprocess, "run", run)
+    entries = plugins.codex_catalog(tmp_path, lambda *line: logs.append(line))
+    assert entries == [plugins.CatalogEntry(NEW, "netlify", "openai-curated-remote", "1.9.0", True)]
+    assert len(logs) == 1
+    assert logs[0][0] == "WARN" and "marketplace list" in logs[0][1] and "boom" in logs[0][1]

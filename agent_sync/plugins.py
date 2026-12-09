@@ -43,8 +43,47 @@ def parse_catalog(text: str) -> list[CatalogEntry]:
             for e in entries]
 
 
-def codex_catalog() -> list[CatalogEntry]:
-    return parse_catalog(tools.raw(["codex", "plugin", "list"]))
+CATALOG_TIMEOUT = 30
+
+
+def parse_marketplaces(text: str) -> list[str]:
+    names: list[str] = []
+    in_table = False
+    for line in text.splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if parts[0] == "MARKETPLACE":
+            in_table = True
+            continue
+        if in_table and tools.safe_id(parts[0]) and parts[0] not in names:
+            names.append(parts[0])
+    return names
+
+
+def codex_catalog(home: Path | None = None, log=None, *,
+                  installed: list[inventory.Plugin] | None = None,
+                  timeout: int = CATALOG_TIMEOUT) -> list[CatalogEntry]:
+    code, detail, stdout = tools.capture(["codex", "plugin", "marketplace", "list"], timeout=timeout)
+    if code == 0:
+        marketplaces = parse_marketplaces(stdout)
+    else:
+        marketplaces = []
+        if log is not None:
+            log("WARN", f"Codex plugin marketplace list failed{': ' + detail if detail else ''}")
+    if installed is None and home is not None:
+        installed = inventory.plugins(home, ("codex",))["codex"]
+    for plugin in installed or ():
+        if plugin.marketplace and tools.safe_id(plugin.marketplace) and plugin.marketplace not in marketplaces:
+            marketplaces.append(plugin.marketplace)
+    entries: list[CatalogEntry] = []
+    for market in marketplaces:
+        code, detail, stdout = tools.capture(["codex", "plugin", "list", "-m", market], timeout=timeout)
+        if code == 0:
+            entries.extend(parse_catalog(stdout))
+        elif log is not None:
+            log("WARN", f"Codex plugin list for {market} failed{': ' + detail if detail else ''}")
+    return entries
 
 
 def twice(home: Path, *, enabled=DEFAULT_AGENTS) -> list[str]:
@@ -128,7 +167,7 @@ def replacement_problem(old: inventory.Plugin, candidate: inventory.Plugin) -> s
 
 
 def own_versions(home: Path, dry: bool, log, *, enabled=DEFAULT_AGENTS, state_dir: Path,
-                 catalog=codex_catalog, run=None) -> None:
+                 catalog=None, run=None) -> None:
     if "codex" not in enabled:
         return
     loaded = inventory.plugins(home, ("codex",))["codex"]
@@ -173,7 +212,7 @@ def own_versions(home: Path, dry: bool, log, *, enabled=DEFAULT_AGENTS, state_di
             continue
 
         if available is None:
-            available = catalog()
+            available = codex_catalog(home, log, installed=loaded) if catalog is None else catalog()
         options = [entry for entry in available if not entry.installed and not entry.claude_format
                    and entry.marketplace != old.marketplace and inventory.family(entry.name) == old.family
                    and (not isinstance(skipped, dict) or skipped.get(entry.id) != entry.version)]

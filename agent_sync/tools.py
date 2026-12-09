@@ -68,6 +68,11 @@ def raw(args: list[str], timeout: int = 120, *, ok_codes: tuple[int, ...] = (0,)
     return stdout if code in ok_codes else failure
 
 
+def capture(args: list[str], timeout: int = 120) -> tuple[int | None, str, str]:
+    """Run a command once without retrying and return (exit code or None, error tail, stdout)."""
+    return _command(args, timeout, None)
+
+
 def checkout(package: str, dest: Path) -> tuple[int, str]:
     """A shallow clone of a GitHub skill package (owner/repo), refreshed every run."""
     if (dest / ".git").is_dir():

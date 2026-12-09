@@ -16,6 +16,8 @@
   A second window does not open while one is still open. A run in a terminal still waits for the answer.
 - A new backup of a program replaces older backups of that same file. Notes and settings keep every copy, still
   within 30 days and 500 MiB.
+- Runs no longer stall two minutes on a Codex plugin list that never answers: each marketplace is listed on its own
+  with a shorter wait, a hung one logs a warning, and the rest still arrive.
 
 ## 0.14.0 (2026-12-08)
 
