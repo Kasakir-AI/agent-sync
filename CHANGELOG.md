@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.0 (2026-12-09)
+
+**Quieter runs**
+
+- Plugins that ship inside an app are left for that app to update. A run no longer reports them as failures.
+- An agent counts as installed only when its program is on your PATH or its app is on the computer. A leftover
+  settings folder does not.
+- A step that has to reach the network tries once more. If it still fails, the log warns, and that step is a
+  problem only after it fails on three runs in a row. A success clears the count. Anything else stays a problem
+  the first time.
+- A duplicate you have acknowledged stays a note until a source is added or removed. A new version number does
+  not bring the warning back.
+- A run records that it finished and releases its lock before it asks. The answer is saved for the next run.
+  A second window does not open while one is still open. A run in a terminal still waits for the answer.
+- A new backup of a program replaces older backups of that same file. Notes and settings keep every copy, still
+  within 30 days and 500 MiB.
+
 ## 0.14.0 (2026-12-08)
 
 **Security fixes**

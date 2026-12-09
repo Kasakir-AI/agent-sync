@@ -37,6 +37,11 @@ the Inbox thread "agent-sync upkeep", with an approve and a keep button for each
 
 `notify = false` turns off the windows, dialogs, and Inbox messages, so only a run in a terminal asks.
 
+A run in a terminal waits for your answer before it finishes. Anywhere else, the run records that it finished
+and releases its lock first, then opens the window. You can answer when you are back. The answer is saved the
+same way as `agent-sync pending --approve`, and the next run acts on it. A run does not open a second window
+while one is still open.
+
 ## Act on items with `agent-sync pending`
 
 `agent-sync pending` lists what waits for you: removals, the memory-sharing choice, and recent warnings. Each item
@@ -69,7 +74,9 @@ gets one `instructions:<digest>` key, and other instruction edits wait for it to
 ## Warnings
 
 Warnings appear where approvals do. A terminal waits for Enter, and a window waits for **OK**.
-A warning you acknowledge stays quiet for 30 days unless its text changes.
+A warning you acknowledge stays quiet for 30 days unless its text changes. A duplicate is the exception:
+once you acknowledge it, it stays a note until a source is added or removed. A new version of the same
+sources does not bring the warning back.
 
 ## Backups
 
@@ -78,6 +85,8 @@ Before a run changes a file, it saves the original in `backups/run-<date-time>/`
 
 - Files keep their path relative to your home folder. Files outside it go under `_outside/`.
 - A run that changed nothing leaves no backup folder.
+- A program keeps only its newest backup. Older backups of that same file go as soon as the new one is kept.
+  Notes and settings keep a copy from each run, still within the limits below.
 - Review, restore, and skill installs make their own `review-`, `restore-`, and `skill-` folders.
 
 | Limit | Setting | Default |

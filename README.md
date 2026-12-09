@@ -8,7 +8,7 @@ You pick the agents and one source agent. agent-sync copies what you set up in t
 installs and updates your skill packages, plugins and CLIs. It asks before it removes anything. It runs on macOS,
 Linux, and Windows 10 and 11.
 
-> Status: 0.14.0. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
+> Status: 0.15.0. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
 
 ## What it keeps in step
 
@@ -140,7 +140,8 @@ one you wrote, upkeep puts yours back and asks whether the package's version sho
   is saved and never asked again; until you answer, nothing is removed and each run ends with a warning.
   `fix_duplicates = true` or `false` in the settings answers it for you.
 - Before a run changes a file, it saves the original. `agent-sync restore` puts a backup back. Backups are
-  kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`).
+  kept for 30 days and up to 500 MiB in all (`backup_days`, `backup_max_mb`). A program keeps only its newest
+  backup. Notes and settings keep a copy from each run.
 - Values that look like secrets stay in their agent. agent-sync does not copy them to MCP settings, shared memory
   or instructions.
 

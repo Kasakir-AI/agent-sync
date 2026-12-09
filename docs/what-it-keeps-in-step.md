@@ -115,7 +115,7 @@ With `update_plugins` on, each enabled agent's plugins are updated.
 
 | Agent | What is updated |
 | --- | --- |
-| Claude Code | Every marketplace, then each plugin installed for your user |
+| Claude Code | Every marketplace, then each plugin installed for your user. Plugins that ship with the app are left for the app to update. |
 | Codex | The Git plugin marketplaces you added |
 | Cursor | The plugin marketplaces you added |
 | Grok Build | Every marketplace, then every installed plugin |
@@ -143,12 +143,17 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
 - A new major version waits for your approval. With `global_major_updates`, it installs without asking, still after
   2 days.
 - A tool installed from a folder or a git URL is left for you to upgrade. The log says so.
+- A step that has to reach the network tries once more, with a longer wait when the run sets one. If it still
+  fails, the log warns. The same step is a problem only after it fails on three runs in a row, and a success
+  clears that count. A failure that is not the network is a problem the first time.
 
 ## Checks and the log
 
 - Every run checks each agent for a skill loaded from two places, a plugin installed from two marketplaces, and an
   MCP server loaded from both its settings and a plugin. The log names both places. List skills you keep twice on
-  purpose in `allow_duplicate_skills`.
+  purpose in `allow_duplicate_skills`. A duplicate you have acknowledged is a note, not a warning, until a source
+  is added or removed. A new version of the same sources does not bring the warning back. `agent-sync inventory`
+  still lists it.
 - Exact duplicates go without asking, after a backup, once you turn that on (`fix_duplicates`; while it is unset, a
   run asks once and removes nothing until you say yes):
   - A loose skill folder, one no plugin, package or agent-sync put there, goes when a plugin's skill, a package

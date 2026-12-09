@@ -3,7 +3,6 @@
 ## Open
 
 - Repair MCP copies whose command names only the moved folder, such as `uv --directory <folder> run`.
-- Let Cursor be the source of global instructions. Its User Rules live in the app's own database.
 
 ## Done
 
@@ -11,6 +10,7 @@
 
 | Release | Added |
 | --- | --- |
+| 0.15.0 | Quieter, faster runs |
 | 0.14.0 | Exact duplicate skills and MCP entries removed (asks first), security fixes, less code |
 | 0.13.0 | GitHub Copilot CLI, and Plannotator updates |
 | 0.12.0 | Grok Build |

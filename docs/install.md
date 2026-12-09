@@ -58,8 +58,9 @@ itself. To update it, run `~/.local/share/agent-sync/venv/bin/pip install --upgr
 ## Set up your agents
 
 Run `agent-sync setup` after you install. It offers to add installed agents that agent-sync doesn't keep in step
-yet, lists the missing git, Node, and agent CLIs, and asks before it installs them. `--dry-run` only lists the
-plan. `--yes` installs without asking.
+yet, lists the missing git, Node, and agent CLIs, and asks before it installs them. An agent counts as installed
+when its program is on your PATH or its app is on the computer. A leftover settings folder does not. `--dry-run`
+only lists the plan. `--yes` installs without asking.
 
 Setup uses Homebrew when your account can write to it. On macOS, an administrator account gets Homebrew first,
 in a terminal only, because it asks for your password.
