@@ -66,6 +66,36 @@ def test_a_new_program_backup_replaces_older_copies_of_that_file(tmp_path):
     assert (newer / "notes.txt").read_text() == "second"
 
 
+def test_a_symlinked_parent_in_an_older_backup_does_not_delete_the_live_file(tmp_path):
+    home, root = tmp_path / "home", tmp_path / "backups"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    live = outside / "tool"
+    live.write_bytes(b"\x7fELF" + b"live")
+    older = root / "run-20261201-000000"
+    (older / ".local").mkdir(parents=True)
+    (older / ".local/bin").symlink_to(outside, target_is_directory=True)
+    replaced = older / "bin/kept"
+    replaced.parent.mkdir(parents=True)
+    replaced.write_bytes(b"\x7fELF" + b"old")
+
+    current = home / ".local/bin/tool"
+    current.parent.mkdir(parents=True)
+    current.write_bytes(b"\x7fELF" + b"current")
+    kept = home / "bin/kept"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"\x7fELF" + b"current")
+    with backups.during(home, root, now=datetime(2026, 12, 2, 1)):
+        backups.save(current)
+        backups.save(kept)
+        current.write_bytes(b"\xfe\xed\xfa\xcf" + b"replaced")
+        kept.write_bytes(b"\xfe\xed\xfa\xcf" + b"replaced")
+
+    assert live.read_bytes() == b"\x7fELF" + b"live"
+    assert (older / ".local/bin").is_symlink()
+    assert not replaced.exists()
+
+
 def test_retention_uses_only_valid_backup_directories(tmp_path):
     root = tmp_path / "backups"
     expired = {"run-20250801-000000", "review-20250201-100000", "repair-20250201-100000",

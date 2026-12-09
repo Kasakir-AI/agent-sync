@@ -188,7 +188,7 @@ def drop_older_programs(root: Path, folder: Path) -> None:
     """A program binary keeps only its newest backup. Text and settings keep every copy."""
     if system.is_link(folder) or not folder.is_dir():
         return
-    for saved in folder.rglob("*"):
+    for saved in system.tree(folder):
         if system.is_link(saved) or not saved.is_file() or not program_binary(saved):
             continue
         relative = saved.relative_to(folder)
@@ -196,7 +196,12 @@ def drop_older_programs(root: Path, folder: Path) -> None:
             if other == folder:
                 continue
             old = other / relative
-            if old.is_file() and not system.is_link(old):
+            if system.is_link(old) or not old.is_file():
+                continue
+            backup = other.resolve()
+            logical = backup.joinpath(*relative.parent.parts) if relative.parent.parts else backup
+            parent = old.parent.resolve()
+            if parent == logical and parent.is_relative_to(backup):
                 old.unlink()
 
 
