@@ -30,6 +30,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import urllib.request
 from collections import Counter
 from collections.abc import Callable
@@ -87,6 +88,7 @@ def hours(n: float) -> str:
 def run(force: bool, echo: bool, dry: bool = False) -> int:
     cfg = load()
     echo = echo or (sys.stdout.isatty() and not schedule.SCHEDULED)   # the task's hidden console is a TTY
+    later: list[tuple[Log, list[str], dict[str, str]]] = []
     with ExitStack() as stack:
         work = cfg.state_dir
         if dry:
@@ -102,12 +104,51 @@ def run(force: bool, echo: bool, dry: bool = False) -> int:
             if echo:
                 print("another agent-sync run is in progress")
             return 0
-        return upkeep(cfg, log=Log(cfg.log_file, echo=echo or dry,
+        code = upkeep(cfg, log=Log(cfg.log_file, echo=echo or dry,
                                    write=not dry and not system.is_link(cfg.log_file)),
-                      work=work, force=force, dry=dry, stack=stack)
+                      work=work, force=force, dry=dry, stack=stack, later=later)
+    for log, warnings, questions in later:
+        ask_after(cfg, log, warnings, questions)
+    return code
 
 
-def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: ExitStack) -> int:
+def ask_after(cfg: Config, log: Log, warnings: list[str], questions: dict[str, str]) -> None:
+    """Show the window after the run has finished. One window at a time; the answer waits for the run lock."""
+    asking = cfg.state_dir / "asking"
+    try:
+        asking.mkdir(mode=0o700, exist_ok=True)
+        system.private_folder(asking)
+    except OSError:
+        return
+    with system.lock(asking) as held:
+        if not held:
+            log("info", "a question is already waiting for an answer")
+            return
+        approved, acknowledged = notify.deliver(cfg, log, warnings, questions)
+        save_answer(cfg, warnings, approved, acknowledged)
+
+
+def save_answer(cfg: Config, warnings: list[str], approved: set[str], acknowledged: bool) -> None:
+    if not approved and not acknowledged:
+        return
+    while True:
+        with run_lock(cfg.state_dir / "lock") as held:
+            if held:
+                if acknowledged:
+                    WarningAcks(cfg.state_dir).save(warnings)
+                if approved:
+                    entries = pending.load(cfg.state_dir)
+                    for key in approved:
+                        if key in entries:
+                            entries[key]["approved"] = True
+                    if any(key in entries for key in approved):
+                        system.write_private_json(cfg.state_dir / pending.FILENAME, entries)
+                return
+        time.sleep(0.2)
+
+
+def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: ExitStack,
+           later: list[tuple[Log, list[str], dict[str, str]]] | None = None) -> int:
     now = datetime.now()
     stamp = cfg.state_dir / "last-run"
     root = cfg.state_dir / "backups"
@@ -152,6 +193,7 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
     acknowledgements = WarningAcks(cfg.state_dir)
     warnings = acknowledgements.unseen(log.warnings)
     questions = removals.questions() if removals is not None else {}
+    code = 1 if log.problems else 0
     if dry:
         for warning in warnings:
             print(f"WARN  {warning}")
@@ -161,9 +203,17 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
             print("Would ask: Press Enter once you have read the warnings")
         log("done", f"dry run finished, nothing was changed. A real run: {log.summary()}")
         return 0
-    if log.echo and not notify.in_terminal():
-        for warning in warnings:
-            print(f"WARN  {warning}")
+    if not notify.in_terminal():
+        if log.echo:
+            for warning in warnings:
+                print(f"WARN  {warning}")
+        if removals is not None:
+            stamp.touch(mode=0o600)
+            summary = f", backups: {saved.folder}" if saved and saved.folder else ""
+            log("done", f"agent-sync finished: {log.summary()}{summary}")
+        if later is not None and (warnings or questions):
+            later.append((log, warnings, questions))
+        return code
     approved, acknowledged = notify.deliver(cfg, log, warnings, questions)
     if acknowledged:
         acknowledgements.save(warnings)
@@ -173,7 +223,7 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
         stamp.touch(mode=0o600)
         summary = f", backups: {saved.folder}" if saved and saved.folder else ""
         log("done", f"agent-sync finished: {log.summary()}{summary}")
-    return 1 if log.problems else 0
+    return code
 
 
 def clean_up(cfg: Config, log: Log, current: Path | None, dry: bool, now: datetime) -> None:

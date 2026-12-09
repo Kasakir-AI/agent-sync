@@ -118,13 +118,22 @@ def test_run_applies_choice_next_run_and_only_repeats_unacknowledged_warnings(
             assert not held
             assert lock.is_dir()
 
+    def while_asking():
+        if channel == "terminal":
+            assert_locked()
+            return
+        assert (upkeep.state_dir / "last-run").is_file()
+        assert "done  agent-sync finished" in upkeep.log_file.read_text()
+        with run_lock(lock) as held:
+            assert held
+
     def answer(prompt):
-        assert_locked()
+        while_asking()
         prompts.append(prompt)
         return "y" if "example first" in prompt else ""
 
     def dialog(args, **_):
-        assert_locked()
+        while_asking()
         dialogs.append(args)
         if channel == "osascript":
             reply = "1\n" if "choose from list" in args[2] and any("example first" in a for a in args) else ""
@@ -429,6 +438,36 @@ def test_run_lock_tightens_existing_state_files(tmp_path):
         assert S_IMODE(review.stat().st_mode) == 0o700
         assert S_IMODE(baseline.stat().st_mode) == 0o600
         assert S_IMODE(outside.stat().st_mode) == 0o644
+
+
+def test_a_run_finishes_before_the_window_and_does_not_open_a_second_one(
+        upkeep, removable_items, monkeypatch):
+    monkeypatch.setattr(notify, "in_terminal", lambda: False)
+    monkeypatch.setattr(notify, "find_command", lambda name: name if name == "osascript" else None)
+    monkeypatch.setattr(cli, "log_review", lambda cfg, log: log("FAIL", "example problem"))
+    on_system(monkeypatch, "darwin")
+    calls = []
+
+    def dialog(args, **_):
+        calls.append(args)
+        if len(calls) == 1:
+            assert (upkeep.state_dir / "last-run").is_file()
+            text = upkeep.log_file.read_text()
+            assert text.count("done  agent-sync finished") == 1
+            assert "1 problem" in text.split("done  agent-sync finished")[-1]
+            with run_lock(upkeep.state_dir / "lock") as held:
+                assert held
+            assert cli.main(["run", "--force"]) == 1
+            return subprocess.CompletedProcess(args, 0, stdout="")
+        if len(calls) == 2:
+            return subprocess.CompletedProcess(args, 0, stdout="button returned:OK, gave up:false")
+        return subprocess.CompletedProcess(args, 0, stdout="")
+
+    monkeypatch.setattr(notify.subprocess, "run", dialog)
+    assert cli.main(["run", "--force"]) == 1
+    assert len(calls) == 2
+    assert "a question is already waiting for an answer" in upkeep.log_file.read_text()
+    assert json.loads((upkeep.state_dir / "acknowledged-warnings.json").read_text())
 
 
 def test_an_acknowledged_duplicate_stays_quiet_until_its_sources_change(upkeep, monkeypatch):
