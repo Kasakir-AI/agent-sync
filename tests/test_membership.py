@@ -16,8 +16,10 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(tools, "PATH", str(tmp_path / "bin"))
-    detect = tuple(path for path in TOOLS["antigravity"].detect if not path.startswith("/"))
-    monkeypatch.setitem(TOOLS, "antigravity", replace(TOOLS["antigravity"], detect=detect))
+    for agent, tool in list(TOOLS.items()):
+        detect = tuple(path for path in tool.detect if not path.startswith("/"))
+        if detect != tool.detect:
+            monkeypatch.setitem(TOOLS, agent, replace(tool, detect=detect))
     return tmp_path
 
 
@@ -29,7 +31,7 @@ def seed(home, relative, content=""):
 
 
 def test_list_detects_by_path_and_command_without_a_terminal(home, capsys):
-    seed(home, ".gemini/antigravity/config")
+    seed(home, "AppData/Local/Programs/antigravity/app")
     seed(home, "bin/codex.cmd" if sys.platform == "win32" else "bin/codex", "#!/bin/sh\n").chmod(0o755)
     assert cli.main(["agents"]) == 0
     out = capsys.readouterr().out
@@ -41,8 +43,8 @@ def test_list_detects_by_path_and_command_without_a_terminal(home, capsys):
 
 
 def test_terminal_offer_accepts_and_declines(home, monkeypatch, capsys):
-    seed(home, ".gemini/settings.json", "{}")
-    seed(home, ".gemini/antigravity/config")
+    seed(home, "bin/gemini.cmd" if sys.platform == "win32" else "bin/gemini", "#!/bin/sh\n").chmod(0o755)
+    seed(home, "AppData/Local/Programs/antigravity/app")
     cfg = seed(home, ".config/agent-sync/config.toml", "# Keep this comment\n")
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     answers = iter(["n", ""])
@@ -75,7 +77,7 @@ def test_add_and_remove_are_validated_and_leave_settings_in_place(home, capsys):
 
 
 def test_setup_offers_before_planning_but_dry_run_only_plans(home, monkeypatch):
-    seed(home, ".gemini/settings.json", "{}")
+    seed(home, "bin/gemini.cmd" if sys.platform == "win32" else "bin/gemini", "#!/bin/sh\n").chmod(0o755)
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     plans = []
 
@@ -96,11 +98,27 @@ def test_setup_offers_before_planning_but_dry_run_only_plans(home, monkeypatch):
 
 
 def test_run_reports_installed_agents_once_as_information(home, monkeypatch, capsys):
+    seed(home, "bin/gemini.cmd" if sys.platform == "win32" else "bin/gemini", "#!/bin/sh\n").chmod(0o755)
+    seed(home, "AppData/Local/Programs/antigravity/app")
+    seed(home, ".cursor/cli-config.json", "{}")
     seed(home, ".gemini/settings.json", "{}")
-    seed(home, ".gemini/antigravity/config")
     monkeypatch.setattr(cli, "online", lambda: False)
     assert cli.main(["run", "--echo", "--force"]) == 0
     lines = [line for line in capsys.readouterr().out.splitlines() if "agents add" in line]
     assert len(lines) == 1
     assert "info" in lines[0] and "Gemini CLI, Antigravity" in lines[0]
+    assert "Cursor" not in lines[0]
     assert "agent-sync agents add gemini antigravity" in lines[0]
+
+
+def test_leftover_settings_folders_are_not_installs(home, capsys):
+    seed(home, ".cursor/cli-config.json", "{}")
+    seed(home, ".gemini/settings.json", "{}")
+    seed(home, ".gemini/antigravity/config", "")
+    seed(home, ".copilot/config.json", "{}")
+    assert cli.main(["agents"]) == 0
+    out = capsys.readouterr().out
+    assert "Cursor (cursor)  not installed, in step" in out
+    assert "Gemini CLI (gemini)  not installed, outside sync" in out
+    assert "Antigravity (antigravity)  not installed, outside sync" in out
+    assert "GitHub Copilot CLI (copilot)  not installed, outside sync" in out

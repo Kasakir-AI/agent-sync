@@ -1,3 +1,4 @@
+import sys
 import tomllib
 
 from agent_sync import configure
@@ -119,6 +120,10 @@ def test_agents_menu_only_offers_enabled_sources(tmp_path, monkeypatch):
     from agent_sync import tools
 
     monkeypatch.setattr(tools, "PATH", str(tmp_path / "bin"))
+    binary = tmp_path / "bin" / ("gemini.cmd" if sys.platform == "win32" else "gemini")
+    binary.parent.mkdir()
+    binary.write_text("#!/bin/sh\n")
+    binary.chmod(0o755)
     (tmp_path / ".gemini").mkdir()
     (tmp_path / ".gemini/settings.json").write_text("{}")
     answers = ["14", "1", "5", "2", "3", "",        # refuse to remove source, add Gemini, remove Codex and Cursor

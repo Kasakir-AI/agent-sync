@@ -139,7 +139,10 @@ def remove_args(cli: str, name: str, *, enabled=DEFAULT_AGENTS) -> list[str]:
 # A CLI writes its own settings the first time it starts (Claude Code ~/.claude.json, Cursor Agent
 # ~/.cursor/cli-config.json), so a dry run or `status` never starts one that has not run in this account yet.
 def installed(tool: Tool, home: Path) -> bool:
-    return bool(system.which(tool.command, path=PATH)) or any((home / path).exists() for path in tool.detect)
+    """True when the command is on PATH or the app is on disk. A settings folder is not an install."""
+    if system.which(tool.command, path=PATH):
+        return True
+    return any((Path(path) if Path(path).is_absolute() else home / path).exists() for path in tool.detect)
 
 
 def started(cmd: str, home: Path) -> bool:

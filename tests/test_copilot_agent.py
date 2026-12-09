@@ -1,4 +1,5 @@
 import json
+import sys
 
 from agent_sync import (
     agents,
@@ -163,5 +164,6 @@ def test_setup_installs_and_upkeep_updates_the_cli(tmp_path, monkeypatch):
 
 def test_agents_lists_copilot_once_it_has_run(home, capsys):  # noqa: F811
     write(home, ".copilot/config.json", "{}")
+    write(home, "bin/copilot.cmd" if sys.platform == "win32" else "bin/copilot", "#!/bin/sh\n").chmod(0o755)
     assert cli.main(["agents"]) == 0
     assert "GitHub Copilot CLI (copilot)  installed, outside sync" in capsys.readouterr().out
