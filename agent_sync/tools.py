@@ -308,7 +308,7 @@ def refresh_brew(log, dry: bool, state: UpdateState, *, quiet: bool = False) -> 
     state.brew_updated = True
 
     def report(kind: str, message: str) -> None:
-        if kind == "FAIL" or not quiet:
+        if kind in ("FAIL", "WARN") or not quiet:
             log("ok" if kind == "ran" else kind, message)
 
     act(report, dry, "brew update", ["brew", "update", "-q"])

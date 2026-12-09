@@ -68,3 +68,15 @@ def test_a_local_command_failure_is_still_a_problem(tmp_path, monkeypatch):
     assert calls == [15]
     assert lines == [("FAIL", "claude update: not found")]
     assert not (tmp_path / streaks.FILE).exists()
+
+
+def test_a_quiet_homebrew_refresh_still_warns_when_it_cannot_reach_the_network(tmp_path, monkeypatch):
+    def run(args, **kwargs):
+        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+    monkeypatch.setattr(tools.subprocess, "run", run)
+    lines = []
+    with streaks.tracking(tmp_path / "state", write=True):
+        tools.refresh_brew(lambda kind, message: lines.append((kind, message)), False, tools.UpdateState(),
+                           quiet=True)
+    assert [kind for kind, _ in lines] == ["WARN"]
