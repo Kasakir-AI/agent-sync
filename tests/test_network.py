@@ -50,7 +50,7 @@ def test_a_lookup_that_exits_one_on_purpose_runs_once(monkeypatch):
 
     monkeypatch.setattr(tools.subprocess, "run", run)
     assert tools.raw(["npm", "outdated", "-g", "--json"], ok_codes=(0, 1)) == '{"pkg":{}}'
-    assert calls == [["npm", "outdated", "-g", "--json"]]
+    assert [call[1:] for call in calls] == [["outdated", "-g", "--json"]]   # Windows runs npm by its full path
 
 
 def test_a_local_command_failure_is_still_a_problem(tmp_path, monkeypatch):
