@@ -151,8 +151,8 @@ the other has, upkeep asks to remove the Claude Code-format copy. Otherwise both
 
 - Every run checks each agent for a skill loaded from two places, a plugin installed from two marketplaces, and an
   MCP server loaded from both its settings and a plugin. The log names both places. List skills you keep twice on
-  purpose in `allow_duplicate_skills`. A duplicate you have acknowledged is a note, not a warning, until a source
-  is added or removed. A new version of the same sources does not bring the warning back. `agent-sync inventory`
+  purpose in `allow_duplicate_skills`. A duplicate skill or plugin you have acknowledged is a note, not a warning,
+  until a source is added or removed. A new version of the same sources does not bring the warning back. `agent-sync inventory`
   still lists it.
 - Exact duplicates go without asking, after a backup, once you turn that on (`fix_duplicates`; while it is unset, a
   run asks once and removes nothing until you say yes):

@@ -74,8 +74,8 @@ gets one `instructions:<digest>` key, and other instruction edits wait for it to
 ## Warnings
 
 Warnings appear where approvals do. A terminal waits for Enter, and a window waits for **OK**.
-A warning you acknowledge stays quiet for 30 days unless its text changes. A duplicate is the exception:
-once you acknowledge it, it stays a note until a source is added or removed. A new version of the same
+A warning you acknowledge stays quiet for 30 days unless its text changes. A duplicate skill or plugin is the
+exception: once you acknowledge it, it stays a note until a source is added or removed. A new version of the same
 sources does not bring the warning back.
 
 ## Backups
