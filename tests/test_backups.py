@@ -41,6 +41,31 @@ def test_save_keeps_first_bytes_links_and_outside_paths(tmp_path):
     assert (saved / "_outside" / Path(*system.outside_parts(outside))).read_text() == "outside original"
 
 
+def test_a_new_program_backup_replaces_older_copies_of_that_file(tmp_path):
+    home = tmp_path / "home"
+    binary = home / ".local/bin/tool"
+    notes = home / "notes.txt"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"\x7fELF" + b"first")
+    notes.write_text("first")
+    root = tmp_path / "backups"
+    with backups.during(home, root, now=datetime(2026, 12, 1, 1)):
+        backups.save(binary)
+        backups.save(notes)
+        binary.write_bytes(b"\xfe\xed\xfa\xcf" + b"second")
+        notes.write_text("second")
+    with backups.during(home, root, now=datetime(2026, 12, 2, 1)):
+        backups.save(binary)
+        backups.save(notes)
+        binary.write_bytes(b"MZ" + b"\x90\x00" + b"third")
+        notes.write_text("third")
+    older, newer = sorted(root.iterdir())
+    assert not (older / ".local/bin/tool").exists()
+    assert (newer / ".local/bin/tool").read_bytes().startswith(b"\xfe\xed\xfa\xcf")
+    assert (older / "notes.txt").read_text() == "first"
+    assert (newer / "notes.txt").read_text() == "second"
+
+
 def test_retention_uses_only_valid_backup_directories(tmp_path):
     root = tmp_path / "backups"
     expired = {"run-20250801-000000", "review-20250201-100000", "repair-20250201-100000",

@@ -47,6 +47,8 @@ class Run:
         discard_unchanged(self.folder, None, self.originals)
         if not self.folder.exists():
             self.folder = None
+            return
+        drop_older_programs(self.root, self.folder)
 
 
 current: ContextVar[Run | None] = ContextVar("backups", default=None)
@@ -163,6 +165,39 @@ def discard_unchanged(saved: Path, original: Path | None, originals: dict[Path, 
               and S_IMODE(saved_stat.st_mode) == S_IMODE(live_stat.st_mode)
               and saved_stat.st_size == live_stat.st_size and same_bytes(saved, original)):
             saved.unlink()
+
+
+_PROGRAM = (
+    b"\x7fELF",
+    b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf",
+    b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf",
+)
+
+
+def program_binary(path: Path) -> bool:
+    try:
+        with path.open("rb") as handle:
+            magic = handle.read(4)
+    except OSError:
+        return False
+    return magic in _PROGRAM or magic[:2] == b"MZ"
+
+
+def drop_older_programs(root: Path, folder: Path) -> None:
+    """A program binary keeps only its newest backup. Text and settings keep every copy."""
+    if system.is_link(folder) or not folder.is_dir():
+        return
+    for saved in folder.rglob("*"):
+        if system.is_link(saved) or not saved.is_file() or not program_binary(saved):
+            continue
+        relative = saved.relative_to(folder)
+        for other in backup_folders(root):
+            if other == folder:
+                continue
+            old = other / relative
+            if old.is_file() and not system.is_link(old):
+                old.unlink()
 
 
 def same_bytes(saved: Path, original: Path) -> bool:
