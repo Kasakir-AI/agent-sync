@@ -59,6 +59,7 @@ from . import (
     schedule,
     skills,
     statuslines,
+    streaks,
     system,
     tools,
     writes,
@@ -140,7 +141,8 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
                 cfg.skills_cli = tools.skills_cli(cfg, log, updates, dry=dry) or ""
                 if cfg.skills_cli:
                     log("info", f"skills tool: {tools.skills(cfg.skills_cli, '--version')[1]}")
-                steps(cfg, log, work, dry, updates, removals, stack)
+                with streaks.tracking(cfg.state_dir, write=not dry):
+                    steps(cfg, log, work, dry, updates, removals, stack)
     finally:
         try:
             guarded(log, "backup finalization", batch.close)
@@ -386,7 +388,12 @@ def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
             pending.incomplete()
             continue
         code, out = tools.checkout(package, checkout)
-        log("ok" if code == 0 else "FAIL", f"fetch {package}{': ' + out if code else ''}")
+        label = f"fetch {package}"
+        if code == 0:
+            streaks.succeed(label)
+            log("ok", label)
+        else:
+            log(streaks.fail(label), f"{label}: {out}")
         if code:
             continue
         names, gone = skills.package_choice(cfg.home, package, checkout, taken)

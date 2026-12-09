@@ -14,7 +14,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import NamedTuple
 
-from . import DISTRIBUTION, __version__, backups, mcp, pending, system, upgrades
+from . import DISTRIBUTION, __version__, backups, mcp, pending, streaks, system, upgrades
 from .registry import DEFAULT_AGENTS, TOOLS, Tool, inside
 from .upgrades import UpdateState
 
@@ -37,28 +37,35 @@ PATH = os.pathsep.join(d for d in dict.fromkeys(os.environ.get("PATH", "").split
                        if d and not copilot_launcher(d))
 
 
-def sh(args: list[str], timeout: int = 900, cwd: Path | None = None) -> tuple[int, str]:
-    env = {**os.environ, "PATH": PATH, "HOMEBREW_NO_ENV_HINTS": "1",
-           "HOMEBREW_NO_AUTO_UPDATE": "1"}
+def _command(args: list[str], timeout: int, cwd: Path | None) -> tuple[int | None, str, str]:
+    env = {**os.environ, "PATH": PATH, "HOMEBREW_NO_ENV_HINTS": "1", "HOMEBREW_NO_AUTO_UPDATE": "1"}
     try:
         p = subprocess.run(system.command(args, PATH), capture_output=True, encoding="utf-8", errors="replace",
                            timeout=timeout, cwd=cwd, env=env, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
-        return 1, str(e)
-    out = ANSI.sub("", (p.stdout or "") + (p.stderr or ""))
-    tail = " ".join(l.strip() for l in out.splitlines() if l.strip() and not l.startswith("npm notice"))[-200:]
-    return p.returncode, tail
+        return None, str(e), ""
+    out = ANSI.sub("", (p.stdout or "") + (getattr(p, "stderr", None) or ""))
+    tail = " ".join(line.strip() for line in out.splitlines() if line.strip() and not line.startswith("npm notice"))
+    return p.returncode, tail[-200:], p.stdout or ""
+
+
+def _attempt(args: list[str], timeout: int, cwd: Path | None,
+             ok_codes: tuple[int, ...] = (0,)) -> tuple[int | None, str, str]:
+    code, tail, stdout = _command(args, timeout, cwd)
+    if code not in ok_codes and streaks.networked(args):
+        code, tail, stdout = _command(args, max(timeout, 60), cwd)
+    return code, tail, stdout
+
+
+def sh(args: list[str], timeout: int = 900, cwd: Path | None = None) -> tuple[int, str]:
+    code, tail, _ = _attempt(args, timeout, cwd)
+    return (code if code is not None else 1), tail
 
 
 def raw(args: list[str], timeout: int = 120, *, ok_codes: tuple[int, ...] = (0,), failure: str = "") -> str:
     """Return stdout for accepted exit codes and `failure` otherwise."""
-    try:
-        p = subprocess.run(system.command(args, PATH), capture_output=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, stdin=subprocess.DEVNULL,
-                           env={**os.environ, "PATH": PATH, "HOMEBREW_NO_AUTO_UPDATE": "1"})
-    except (OSError, subprocess.TimeoutExpired):
-        return failure
-    return p.stdout if p.returncode in ok_codes else failure
+    code, _, stdout = _attempt(args, timeout, None, ok_codes)
+    return stdout if code in ok_codes else failure
 
 
 def checkout(package: str, dest: Path) -> tuple[int, str]:
@@ -203,7 +210,13 @@ def act(log, dry: bool, label: str, args: list[str], timeout: int = 900, *, run=
         where, venv = refusal.groups()
         out = (f"pipx won't change {venv}: another account can change {where}, on the way to its Python. Reinstall "
                f"it with a Python no other account can change: pipx reinstall --python <that Python> {venv}")
-    log("ran" if code == 0 else "FAIL", f"{label}{': ' + out if code else ''}")
+    if code == 0:
+        if streaks.networked(args):
+            streaks.succeed(label)
+        kind = "ran"
+    else:
+        kind = streaks.fail(label) if streaks.networked(args) else "FAIL"
+    log(kind, f"{label}{': ' + out if code else ''}")
     return code == 0
 
 
@@ -230,7 +243,10 @@ def update_skills(log, dry: bool, cli: str, *, home: Path, enabled=DEFAULT_AGENT
             "Failed to check skills from", "Failed to update", "Could not check ",
         ))
         if failed or reported != set(names):
-            log("FAIL", "skills check did not confirm all global updates")
+            kind = streaks.fail("skills check") if failed else "FAIL"
+            log(kind, "skills check did not confirm all global updates")
+        else:
+            streaks.succeed("skills check")
         if legacy and hold:                     # it can't leave one out, and one is waiting for your answer
             log("info", "skills update skipped: this skills CLI updates every skill at once, and a skill is "
                 "waiting for your answer (agent-sync pending)")

@@ -283,10 +283,15 @@ class PyPIFile:
 def pypi_releases(name: str) -> dict[str, list[PyPIFile]]:
     """Non-yanked files and their metadata, by final release."""
     url = f"https://pypi.org/pypi/{urllib.parse.quote(name)}/json"
-    try:
-        with urllib.request.urlopen(url, timeout=20) as reply:
-            data = json.load(reply)
-    except (OSError, ValueError):
+    data = None
+    for timeout in (20, 60):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as reply:
+                data = json.load(reply)
+            break
+        except (OSError, ValueError):
+            data = None
+    if data is None:
         return {}
     releases = data.get("releases") if isinstance(data, dict) else None
     found = {}
