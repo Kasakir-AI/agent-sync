@@ -269,10 +269,20 @@ def update_skills(cfg: Config, log: Log, work: Path, dry: bool) -> None:
     settle_collisions(log, guard, {})        # an approval stays until a package install applies it
 
 
+def log_duplicates(log: Log, acks: WarningAcks, lines) -> None:
+    """An acknowledged duplicate is a note until a source is added or removed."""
+    for line in lines:
+        head, _, rest = line.partition("  ")
+        if head in ("WARN", "skip", "info", "FAIL", "dry"):
+            log(head, rest)
+        else:
+            log("info" if acks.key(line) in acks.entries else "WARN", line)
+
+
 def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateState, removals: pending.Run,
           stack: ExitStack) -> None:
     """Every upkeep step, each in its own guard. Plugins update first, so the checks after them see one state."""
-    home, enabled = cfg.home, cfg.agents
+    home, enabled, acks = cfg.home, cfg.agents, WarningAcks(cfg.state_dir)
     if cfg.launcher and cfg.macos:
         guarded(log, "Desktop launcher",
                 lambda: log.lines(filter(None, [schedule.refresh_launcher(home, dry, tools.PATH)])))
@@ -301,11 +311,12 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
                                      enabled=enabled) if fix else []
         log.lines(duplicates.remove(fixes, dry))
         found = duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes if dry else ())
-        log.lines(found, "WARN")
+        log_duplicates(log, acks, found)
         if not found:
             log("ok", "no tool loads a skill twice")
     guarded(log, "duplicate skills check", duplicate_skills)
-    guarded(log, "duplicate plugins check", lambda: log.lines(plugins.twice(home, enabled=enabled), "WARN"))
+    guarded(log, "duplicate plugins check",
+            lambda: log_duplicates(log, acks, plugins.twice(home, enabled=enabled)))
     if cfg.mirror_roles:
         def mirror_roles() -> None:
             log.lines(roles.mirror(home, cfg.source, dry, enabled=enabled))

@@ -429,3 +429,31 @@ def test_run_lock_tightens_existing_state_files(tmp_path):
         assert S_IMODE(review.stat().st_mode) == 0o700
         assert S_IMODE(baseline.stat().st_mode) == 0o600
         assert S_IMODE(outside.stat().st_mode) == 0o644
+
+
+def test_an_acknowledged_duplicate_stays_quiet_until_its_sources_change(upkeep, monkeypatch):
+    skill = ["Codex loads visualize more than once, from Codex plugin visualize@openai-bundled; "
+             "Codex plugin visualize@openai-curated-remote"]
+    plugin = ["Codex loads plugin visualize twice: visualize@openai-bundled 1.0.130, "
+              "visualize@openai-curated-remote 1.0.109"]
+    monkeypatch.setattr(cli.duplicates, "report", lambda *args, **kwargs: list(skill))
+    monkeypatch.setattr(cli.plugins, "twice", lambda *args, **kwargs: list(plugin))
+    monkeypatch.setattr(notify, "deliver", lambda *args: (set(), False))
+
+    assert cli.main(["run", "--force"]) == 0
+    assert cli.main(["pending", "--ack"]) == 0
+    plugin[0] = plugin[0].replace("1.0.130", "9.9.9").replace("1.0.109", "8.8.8")
+    assert cli.main(["run", "--force"]) == 0
+    text = upkeep.log_file.read_text()
+    assert "info  Codex loads plugin visualize twice: visualize@openai-bundled 9.9.9, " \
+           "visualize@openai-curated-remote 8.8.8" in text
+    assert "info  Codex loads visualize more than once, from Codex plugin visualize@openai-bundled; " \
+           "Codex plugin visualize@openai-curated-remote" in text
+    assert text.count("WARN  Codex loads") == 2
+
+    skill[0] += "; Codex plugin visualize@extra"
+    assert cli.main(["run", "--force"]) == 0
+    text = upkeep.log_file.read_text()
+    assert "WARN  Codex loads visualize more than once, from Codex plugin visualize@openai-bundled; " \
+           "Codex plugin visualize@openai-curated-remote; Codex plugin visualize@extra" in text
+    assert text.count("WARN  Codex loads plugin visualize twice") == 1

@@ -20,6 +20,7 @@ RUN_END = re.compile(rf"^{LOG_STAMP} done  agent-sync finished[^\n]*$", re.MULTI
 FAILURE = re.compile(rf"^{LOG_STAMP} FAIL ", re.MULTILINE)
 ACK_AGE = 30 * 24 * 3600
 ACK_FILE = "acknowledged-warnings.json"
+_VERSION = re.compile(r"\d+\.\d+(?:\.\d+)*")
 
 
 class WarningAcks:
@@ -32,8 +33,15 @@ class WarningAcks:
         }
 
     @staticmethod
+    def identity(warning: str) -> str:
+        """A duplicate is the same warning while its sources stay the same, whichever versions they show."""
+        if " more than once, from " in warning or (" loads plugin " in warning and " twice:" in warning):
+            return _VERSION.sub("", warning)
+        return warning
+
+    @staticmethod
     def key(warning: str) -> str:
-        return sha256(warning.encode()).hexdigest()
+        return sha256(WarningAcks.identity(warning).encode()).hexdigest()
 
     def unseen(self, warnings: list[str]) -> list[str]:
         return [warning for warning in dict.fromkeys(warnings) if self.key(warning) not in self.entries]
