@@ -381,7 +381,7 @@ def test_codex_catalog_warns_on_hung_marketplace_and_keeps_others(tmp_path, monk
     entries = plugins.codex_catalog(tmp_path, lambda *line: logs.append(line))
     assert entries == [plugins.CatalogEntry("linear@openai-curated", "linear", "openai-curated", "1.0.0", False)]
     assert len(logs) == 1
-    assert logs[0][0] == "WARN" and "openai-curated-remote" in logs[0][1]
+    assert logs[0][0] == "info" and "openai-curated-remote" in logs[0][1]
 
 
 def test_codex_catalog_warns_when_marketplace_list_fails_and_still_queries_installed(tmp_path, monkeypatch):
@@ -400,4 +400,4 @@ def test_codex_catalog_warns_when_marketplace_list_fails_and_still_queries_insta
     entries = plugins.codex_catalog(tmp_path, lambda *line: logs.append(line))
     assert entries == [plugins.CatalogEntry(NEW, "netlify", "openai-curated-remote", "1.9.0", True)]
     assert len(logs) == 1
-    assert logs[0][0] == "WARN" and "marketplace list" in logs[0][1] and "boom" in logs[0][1]
+    assert logs[0][0] == "info" and "marketplace list" in logs[0][1] and "boom" in logs[0][1]

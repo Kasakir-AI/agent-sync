@@ -2,7 +2,7 @@
 
 ## 0.15.0 (2026-12-09)
 
-**Quieter runs**
+**Quieter, faster runs**
 
 - Plugins that ship inside an app are left for that app to update. A run no longer reports them as failures.
 - An agent counts as installed only when its program is on your PATH or its app is on the computer. A leftover
@@ -16,8 +16,9 @@
   A second window does not open while one is still open. A run in a terminal still waits for the answer.
 - A new backup of a program replaces older backups of that same file. Notes and settings keep every copy, still
   within 30 days and 500 MiB.
-- Runs no longer stall two minutes on a Codex plugin list that never answers: each marketplace is listed on its own
-  with a shorter wait, a hung one logs a warning, and the rest still arrive.
+- Runs no longer stall for two minutes when Codex's plugin list never answers. agent-sync asks each Codex
+  marketplace on its own and waits at most 10 seconds for each. One that does not answer gets a note in the log,
+  and the others still count.
 
 ## 0.14.0 (2026-12-08)
 

@@ -43,7 +43,7 @@ def parse_catalog(text: str) -> list[CatalogEntry]:
             for e in entries]
 
 
-CATALOG_TIMEOUT = 30
+CATALOG_TIMEOUT = 10
 
 
 def parse_marketplaces(text: str) -> list[str]:
@@ -70,7 +70,8 @@ def codex_catalog(home: Path | None = None, log=None, *,
     else:
         marketplaces = []
         if log is not None:
-            log("WARN", f"Codex plugin marketplace list failed{': ' + detail if detail else ''}")
+            log("info", f"Codex plugin marketplace list failed, so only the marketplaces of installed plugins "
+                        f"were checked for Codex's own plugins{': ' + detail if detail else ''}")
     if installed is None and home is not None:
         installed = inventory.plugins(home, ("codex",))["codex"]
     for plugin in installed or ():
@@ -82,7 +83,8 @@ def codex_catalog(home: Path | None = None, log=None, *,
         if code == 0:
             entries.extend(parse_catalog(stdout))
         elif log is not None:
-            log("WARN", f"Codex plugin list for {market} failed{': ' + detail if detail else ''}")
+            log("info", f"Codex's {market} marketplace did not answer, so its plugins were not checked as "
+                        f"replacements this run{': ' + detail if detail else ''}")
     return entries
 
 
