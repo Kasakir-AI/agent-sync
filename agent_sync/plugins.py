@@ -68,6 +68,7 @@ def codex_catalog(home: Path | None = None, log=None, *,
     if code == 0:
         marketplaces = parse_marketplaces(stdout)
     else:
+        pending.incomplete()
         marketplaces = []
         if log is not None:
             log("info", f"Codex plugin marketplace list failed, so only the marketplaces of installed plugins "
@@ -82,9 +83,11 @@ def codex_catalog(home: Path | None = None, log=None, *,
         code, detail, stdout = tools.capture(["codex", "plugin", "list", "-m", market], timeout=timeout)
         if code == 0:
             entries.extend(parse_catalog(stdout))
-        elif log is not None:
-            log("info", f"Codex's {market} marketplace did not answer, so its plugins were not checked as "
-                        f"replacements this run{': ' + detail if detail else ''}")
+        else:
+            pending.incomplete()
+            if log is not None:
+                log("info", f"Codex's {market} marketplace did not answer, so its plugins were not checked as "
+                            f"replacements this run{': ' + detail if detail else ''}")
     return entries
 
 

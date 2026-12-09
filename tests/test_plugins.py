@@ -401,3 +401,37 @@ def test_codex_catalog_warns_when_marketplace_list_fails_and_still_queries_insta
     assert entries == [plugins.CatalogEntry(NEW, "netlify", "openai-curated-remote", "1.9.0", True)]
     assert len(logs) == 1
     assert logs[0][0] == "info" and "marketplace list" in logs[0][1] and "boom" in logs[0][1]
+
+
+def test_a_failed_codex_marketplace_query_keeps_pending_plugin_approvals(tmp_path, monkeypatch):
+    from agent_sync import cli
+    from agent_sync.log import Log
+
+    old_plugin(tmp_path)
+    key = "plugin:codex:other@market"
+    record = {"first": 50, "what": "install Codex's own other@market", "approved": True}
+
+    def run_case(state, command):
+        state.mkdir()
+        (state / pending.FILENAME).write_text(json.dumps({key: record}))
+        log = Log(state / "log", write=False)
+        monkeypatch.setattr(tools.subprocess, "run", command)
+        with pending.during(state, [], log, False, scoped=True):
+            cli.guarded(log, "Codex's own plugins",
+                        lambda: plugins.own_versions(tmp_path, False, log, state_dir=state), "plugin")
+        assert log.problems == 0
+        assert json.loads((state / pending.FILENAME).read_text())[key] == record
+
+    def list_fails(args, **kwargs):
+        if tuple(args[2:]) == ("marketplace", "list"):
+            return subprocess.CompletedProcess(args, 1, "", "down")
+        return subprocess.CompletedProcess(args, 0, "Marketplace `claude-plugins-official`\n", "")
+
+    def market_times_out(args, **kwargs):
+        if tuple(args[2:]) == ("marketplace", "list"):
+            return subprocess.CompletedProcess(
+                args, 0, "MARKETPLACE ROOT\nclaude-plugins-official /checkout\n", "")
+        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+    run_case(tmp_path / "list-failed", list_fails)
+    run_case(tmp_path / "timed-out", market_times_out)
