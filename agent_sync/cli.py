@@ -319,14 +319,20 @@ def update_skills(cfg: Config, log: Log, work: Path, dry: bool) -> None:
     settle_collisions(log, guard, {})        # an approval stays until a package install applies it
 
 
-def log_duplicates(log: Log, acks: WarningAcks, lines) -> None:
+def log_duplicates(log: Log, acks: WarningAcks, lines, *, dry: bool = False) -> None:
     """An acknowledged duplicate is a note until a source is added or removed."""
+    matched = []
     for line in lines:
         head, _, rest = line.partition("  ")
         if head in ("WARN", "skip", "info", "FAIL", "dry"):
             log(head, rest)
+        elif acks.key(line) in acks.entries:
+            log("info", line)
+            matched.append(line)
         else:
-            log("info" if acks.key(line) in acks.entries else "WARN", line)
+            log("WARN", line)
+    if matched and not dry:
+        acks.save(matched)
 
 
 def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateState, removals: pending.Run,
@@ -361,12 +367,12 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
                                      enabled=enabled) if fix else []
         log.lines(duplicates.remove(fixes, dry))
         found = duplicates.report(home, cfg.allow_duplicate_skills, enabled=enabled, without=fixes if dry else ())
-        log_duplicates(log, acks, found)
+        log_duplicates(log, acks, found, dry=dry)
         if not found:
             log("ok", "no tool loads a skill twice")
     guarded(log, "duplicate skills check", duplicate_skills)
     guarded(log, "duplicate plugins check",
-            lambda: log_duplicates(log, acks, plugins.twice(home, enabled=enabled)))
+            lambda: log_duplicates(log, acks, plugins.twice(home, enabled=enabled), dry=dry))
     if cfg.mirror_roles:
         def mirror_roles() -> None:
             log.lines(roles.mirror(home, cfg.source, dry, enabled=enabled))

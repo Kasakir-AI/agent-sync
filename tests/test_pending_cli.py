@@ -496,3 +496,41 @@ def test_an_acknowledged_duplicate_stays_quiet_until_its_sources_change(upkeep, 
     assert "WARN  Codex loads visualize more than once, from Codex plugin visualize@openai-bundled; " \
            "Codex plugin visualize@openai-curated-remote; Codex plugin visualize@extra" in text
     assert text.count("WARN  Codex loads plugin visualize twice") == 1
+
+
+def test_an_acknowledged_duplicate_stays_a_note_past_the_ack_age(upkeep, monkeypatch):
+    from agent_sync import log as ack_log
+
+    line = ("Codex loads visualize more than once, from Codex plugin visualize@openai-bundled; "
+            "Codex plugin visualize@openai-curated-remote")
+    monkeypatch.setattr(cli.duplicates, "report", lambda *args, **kwargs: [line])
+    monkeypatch.setattr(cli.plugins, "twice", lambda *args, **kwargs: [])
+    monkeypatch.setattr(notify, "deliver", lambda *args: (set(), False))
+
+    assert cli.main(["run", "--force"]) == 0
+    assert cli.main(["pending", "--ack"]) == 0
+    path = upkeep.state_dir / "acknowledged-warnings.json"
+    stored = json.loads(path.read_text())
+    key = ack_log.WarningAcks.key(line)
+    aged = time.time() - ACK_AGE + 60
+    stored[key] = aged
+    path.write_text(json.dumps(stored))
+
+    assert cli.main(["run", "--force", "--dry-run"]) == 0
+    assert json.loads(path.read_text())[key] == aged
+
+    assert cli.main(["run", "--force"]) == 0
+    refreshed = json.loads(path.read_text())[key]
+    assert refreshed > aged + 60
+    text = upkeep.log_file.read_text()
+    assert f"info  {line}" in text
+    assert text.count(f"WARN  {line}") == 1
+
+    later = time.time() + ACK_AGE - 30
+    monkeypatch.setattr(ack_log.time, "time", lambda: later)
+    assert cli.main(["run", "--force"]) == 0
+    text = upkeep.log_file.read_text()
+    last = text.split("done  agent-sync finished")[-2]
+    assert f"info  {line}" in last and f"WARN  {line}" not in last
+    assert text.count(f"WARN  {line}") == 1
+    assert json.loads(path.read_text())[key] >= later - 1
