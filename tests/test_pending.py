@@ -236,3 +236,31 @@ def test_package_sync_rejects_unsafe_skill_selectors(tmp_path, monkeypatch):
     assert commands == [tools.skill_args(cfg.skills_cli, "org/pack", ["notes"], enabled=cfg.agents)] * 2
     assert any("-invalid" in warning for warning in log.warnings)
     assert any("'*'" in warning for warning in log.warnings)
+
+
+def test_a_transient_package_checkout_failure_keeps_pending_skill_removals(tmp_path, monkeypatch):
+    from agent_sync import cli, streaks, tools
+    from agent_sync.config import Config
+    from agent_sync.log import Log
+
+    cfg = Config(home=tmp_path, skill_packages=["org/pack"])
+    state = cfg.state_dir
+    key, agent = "skill:notes", "agent:helper"
+    what = "skill notes (no longer in org/pack)"
+    state.mkdir(parents=True)
+    (state / pending.FILENAME).write_text(json.dumps({
+        key: {"first": 1_000, "what": what, "approved": True},
+        agent: {"first": 1_000, "what": "agent helper", "approved": False},
+    }))
+    log = Log(tmp_path / "log", write=False)
+    monkeypatch.setattr(tools, "checkout", lambda package, folder: (1, "temporary failure"))
+
+    with streaks.tracking(state, write=True):
+        with pending.during(state, [], log, False, scoped=True):
+            cli.guarded(log, "skill packages",
+                        lambda: cli.sync_packages(cfg, log, tmp_path / "work", False), "skill", "agent")
+
+    kept = json.loads((state / pending.FILENAME).read_text())
+    assert log.problems == 0 and any("fetch org/pack" in message for message in log.warnings)
+    assert kept[key] == {"first": 1_000, "what": what, "approved": True}
+    assert kept[agent] == {"first": 1_000, "what": "agent helper", "approved": False}

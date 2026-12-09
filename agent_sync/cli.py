@@ -456,6 +456,7 @@ def sync_packages(cfg: Config, log: Log, work: Path, dry: bool) -> None:
         else:
             log(streaks.fail(label), f"{label}: {out}")
         if code:
+            pending.incomplete()
             continue
         names, gone = skills.package_choice(cfg.home, package, checkout, taken)
         packages.append((package, checkout, names))
