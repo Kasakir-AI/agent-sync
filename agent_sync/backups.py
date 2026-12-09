@@ -203,6 +203,11 @@ def drop_older_programs(root: Path, folder: Path) -> None:
             parent = old.parent.resolve()
             if parent == logical and parent.is_relative_to(backup):
                 old.unlink()
+                while parent.is_relative_to(backup) and not any(parent.iterdir()):
+                    parent.rmdir()
+                    if parent == backup:
+                        break
+                    parent = parent.parent
 
 
 def same_bytes(saved: Path, original: Path) -> bool:

@@ -64,6 +64,7 @@ def test_a_new_program_backup_replaces_older_copies_of_that_file(tmp_path):
     assert (newer / ".local/bin/tool").read_bytes().startswith(b"\xfe\xed\xfa\xcf")
     assert (older / "notes.txt").read_text() == "first"
     assert (newer / "notes.txt").read_text() == "second"
+    assert not (older / ".local").exists()
 
 
 def test_a_symlinked_parent_in_an_older_backup_does_not_delete_the_live_file(tmp_path):
