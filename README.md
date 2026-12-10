@@ -8,7 +8,7 @@ You pick the agents and one source agent. agent-sync copies what you set up in t
 installs and updates your skill packages, plugins and CLIs. It asks before it removes anything. It runs on macOS,
 Linux, and Windows 10 and 11.
 
-> Status: 0.15.0. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
+> Status: 0.15.1. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
 
 ## What it keeps in step
 

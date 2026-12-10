@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.1 (2026-12-10)
+
+**Python 3.15**
+
+- agent-sync is tested on Python 3.11 through 3.15, and the Homebrew formula now installs it with Python 3.15.
+- The Homebrew install line is one command: `brew install kasakir-ai/tap/agent-sync` adds the tap and trusts the
+  formula. After it, the short name works, as in `brew upgrade agent-sync`.
+
 ## 0.15.0 (2026-12-09)
 
 **Quieter, faster runs**

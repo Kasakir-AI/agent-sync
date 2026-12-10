@@ -12,6 +12,7 @@
 
 | Release | Added |
 | --- | --- |
+| 0.15.1 | Python 3.15 |
 | 0.15.0 | Quieter, faster runs |
 | 0.14.0 | Exact duplicate skills and MCP entries removed (asks first), security fixes, less code |
 | 0.13.0 | GitHub Copilot CLI, and Plannotator updates |
