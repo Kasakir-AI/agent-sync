@@ -11,6 +11,8 @@ Pick one way to install. agent-sync then updates itself the same way.
 brew install kasakir-ai/tap/agent-sync
 ```
 
+That command adds the tap and trusts the formula. After it, the short name works: `brew upgrade agent-sync`.
+
 ## uv or pipx (macOS, Linux, and Windows)
 
 ```sh

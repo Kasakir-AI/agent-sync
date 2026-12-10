@@ -30,6 +30,8 @@ On macOS, use Homebrew:
 brew install kasakir-ai/tap/agent-sync
 ```
 
+That command adds the tap and trusts the formula. After it, the short name works: `brew upgrade agent-sync`.
+
 On macOS or Linux without Homebrew, use uv or pipx. The PyPI package is `kasakir-agent-sync`. The `agent-sync`
 package on PyPI is another project.
 

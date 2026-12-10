@@ -2,6 +2,8 @@
 
 ## Open
 
+- Ask to join Homebrew's main formula list, so `brew install agent-sync` works without the tap. Homebrew takes a
+  project once it is 30 days old and well enough known (for a project its author submits, 225 GitHub stars).
 - Repair MCP copies whose command names only the moved folder, such as `uv --directory <folder> run`.
 
 ## Done
