@@ -4,7 +4,8 @@
 
 **Windows works like the Mac**
 
-macOS behaves exactly as before. Every change below is for Windows.
+Every change below is for Windows. On macOS two small things change: the help says the launcher also works on
+Windows, and `agent-sync config` says so when the editor in `EDITOR` can't start, instead of stopping with an error.
 
 - The windows that ask for approval look like Windows' own: sharp on scaled screens, in the system font, with a
   heading like the macOS alert's, sized to what they show. Esc closes one, which keeps everything for now.
