@@ -21,7 +21,6 @@ saves true, no saves false. SETTING is the key `agent-sync pending --approve/--k
 from __future__ import annotations
 
 import os
-import shutil
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -368,7 +367,7 @@ def remove(fixes: list[Fix], dry: bool) -> list[str]:
             continue
         try:
             backups.save(fix.loose.path)
-            shutil.rmtree(fix.loose.path)
+            system.remove_tree(fix.loose.path)
         except OSError as error:
             lines.append(f"WARN  could not remove {fix.loose.path}: {error}")
             continue

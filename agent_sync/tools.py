@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -624,7 +623,7 @@ def remove_old_tool(log, dry: bool = False, prefix: str | None = None) -> None:
         return              # not the uv or pipx tool kasakir-agent-sync
     old = here.parent / OLD_NAME
     if not dry:
-        shutil.rmtree(here / TRASH, ignore_errors=True)
+        system.remove_tree(here / TRASH, ignore_errors=True)
     theirs = recorded_source(old)
     if theirs is None or (theirs.manager, theirs.package) != (mine.manager, OLD_NAME) or not theirs.git:
         return
@@ -648,7 +647,7 @@ def remove_old_tool(log, dry: bool = False, prefix: str | None = None) -> None:
         except OSError as error:
             log("info", f"{entry} stays until the next run: {error.strerror or error}")
             return
-        shutil.rmtree(here / TRASH, ignore_errors=True)
+        system.remove_tree(here / TRASH, ignore_errors=True)
     log("ok", f"removed {entry}, left behind by the update to {DISTRIBUTION}")
 
 

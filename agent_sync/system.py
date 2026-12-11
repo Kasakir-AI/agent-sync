@@ -480,6 +480,17 @@ else:
         finally:
             os.close(fd)
 
+def remove_tree(path: Path, ignore_errors: bool = False) -> None:
+    """shutil.rmtree, which on Windows also removes read-only files: git makes its objects read-only, and Windows
+    refuses to delete a read-only file."""
+    def writable(function, name, _error) -> None:
+        os.chmod(name, stat.S_IWRITE)
+        function(name)
+
+    hook = {} if not WINDOWS else {"onexc": writable} if sys.version_info >= (3, 12) else {"onerror": writable}
+    shutil.rmtree(path, ignore_errors=ignore_errors, **hook)
+
+
 def tree(root: Path) -> Iterator[Path]:
     """Every file, folder and link below `root`, never going into a link or a junction: the same entries as
     `root.rglob("*")`, which goes into junctions on Windows. A folder that can't be read is left out."""

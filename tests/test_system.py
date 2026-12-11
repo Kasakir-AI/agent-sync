@@ -185,6 +185,23 @@ def test_agent_sync_looks_programs_up_only_through_system_which():
     assert raw == []
 
 
+
+def test_agent_sync_removes_folders_only_through_system_remove_tree():
+    """shutil.rmtree fails on Windows at a read-only file, as in a git clone; system.remove_tree removes it."""
+    root = Path(system.__file__).parent
+    raw = [p.name for p in sorted(root.glob("*.py")) if p.name != "system.py" and "shutil.rmtree(" in p.read_text()]
+    assert raw == []
+
+
+def test_a_folder_with_read_only_files_is_removed(tmp_path):
+    (tmp_path / "clone/.git/objects").mkdir(parents=True)
+    packed = tmp_path / "clone/.git/objects/pack-1.pack"
+    packed.write_text("x")
+    packed.chmod(0o444)
+    system.remove_tree(tmp_path / "clone")
+    assert not (tmp_path / "clone").exists()
+
+
 @windows
 def test_a_folder_link_falls_back_to_a_junction_without_developer_mode(tmp_path, monkeypatch):
     (tmp_path / "target").mkdir()

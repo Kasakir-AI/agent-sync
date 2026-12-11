@@ -117,7 +117,7 @@ def clone(path: Path, dest: Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         done = False
     if not done and (dest.exists() or system.is_link(dest)):
-        shutil.rmtree(dest, ignore_errors=True)
+        system.remove_tree(dest, ignore_errors=True)
     return done
 
 
@@ -276,7 +276,7 @@ def prune(root: Path, days: int, max_mb: int, current: Path | None, dry: bool, l
             log("WARN", f"skipped symlink {path}")
             continue
         if not dry:
-            shutil.rmtree(path)
+            system.remove_tree(path)
         log("info", f"{'Would delete' if dry else 'Deleted'} backup {path}")
         total -= size
 

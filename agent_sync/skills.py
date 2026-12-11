@@ -187,7 +187,7 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
                 f"({reason}{'; you edited this copy' if edited(dest, home) else ''})")
         if pending.due(key, what) and not dry:
             backups.save(dest)
-            shutil.rmtree(dest)
+            system.remove_tree(dest)
             pending.removed(key)
             changes.append(f"removed {what}")
 
@@ -247,7 +247,7 @@ def mirror(home: Path, source: str, skip: list[str] | None = None, dry: bool = F
                             system.replace(old, dest)
                         raise
                     if old.exists():
-                        shutil.rmtree(old)
+                        system.remove_tree(old)
                 pending.removed(key)
             changes.append(f"{verb('copied', 'would copy')} skill {name} to {target}")
         for d in sorted(target.iterdir()) if target.is_dir() else []:
@@ -318,7 +318,7 @@ def put_back(path: Path, saved: Path | None) -> None:
     staged = path.with_name(f".{path.name}.agent-sync-new")
     for leftover in (aside, staged):
         if leftover.is_dir() and not system.is_link(leftover):
-            shutil.rmtree(leftover)
+            system.remove_tree(leftover)
         elif leftover.exists() or system.is_link(leftover):
             leftover.unlink()
     if saved is not None:
@@ -328,7 +328,7 @@ def put_back(path: Path, saved: Path | None) -> None:
     if saved is not None:
         system.replace(staged, path)
     if aside.is_dir() and not system.is_link(aside):
-        shutil.rmtree(aside)
+        system.remove_tree(aside)
     elif aside.exists() or system.is_link(aside):
         aside.unlink()
 
@@ -407,7 +407,7 @@ def guard_installs(home: Path, enabled, packages: set[str], allowed: set[str], w
     for leftover in work.glob("skill-guard.*"):        # from a run that was killed; runs never overlap
         if leftover.is_dir() and not system.is_link(leftover):
             backups.save(leftover)                      # it may hold the only copy of a skill the install replaced
-            shutil.rmtree(leftover)
+            system.remove_tree(leftover)
     with TemporaryDirectory(dir=work, prefix="skill-guard.") as tmp:
         saved: dict[Path, tuple[str | None, Path | None]] = {}
         for index, path in enumerate(sorted(watched)):

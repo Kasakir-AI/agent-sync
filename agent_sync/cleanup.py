@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-import shutil
 from configparser import ConfigParser, Error
 from pathlib import Path
 
@@ -42,7 +41,7 @@ def prune_packages(root: Path, packages: list[str], dry: bool, log) -> None:
             log("WARN", f"skipped symlink {path}")
         elif path.name not in keep and path.is_dir() and is_package_checkout(path):
             if not dry:
-                shutil.rmtree(path)
+                system.remove_tree(path)
             log("info", f"{'Would delete' if dry else 'Deleted'} package checkout {path}")
 
 

@@ -308,7 +308,7 @@ def test_a_copy_that_could_not_be_removed_is_still_warned_about(upkeep, monkeypa
     def refuse(path, *args, **kwargs):
         raise PermissionError("not allowed")
 
-    monkeypatch.setattr(duplicates.shutil, "rmtree", refuse)
+    monkeypatch.setattr(duplicates.system, "remove_tree", refuse)
     monkeypatch.setattr(test_pending_cli.notify, "deliver", lambda *args: (set(), False))
     cli.main(["run", "--force", "--echo"])
     output = capsys.readouterr().out
