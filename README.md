@@ -71,7 +71,7 @@ uninstalling are in [install](https://github.com/Kasakir-AI/agent-sync/blob/main
    agent-sync run --force
    ```
 
-4. Schedule it. On macOS, `--launcher` also puts a double-click "Agent Upkeep" on the Desktop.
+4. Schedule it. On macOS and Windows, `--launcher` also puts a double-click "Agent Upkeep" on the Desktop.
 
    ```sh
    agent-sync install --launcher

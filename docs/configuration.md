@@ -111,7 +111,7 @@ A `keep_installed` entry matches an `agent-sync pending` key in whole, after its
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `[[extra_steps]]` | none | Your own commands, run at the end of every upkeep. |
-| `launcher` | `false` | Keep **Agent Upkeep** on the Desktop and up to date (macOS only). |
+| `launcher` | `false` | Keep **Agent Upkeep** on the Desktop and up to date (macOS and Windows). |
 | `log_days` | `7` | Days of log lines to keep. |
 | `backup_days` | `30` | Days to keep backups of changed files. |
 | `backup_max_mb` | `500` | Total backup size limit in MiB. A program keeps only its newest backup. Notes and settings keep each copy until the age or size limit. |

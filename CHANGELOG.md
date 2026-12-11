@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.16.0 (unreleased)
+
+**Windows works like the Mac**
+
+macOS behaves exactly as before. Every change below is for Windows.
+
+- The windows that ask for approval look like Windows' own: sharp on scaled screens, in the system font, with a
+  heading like the macOS alert's, sized to what they show. Esc closes one, which keeps everything for now.
+- A window waits up to 12 hours for an answer, as on macOS. Task Scheduler used to stop the run, and the window,
+  after 2 hours. Each run now brings an older version's task up to date.
+- The double-click **Agent Upkeep** launcher works on Windows: `Agent Upkeep.cmd` on the Desktop, even where OneDrive
+  has moved it.
+- npm tools get updates within their major version. The lookup always failed on Windows, because npm runs through
+  cmd.exe there and agent-sync refused the `^` in it.
+- An MCP server started by `npx.cmd` gets its pinned package updated, as one started by `npx` does.
+- Removing a package checkout works. Git makes its files read-only, which Windows refuses to delete.
+- With no `EDITOR` set, `agent-sync config` opens the settings in Notepad, and a command typed in the wizard keeps
+  the backslashes of a Windows path.
+
 ## 0.15.1 (2026-12-10)
 
 **Python 3.15**

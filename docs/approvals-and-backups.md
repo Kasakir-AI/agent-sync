@@ -30,7 +30,7 @@ you don't approve.
 | A terminal, or the Desktop launcher | A yes or no question for each item. The default is no. |
 | Scheduled on macOS | A window lists the items. Select the ones to allow and click **Approve selected**, or click **Keep all for now**. |
 | Scheduled on Linux with a desktop | A zenity dialog with the same choices |
-| Scheduled on Windows | A dialog with the same choices |
+| Scheduled on Windows | A window with the same choices and buttons. Esc or closing it keeps everything for now. |
 
 When [Plannotator](https://github.com/backnotprop/plannotator) is installed, a run with something new also posts to
 the Inbox thread "agent-sync upkeep", with an approve and a keep button for each item.

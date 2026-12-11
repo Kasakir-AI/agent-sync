@@ -120,12 +120,13 @@ A scheduled run asks for approvals in a dialog. See
 [How you are asked](approvals-and-backups.md#how-you-are-asked). `agent-sync status` shows the last run, the
 log's location, backup totals, and the version of each enabled CLI.
 
-### Desktop launcher (macOS)
+### Desktop launcher (macOS and Windows)
 
 `agent-sync install --launcher`, or `agent-sync launcher` alone, puts **Agent Upkeep** on the Desktop and turns on
 the [`launcher`](configuration.md#runs-logs-and-backups) setting. Double-click it to run the upkeep with every step
-on screen, then press `r` to review differences or `s` to change the settings. On Linux and Windows, run
-`agent-sync run --force --echo` instead.
+on screen, then press `r` to review differences or `s` to change the settings. On Windows it is `Agent Upkeep.cmd`,
+on the Desktop even where OneDrive has moved it, and `x` closes it. On Linux, run `agent-sync run --force --echo`
+instead.
 
 ## Update agent-sync
 
@@ -149,6 +150,8 @@ A copy installed with `uv tool install` from git before 0.11 moves to the new pa
 ## Windows notes
 
 - Without Developer Mode, agent-sync links folders with junctions.
+- Each run brings the Task Scheduler task up to date when a new version defines it differently.
+- With no `EDITOR` set, `agent-sync config` opens the settings in Notepad.
 - agent-sync's settings, state, backups and log are in your profile folder, and inherit its permissions.
 - Use uv, as `install.ps1` does. A uv copy updates while agent-sync runs: the running program becomes
   `agent-sync.exe.old.1`, and a later update deletes it.
