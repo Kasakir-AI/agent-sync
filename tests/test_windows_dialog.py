@@ -3,15 +3,17 @@ reports the button clicked and the items checked. Each run saves a picture of th
 AGENT_SYNC_DIALOG_SHOTS to a folder to keep them (CI uploads that folder)."""
 import os
 import struct
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from agent_sync import notify, system
+from agent_sync import notify
 from agent_sync.config import Config
 from agent_sync.log import Log
 
-pytestmark = pytest.mark.skipif(not system.WINDOWS, reason="runs Windows PowerShell and Windows Forms")
+pytestmark = pytest.mark.windows("runs Windows PowerShell and Windows Forms")
+POPEN = subprocess.Popen        # the real one: conftest stops other tests from opening dialogs, which these must
 
 SHOW = "[void]$form.ShowDialog()"
 # Half a second after the window shows: save its picture, check the items named, then click the button named (or
@@ -56,6 +58,7 @@ def png_size(path: Path) -> tuple[int, int]:
 def test_the_dialog_shows_and_reports_what_was_clicked(tmp_path, monkeypatch, name, title, text, buttons, default,
                                                         items, check, click, expected):
     assert SHOW in notify.WINDOWS_DIALOG
+    monkeypatch.setattr(subprocess, "Popen", POPEN)
     monkeypatch.setattr(notify, "WINDOWS_DIALOG", notify.WINDOWS_DIALOG.replace(SHOW, DRIVE + SHOW))
     shots = Path(os.environ.get("AGENT_SYNC_DIALOG_SHOTS") or tmp_path)
     shots.mkdir(parents=True, exist_ok=True)

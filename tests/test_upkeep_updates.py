@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent_sync import backups, cli, mcp, pending, tools
+from agent_sync import backups, cli, mcp, pending, system, tools
 from agent_sync.config import Config, parse
 
 SKILLS_UPDATE = ["npx", "-y", "--prefer-online", "skills@1.0.0", "update", "-g", "-y"]   # conftest's release
@@ -24,6 +24,11 @@ UV_LIST = ("uv", "tool", "list", "--show-paths")
 SETTLED = "2020-01-01T00:00:00.000Z"
 
 
+
+def npm_range(name: str, major: int) -> str:
+    """The same-major range agent-sync asks npm for: ^major, written major.x on Windows (npm reads both alike)."""
+    return f"{name}@{major}.x" if system.WINDOWS else f"{name}@^{major}"
+
 def npm_releases(output, packages):
     """Fake npm's answers: {package: (installed, {release: when, ...})}; the last release is the latest."""
     report = {}
@@ -32,7 +37,7 @@ def npm_releases(output, packages):
             report[name] = {"current": installed, "latest": list(releases)[-1]}
         output[("npm", "view", name, "time", "--json")] = json.dumps({installed: SETTLED, **releases})
         for major in {version.split(".")[0] for version in [installed, *releases]}:
-            output[("npm", "view", f"{name}@^{major}", "version", "--json")] = json.dumps(
+            output[("npm", "view", npm_range(name, major), "version", "--json")] = json.dumps(
                 [version for version in releases if version.split(".")[0] == major])
     output[NPM_OUTDATED] = json.dumps(report)
 
@@ -510,7 +515,7 @@ def test_npm_outdated_reads_json_when_npm_exits_one(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "sh", lambda args, timeout: ran.append(args) or (0, ""))
 
     answers = {NPM_OUTDATED: (1, '{"npm": {"current": "11.0.0", "latest": "11.1.0"}}'),
-               ("npm", "view", "npm@^11", "version", "--json"): (0, '["11.0.0", "11.1.0"]'),
+               ("npm", "view", npm_range("npm", 11), "version", "--json"): (0, '["11.0.0", "11.1.0"]'),
                ("npm", "view", "npm", "time", "--json"): (0, json.dumps({"11.0.0": SETTLED, "11.1.0": SETTLED}))}
 
     def subprocess_run(args, **kwargs):
@@ -923,7 +928,7 @@ def test_one_run_shares_one_npm_cache_for_mcp_pins_and_tools(tmp_path, monkeypat
     monkeypatch.setattr(cli, "load", lambda: cfg)
     monkeypatch.setattr(cli, "online", lambda: True)
     cli.run(force=True, echo=False)
-    assert {package for package, _ in caches} >= {"pinned", "wrangler", "wrangler@^4"}
+    assert {package for package, _ in caches} >= {"pinned", "wrangler", npm_range("wrangler", 4)}
     assert len({cache for _, cache in caches}) == 1 and None not in {cache for _, cache in caches}
 
 
