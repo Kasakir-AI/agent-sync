@@ -211,8 +211,8 @@ def batch_launcher(path: str | None = None) -> str:
     start = " ".join(f'"{arg}"' for arg in cmd).replace("%", "%%")   # quoted, so & ( ) in a path stay in it
     setup = f'set "PYTHONPATH={pythonpath.replace("%", "%%")}"\n' if pythonpath else ""
     prompt = "Press r to review differences between the tools, s to change the settings, or x to close."
-    done = ("if errorlevel 1 (echo. & call echo Finished with problems ^(exit %%errorlevel%%^); see the lines above.) "
-            "else (echo. & echo Finished.)")
+    done = ("if errorlevel 1 (echo. & call echo Finished with problems, exit code %%errorlevel%%; "
+            "see the lines above.) else (echo. & echo Finished.)")
     return f"""@echo off
 chcp 65001 >nul
 title Agent Upkeep
