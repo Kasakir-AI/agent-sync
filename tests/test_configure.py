@@ -1,6 +1,8 @@
 import sys
 import tomllib
 
+import pytest
+
 from agent_sync import configure
 
 SETTINGS = """# My settings, with a comment to keep.
@@ -188,3 +190,24 @@ def test_new_major_versions_of_global_tools_can_install_without_asking(tmp_path)
     ed.menu()
     assert any("New major versions: ask first (switch)" in line for line in said)
     assert tomllib.loads(path.read_text())["global_major_updates"] is True
+
+
+@pytest.mark.parametrize("windows,found,expected", [(True, "notepad", "notepad"), (False, "nano", "nano")])
+def test_with_no_editor_set_the_settings_open_in_the_systems_own(tmp_path, monkeypatch, windows, found, expected):
+    monkeypatch.delenv("VISUAL", raising=False)
+    monkeypatch.delenv("EDITOR", raising=False)
+    monkeypatch.setattr(configure.system, "WINDOWS", windows)
+    monkeypatch.setattr(configure.system, "which", lambda name, path=None: name if name == found else None)
+    monkeypatch.setattr(configure.system, "command", lambda args, path: args)
+    ran = []
+    monkeypatch.setattr(configure.subprocess, "run", lambda args, **kwargs: ran.append(args))
+    configure.open_in_editor(tmp_path / "config.toml")
+    assert ran == [[expected, str(tmp_path / "config.toml")]]
+
+
+def test_an_editor_that_cannot_start_is_reported(tmp_path, monkeypatch):
+    monkeypatch.setenv("EDITOR", "code --wait")
+    monkeypatch.setattr(configure.system, "command", lambda args, path: (_ for _ in ()).throw(OSError("no code")))
+    said = []
+    configure.open_in_editor(tmp_path / "config.toml", said.append)
+    assert said == [f"  Couldn't start code --wait (no code). Open {tmp_path / 'config.toml'} yourself."]

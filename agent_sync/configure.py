@@ -41,12 +41,16 @@ class Quit(Exception):
 
 def open_in_editor(path: Path, say: Callable[[str], None] = print) -> None:
     editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or next(
-        (e for e in ("nano", "vi") if system.which(e)), None)
+        (e for e in (("notepad",) if system.WINDOWS else ("nano", "vi")) if system.which(e)), None)
     if not editor:
         say(f"  No text editor found. Set EDITOR, or open {path} yourself.")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([*shlex.split(editor), str(path)], check=False)
+    try:
+        subprocess.run(system.command([*system.split_command(editor), str(path)], os.environ.get("PATH", "")),
+                       check=False)
+    except (OSError, ValueError) as e:
+        say(f"  Couldn't start {editor} ({e}). Open {path} yourself.")
 
 
 class Editor:
@@ -159,13 +163,13 @@ class Editor:
         if not line:
             return None
         try:
-            command = shlex.split(line)
+            command = system.split_command(line)
         except ValueError as e:
             self.say(f"  Couldn't read that command ({e}); nothing changed.")
             return None
         # The command runs without a shell, so nothing would turn ~ into your home folder. Do it here, once,
         # and show the real path below, so what is saved is what will run.
-        command = [str(self.home) + c[1:] if c == "~" or c.startswith("~/") else c for c in command]
+        command = [str(self.home) + c[1:] if c == "~" or c.startswith(("~/", f"~{os.sep}")) else c for c in command]
         self.say(f"  It will run: {' '.join(shlex.quote(c) for c in command)}")
         return command
 
