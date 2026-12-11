@@ -198,7 +198,7 @@ def test_private_folders_take_their_mode_from_system():
     account's own programs; system.PRIVATE_MODE is 0o700 everywhere else. The launchd setup is macOS-only."""
     root = Path(system.__file__).parent
     raw = [p.name for p in sorted(root.glob("*.py"))
-           if p.name not in ("system.py", "schedule.py") and "mkdir(mode=0o700" in p.read_text()]
+           if p.name != "schedule.py" and "mkdir(mode=0o700" in p.read_text()]
     assert raw == []
     assert system.PRIVATE_MODE == (0o777 if system.WINDOWS else 0o700)
 

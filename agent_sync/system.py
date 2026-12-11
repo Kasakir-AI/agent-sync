@@ -546,7 +546,7 @@ def read_toml(path: Path) -> dict:
 def write_private_json(path: Path, data: dict) -> None:
     """Replace `path` in one step with `data` as JSON, readable only by you, in a folder only you can open."""
     text = (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.parent.mkdir(mode=PRIVATE_MODE, parents=True, exist_ok=True)
     private_folder(path.parent)
     if not is_link(path) and path.is_file() and path.read_bytes() == text:
         private_file(path)
