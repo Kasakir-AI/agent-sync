@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent_sync import backups, cli, pending, tools
+from agent_sync import backups, cli, mcp, pending, tools
 from agent_sync.config import Config, parse
 
 SKILLS_UPDATE = ["npx", "-y", "--prefer-online", "skills@1.0.0", "update", "-g", "-y"]   # conftest's release
@@ -32,7 +32,7 @@ def npm_releases(output, packages):
             report[name] = {"current": installed, "latest": list(releases)[-1]}
         output[("npm", "view", name, "time", "--json")] = json.dumps({installed: SETTLED, **releases})
         for major in {version.split(".")[0] for version in [installed, *releases]}:
-            output[("npm", "view", f"{name}@^{major}", "version", "--json")] = json.dumps(
+            output[("npm", "view", f"{name}@{major}.x", "version", "--json")] = json.dumps(
                 [version for version in releases if version.split(".")[0] == major])
     output[NPM_OUTDATED] = json.dumps(report)
 
@@ -510,7 +510,7 @@ def test_npm_outdated_reads_json_when_npm_exits_one(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "sh", lambda args, timeout: ran.append(args) or (0, ""))
 
     answers = {NPM_OUTDATED: (1, '{"npm": {"current": "11.0.0", "latest": "11.1.0"}}'),
-               ("npm", "view", "npm@^11", "version", "--json"): (0, '["11.0.0", "11.1.0"]'),
+               ("npm", "view", "npm@11.x", "version", "--json"): (0, '["11.0.0", "11.1.0"]'),
                ("npm", "view", "npm", "time", "--json"): (0, json.dumps({"11.0.0": SETTLED, "11.1.0": SETTLED}))}
 
     def subprocess_run(args, **kwargs):
@@ -923,7 +923,7 @@ def test_one_run_shares_one_npm_cache_for_mcp_pins_and_tools(tmp_path, monkeypat
     monkeypatch.setattr(cli, "load", lambda: cfg)
     monkeypatch.setattr(cli, "online", lambda: True)
     cli.run(force=True, echo=False)
-    assert {package for package, _ in caches} >= {"pinned", "wrangler", "wrangler@^4"}
+    assert {package for package, _ in caches} >= {"pinned", "wrangler", "wrangler@4.x"}
     assert len({cache for _, cache in caches}) == 1 and None not in {cache for _, cache in caches}
 
 
@@ -1222,3 +1222,12 @@ def test_npm_leaves_globals_at_versions_the_registry_never_published(tmp_path, c
     tools.update_global_tools(commands.log, Config(home=tmp_path, update_global_tools=["npm"]), False,
                               state=tools.UpdateState())
     assert commands.ran == [["npm", "install", "-g", "other@1.1.0"]]
+
+
+def test_the_same_major_lookup_runs_through_cmd_exe(monkeypatch):
+    """On Windows npm is npm.cmd, which cmd.exe runs: the range must have nothing cmd.exe reads, such as ^."""
+    asked = []
+    monkeypatch.setattr(tools, "raw", lambda args, *a, **k: asked.append(args) or '["3.1.0", "3.2.0"]')
+    assert mcp.npm_newest("wrangler", 3) == "3.2.0"
+    assert asked == [["npm", "view", "wrangler@3.x", "version", "--json"]]
+    assert not set('"%!&<>^|') & set("".join(asked[0]))

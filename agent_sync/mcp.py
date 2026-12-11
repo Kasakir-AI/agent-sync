@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from . import inventory, pending, tools
+from . import inventory, pending, system, tools
 from .privacy import secret_values
 from .registry import DEFAULT_AGENTS, TOOLS, grouped_paths, paths
 from .tomledit import PART, basic_string, key_text
@@ -467,9 +467,11 @@ def numbers(version: str) -> tuple[int, ...]:
 
 
 def npm_newest(package: str, major: int) -> str:
-    """The newest release of `package` in one major version ("" when unknown)."""
+    """The newest release of `package` in one major version ("" when unknown). The range is npm's ^major written
+    without the ^, which cmd.exe would read when it runs npm.cmd on Windows."""
+    spec = f"{package}@{major}.x" if major else f"{package}@0.0.x"
     try:
-        found = json.loads(tools.raw(["npm", "view", f"{package}@^{major}", "version", "--json"]) or "null")
+        found = json.loads(tools.raw(["npm", "view", spec, "version", "--json"]) or "null")
     except ValueError:
         return ""
     found = [found] if isinstance(found, str) else found if isinstance(found, list) else []
@@ -488,7 +490,7 @@ def npm_pins(server: dict):
     command, args = server.get("command"), server.get("args")
     if not isinstance(command, str) or not isinstance(args, list):
         return
-    runner = Path(command).name
+    runner = system.program_name(Path(command).name)      # npx.cmd on Windows is npx
     if runner not in RUNNERS:
         return
     index, subcommand = 0, RUNNERS[runner]

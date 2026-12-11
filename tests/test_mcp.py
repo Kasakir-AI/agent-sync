@@ -4,7 +4,7 @@ import tomllib
 
 import pytest
 
-from agent_sync import backups, mcp, pending
+from agent_sync import backups, mcp, pending, system
 from tests.test_pending import approve_current
 
 
@@ -512,6 +512,12 @@ def test_npm_pins_reads_only_the_runners_package_operands(args, expected):
     assert list(mcp.npm_pins({"command": "npx", "args": args})) == expected
     assert list(mcp.npm_pins({"command": "npm", "args": ["exec", *args]})) == [
         (index + 1, package, version) for index, package, version in expected]
+
+
+def test_npm_pins_knows_a_runner_by_its_windows_file_name(monkeypatch):
+    monkeypatch.setattr(system, "program_name", lambda name: name.lower().removesuffix(".cmd"))
+    assert list(mcp.npm_pins({"command": "C:/nodejs/NPX.CMD", "args": ["-y", "pkg@1.0.0"]})) == [
+        (1, "pkg", "1.0.0")]
 
 
 def test_pins_wait_for_settled_releases_and_stay_within_the_major_version(tmp_path):
