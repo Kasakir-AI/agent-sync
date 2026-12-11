@@ -193,6 +193,16 @@ def test_agent_sync_removes_folders_only_through_system_remove_tree():
     assert raw == []
 
 
+def test_private_folders_take_their_mode_from_system():
+    """mkdir(mode=0o700) on Windows (Python 3.13+) makes a folder an administrator's program created unreadable to the
+    account's own programs; system.PRIVATE_MODE is 0o700 everywhere else. The launchd setup is macOS-only."""
+    root = Path(system.__file__).parent
+    raw = [p.name for p in sorted(root.glob("*.py"))
+           if p.name not in ("system.py", "schedule.py") and "mkdir(mode=0o700" in p.read_text()]
+    assert raw == []
+    assert system.PRIVATE_MODE == (0o777 if system.WINDOWS else 0o700)
+
+
 def test_a_folder_with_read_only_files_is_removed(tmp_path):
     (tmp_path / "clone/.git/objects").mkdir(parents=True)
     packed = tmp_path / "clone/.git/objects/pack-1.pack"

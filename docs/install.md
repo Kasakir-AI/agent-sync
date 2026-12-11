@@ -152,7 +152,11 @@ A copy installed with `uv tool install` from git before 0.11 moves to the new pa
 - Without Developer Mode, agent-sync links folders with junctions.
 - Each run brings the Task Scheduler task up to date when a new version defines it differently.
 - With no `EDITOR` set, `agent-sync config` opens the settings in Notepad.
-- agent-sync's settings, state, backups and log are in your profile folder, and inherit its permissions.
+- agent-sync's settings, state, backups and log are in your profile folder, and inherit its permissions. A
+  folder that a version before 0.16 made from a terminal run as administrator only administrators can open; a run
+  that meets one prints the `icacls` command, run once as administrator, that gives it back.
+- If `agent-sync install` ran in a terminal opened as administrator, run it there again when a run warns that
+  Task Scheduler refused the task.
 - Use uv, as `install.ps1` does. A uv copy updates while agent-sync runs: the running program becomes
   `agent-sync.exe.old.1`, and a later update deletes it.
 - A pipx copy from git can't update itself on Windows, because pipx can't rebuild a folder whose Python runs. With

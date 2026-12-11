@@ -188,7 +188,7 @@ def mirror(home: Path, dry: bool, *, enabled, private_memory=(), share_memory=()
 
             try:
                 check_dest()
-                dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+                dest.mkdir(mode=system.PRIVATE_MODE, parents=True, exist_ok=True)
                 writes.update(path, replace, check=check_dest, new_mode=0o600, follow_symlinks=False)
             except writes.Raced as raced:
                 messages.append(f"WARN  {raced}")

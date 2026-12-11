@@ -245,8 +245,10 @@ def test_a_task_windows_refuses_is_a_warning_and_is_tried_again(tmp_path, monkey
     accept = schtasks.run
     monkeypatch.setattr(schedule.subprocess, "run", lambda args, **kwargs: subprocess.CompletedProcess(
         args, 1, "", "ERROR: Access is denied."))
-    assert schedule.refresh_task(tmp_path) == ("WARN  Task Scheduler refused the task: ERROR: Access is denied.; "
-                                               "the task keeps its old definition, and the next run tries again")
+    assert schedule.refresh_task(tmp_path) == (
+        "WARN  Task Scheduler refused the task: ERROR: Access is denied. The task keeps its old definition until this "
+        "works. If a program run as administrator made it, run `agent-sync install` once in PowerShell opened as "
+        "administrator")
     assert schedule.task_path(tmp_path).read_text(encoding="utf-16") == old       # still the accepted one
     assert not (schedule.task_path(tmp_path).parent / "task.new.xml").exists()
     monkeypatch.setattr(schedule.subprocess, "run", accept)

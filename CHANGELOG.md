@@ -13,6 +13,10 @@ Windows, and `agent-sync config` says so when the editor in `EDITOR` can't start
   after 2 hours. Each run now brings an older version's task up to date.
 - The double-click **Agent Upkeep** launcher works on Windows: `Agent Upkeep.cmd` on the Desktop, even where OneDrive
   has moved it.
+- A run as administrator no longer locks agent-sync out of its own folders. With Python 3.13 and later, a private
+  folder made by a program run as administrator could only be opened by administrators, so every later run,
+  the scheduled one too, stopped at once. agent-sync's folders now take the profile folder's permissions, as the
+  docs said. A run that meets a folder locked this way says how to fix it: one `icacls` command as administrator.
 - npm tools get updates within their major version. The lookup always failed on Windows, because npm runs through
   cmd.exe there and agent-sync refused the `^` in it.
 - An MCP server started by `npx.cmd` gets its pinned package updated, as one started by `npx` does.

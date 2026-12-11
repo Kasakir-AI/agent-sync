@@ -116,7 +116,7 @@ def ask_after(cfg: Config, log: Log, warnings: list[str], questions: dict[str, s
     """Show the window after the run has finished. One window at a time; the answer waits for the run lock."""
     asking = cfg.state_dir / "asking"
     try:
-        asking.mkdir(mode=0o700, exist_ok=True)
+        asking.mkdir(mode=system.PRIVATE_MODE, exist_ok=True)
         system.private_folder(asking)
     except OSError:
         return

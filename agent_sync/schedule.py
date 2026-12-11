@@ -257,7 +257,9 @@ def refresh_task(home: Path, dry: bool = False, path: str | None = None) -> str 
         try:
             _task_install(home, home, path)
         except SystemExit as refused:
-            return f"WARN  {refused}; the task keeps its old definition, and the next run tries again"
+            return (f"WARN  {str(refused).rstrip('.')}. The task keeps its old definition until this works. "
+                    "If a program run as administrator made it, run `agent-sync install` once in PowerShell opened "
+                    "as administrator")
     return f"{'would update' if dry else 'updated'} the Task Scheduler task {TASK}"
 
 

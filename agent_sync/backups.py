@@ -57,12 +57,12 @@ current: ContextVar[Run | None] = ContextVar("backups", default=None)
 def new_folder(root: Path, prefix: str, stamp: datetime | None = None) -> Path:
     if system.is_link(root):
         raise OSError(f"cannot write backups to symlink {root}")
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    root.mkdir(mode=system.PRIVATE_MODE, parents=True, exist_ok=True)
     stamp = stamp or datetime.now()
     while True:
         folder = root / f"{prefix}-{stamp:%Y%m%d-%H%M%S}"
         try:
-            folder.mkdir(mode=0o700)
+            folder.mkdir(mode=system.PRIVATE_MODE)
         except FileExistsError:
             stamp += timedelta(seconds=1)
         else:
@@ -82,7 +82,7 @@ def copy(path: Path, home: Path, folder: Path, *, seen: set[Path] | None = None)
         return
     if system.is_link(folder) or dest.parent.resolve() != dest.parent:
         raise OSError(f"cannot copy {path} through a symlink inside its backup")
-    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dest.parent.mkdir(mode=system.PRIVATE_MODE, parents=True, exist_ok=True)
     if path.is_dir() and not system.is_link(path):
         inside = [other for other in seen or () if other.is_relative_to(path) and other != path]
         if not inside and not (dest.exists() or system.is_link(dest)) and clone(path, dest):

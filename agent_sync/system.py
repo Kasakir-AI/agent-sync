@@ -53,6 +53,10 @@ if WINDOWS:
                   str(_LOCAL / "plannotator"),                      # Plannotator
                   str(_ROAMING / "npm")]                            # npm install -g
     NOFOLLOW = 0            # os.open has no flag that refuses a link on Windows
+    # A private folder's mode. Python 3.13+ turns mode 0o700 into an access list for SYSTEM, Administrators and the
+    # folder's owner, and the owner of a folder an administrator's program makes is Administrators: the account's
+    # own programs, which run with limited rights, could no longer open it. The profile folder is private already.
+    PRIVATE_MODE = 0o777
     BATCH_SPECIAL = frozenset('"%!&<>^|\r\n')     # what cmd.exe reads in a batch file's arguments
     SEPARATORS = "/\\"      # what can end a folder's name in a path; Windows takes either
     NOT_IN_NAME = "/\\:"    # what makes a name more than one folder entry: a separator, or a drive (C:name)
@@ -306,7 +310,13 @@ if WINDOWS:
     def lock(folder: Path) -> Iterator[bool]:
         """Yield whether this process holds the lock on `folder`, which it keeps until the block ends or the process
         does. Windows can't lock a folder, so this locks the first byte of the file `.lock` in it."""
-        fd = os.open(folder / ".lock", os.O_RDWR | os.O_CREAT)
+        try:
+            fd = os.open(folder / ".lock", os.O_RDWR | os.O_CREAT)
+        except PermissionError:
+            raise SystemExit(
+                f"agent-sync can't open its folder {folder}: a program run as administrator made it, and now only "
+                "administrators can. To fix it, open PowerShell as administrator once and run:\n"
+                f'  icacls "{folder}" /reset /t /c /q') from None
         try:
             try:
                 msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
@@ -338,6 +348,7 @@ else:
     EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin",
                   str(Path.home() / ".local/bin"), str(Path.home() / ".grok/bin"), "/usr/bin", "/bin"]
     NOFOLLOW = os.O_NOFOLLOW
+    PRIVATE_MODE = 0o700    # a private folder's mode
     SEPARATORS = "/"
     NOT_IN_NAME = "/"
     # An absolute path inside a longer setting, such as `--root=/opt/app` or `NODE_PATH=/usr/lib/node`

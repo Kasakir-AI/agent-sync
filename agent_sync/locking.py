@@ -11,7 +11,7 @@ from . import system
 @contextmanager
 def run_lock(path: Path) -> Iterator[bool]:
     """Yield whether the caller holds the lock. Recover empty directories left by crashed runs."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.parent.mkdir(mode=system.PRIVATE_MODE, parents=True, exist_ok=True)
     # Hold this through upkeep and its dialogs.
     with system.lock(path.parent) as held:
         if not held:
