@@ -118,6 +118,7 @@ def test_upkeep_writers_share_one_pre_run_backup(tmp_path, monkeypatch, capsys):
                  launcher=True, update_plugins=False, update_mcp_programs=False, update_clis=False,
                  update_self=False)
     monkeypatch.setattr(Config, "macos", property(lambda _: True))
+    monkeypatch.setattr(schedule, "LAUNCHER", True)          # a system with a Desktop launcher, on any test machine
     monkeypatch.setattr(cli, "load", lambda: cfg)
     monkeypatch.setattr(cli, "online", lambda: True)
     monkeypatch.setattr(cli.tools, "skills", lambda *args: (0, "fake"))

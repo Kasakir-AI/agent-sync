@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_sync import cli, notify, pending
+from agent_sync import cli, notify, pending, schedule
 from agent_sync.config import Config, load
 from agent_sync.locking import run_lock
 from agent_sync.log import ACK_AGE, Log
@@ -335,6 +335,7 @@ def test_launcher_and_npm_cache_failures_leave_later_steps_running(upkeep, monke
     upkeep.launcher = True
     upkeep.mirror_mcp = True
     monkeypatch.setattr(Config, "macos", property(lambda _: True))
+    monkeypatch.setattr(schedule, "LAUNCHER", True)          # a system with a Desktop launcher, on any test machine
 
     def unavailable(*args):
         raise OSError("read-only filesystem")
