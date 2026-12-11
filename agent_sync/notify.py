@@ -89,7 +89,12 @@ $root = New-Object System.Windows.Forms.TableLayoutPanel -Property @{
 $content = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
     FlowDirection = 'TopDown'; WrapContents = $false; AutoSize = $true; AutoSizeMode = 'GrowAndShrink'
     Padding = (pad 24 20 24 16); Margin = (pad 0 0 0 0); MinimumSize = (New-Object System.Drawing.Size (px 440), 0) }
-$width = px 520
+# As wide as the longest item to check, so each reads in full, within 80% of the screen
+$widest = 0
+foreach ($item in $items) {
+    $widest = [math]::Max($widest, [System.Windows.Forms.TextRenderer]::MeasureText([string]$item, $form.Font).Width) }
+$screen = [int]([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width * 0.8) - (px 48)
+$width = [math]::Min([math]::Max((px 520), $widest + (px 40)), $screen)
 $content.Controls.Add((New-Object System.Windows.Forms.Label -Property @{
     Text = [string]$data.heading; Font = (New-Object System.Drawing.Font 'Segoe UI Semibold', 13.5); AutoSize = $true
     MaximumSize = (New-Object System.Drawing.Size $width, 0); Margin = (pad 0 0 0 10); UseMnemonic = $false }))
@@ -108,6 +113,8 @@ if ($items.Count) {
         BorderStyle = 'FixedSingle'; Width = $width; Margin = (pad 0 12 0 4) }
     foreach ($item in $items) { [void]$list.Items.Add([string]$item) }
     $list.Height = [math]::Min($items.Count, 10) * $list.ItemHeight + (px 6)
+    if ($widest + (px 40) -gt $width) {
+        $list.Height += [System.Windows.Forms.SystemInformation]::HorizontalScrollBarHeight }
     $content.Controls.Add($list)
 }
 $row = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
