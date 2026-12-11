@@ -234,3 +234,20 @@ def test_the_windows_launcher_is_a_batch_file_that_runs_the_upkeep_on_screen(tmp
     assert f"{start} run --force --echo\r\n" in text and f"({start} config) else ({start} review)" in text
     assert schedule.LAUNCHER_MARK in text and "chcp 65001" in text
     assert schedule.refresh_launcher(tmp_path) is None                     # already current
+
+
+def test_a_task_windows_refuses_is_a_warning_and_is_tried_again(tmp_path, monkeypatch):
+    schtasks = Schtasks(monkeypatch)
+    monkeypatch.setattr(schedule, "command", lambda path=None: ([r"C:\Users\sam\.local\bin\agent-sync.exe"], None))
+    schedule.install(tmp_path, tmp_path / "state")
+    old = schedule.task_path(tmp_path).read_text(encoding="utf-16").replace("PT13H", "PT2H")
+    schedule.task_path(tmp_path).write_text(old, encoding="utf-16", newline="\n")
+    accept = schtasks.run
+    monkeypatch.setattr(schedule.subprocess, "run", lambda args, **kwargs: subprocess.CompletedProcess(
+        args, 1, "", "ERROR: Access is denied."))
+    assert schedule.refresh_task(tmp_path) == ("WARN  Task Scheduler refused the task: ERROR: Access is denied.; "
+                                               "the task keeps its old definition, and the next run tries again")
+    assert schedule.task_path(tmp_path).read_text(encoding="utf-16") == old       # still the accepted one
+    assert not (schedule.task_path(tmp_path).parent / "task.new.xml").exists()
+    monkeypatch.setattr(schedule.subprocess, "run", accept)
+    assert schedule.refresh_task(tmp_path) == "updated the Task Scheduler task agent-sync"

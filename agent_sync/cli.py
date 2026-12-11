@@ -1104,8 +1104,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--dry-run", action="store_true", help="show what would change; change nothing")
     r.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)   # what the Task Scheduler task runs
     i = sub.add_parser("install", help="schedule the daily upkeep")
-    i.add_argument("--launcher", action="store_true", help="also put a double-click launcher on the Desktop (macOS)")
-    sub.add_parser("launcher", help="put the double-click launcher on the Desktop and keep it up to date (macOS)")
+    i.add_argument("--launcher", action="store_true",
+                   help="also put a double-click launcher on the Desktop (macOS, Windows)")
+    sub.add_parser("launcher",
+                   help="put the double-click launcher on the Desktop and keep it up to date (macOS, Windows)")
     sub.add_parser("uninstall", help="remove the schedule and the launcher")
     s = sub.add_parser("setup", help="discover agents and install missing prerequisites and enabled CLIs")
     s.add_argument("--dry-run", action="store_true", help="only list what is missing and how it would be installed")

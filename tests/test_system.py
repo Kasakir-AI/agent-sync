@@ -202,6 +202,14 @@ def test_a_folder_with_read_only_files_is_removed(tmp_path):
     assert not (tmp_path / "clone").exists()
 
 
+@pytest.mark.parametrize("windows", [True, False])
+def test_removing_a_missing_folder_can_ignore_the_error(tmp_path, monkeypatch, windows):
+    monkeypatch.setattr(system, "WINDOWS", windows)
+    system.remove_tree(tmp_path / "missing", ignore_errors=True)
+    with pytest.raises(FileNotFoundError):
+        system.remove_tree(tmp_path / "missing")
+
+
 @windows
 def test_a_folder_link_falls_back_to_a_junction_without_developer_mode(tmp_path, monkeypatch):
     (tmp_path / "target").mkdir()

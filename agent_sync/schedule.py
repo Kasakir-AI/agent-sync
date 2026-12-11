@@ -206,7 +206,7 @@ def batch_launcher(path: str | None = None) -> str:
     """The Windows launcher: a batch file that does what the macOS one does. It switches the console to UTF-8, so a
     path with letters outside the console's code page runs, and doubles each % in a path, which a batch file reads."""
     cmd, pythonpath = command(path)
-    start = subprocess.list2cmdline(cmd).replace("%", "%%")
+    start = " ".join(f'"{arg}"' for arg in cmd).replace("%", "%%")   # quoted, so & ( ) in a path stay in it
     setup = f'set "PYTHONPATH={pythonpath.replace("%", "%%")}"\n' if pythonpath else ""
     return f"""@echo off
 rem {LAUNCHER_MARK}
@@ -254,7 +254,10 @@ def refresh_task(home: Path, dry: bool = False, path: str | None = None) -> str 
         return None
     if not dry:
         backups.save(p)
-        _task_install(home, home, path)
+        try:
+            _task_install(home, home, path)
+        except SystemExit as refused:
+            return f"WARN  {refused}; the task keeps its old definition, and the next run tries again"
     return f"{'would update' if dry else 'updated'} the Task Scheduler task {TASK}"
 
 
@@ -311,13 +314,17 @@ def _systemd_uninstall(home: Path) -> list[str]:
 
 
 def _task_install(home: Path, _state_dir: Path, path: str | None = None) -> list[str]:
+    """Register the task. task.xml keeps the definition Task Scheduler last accepted, so a refused one is retried."""
     p = task_path(home)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(task(path), encoding="utf-16", newline="\n")       # schtasks refuses a UTF-8 file
-    made = subprocess.run(["schtasks", "/Create", "/TN", TASK, "/XML", str(p), "/F"], capture_output=True,
+    new = p.with_name("task.new.xml")
+    new.write_text(task(path), encoding="utf-16", newline="\n")     # schtasks refuses a UTF-8 file
+    made = subprocess.run(["schtasks", "/Create", "/TN", TASK, "/XML", str(new), "/F"], capture_output=True,
                           encoding="utf-8", errors="replace")
     if made.returncode:
+        new.unlink(missing_ok=True)
         raise SystemExit(f"Task Scheduler refused the task: {(made.stderr or made.stdout).strip()}")
+    os.replace(new, p)
     return [f"Scheduled: Task Scheduler task {TASK} (hourly and at login)"]
 
 

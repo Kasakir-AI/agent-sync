@@ -104,8 +104,8 @@ if ($text.Split("`n").Count -gt 12 -or $text.Length -gt 900) {
 }
 if ($items.Count) {
     $list = New-Object System.Windows.Forms.CheckedListBox -Property @{
-        CheckOnClick = $true; IntegralHeight = $false; HorizontalScrollbar = $true; BorderStyle = 'FixedSingle'
-        Width = $width; Margin = (pad 0 12 0 4) }
+        Font = $form.Font; CheckOnClick = $true; IntegralHeight = $false; HorizontalScrollbar = $true
+        BorderStyle = 'FixedSingle'; Width = $width; Margin = (pad 0 12 0 4) }
     foreach ($item in $items) { [void]$list.Items.Add([string]$item) }
     $list.Height = [math]::Min($items.Count, 10) * $list.ItemHeight + (px 6)
     $content.Controls.Add($list)

@@ -467,11 +467,10 @@ def numbers(version: str) -> tuple[int, ...]:
 
 
 def npm_newest(package: str, major: int) -> str:
-    """The newest release of `package` in one major version ("" when unknown). The range is npm's ^major written
-    without the ^, which cmd.exe would read when it runs npm.cmd on Windows."""
-    spec = f"{package}@{major}.x" if major else f"{package}@0.0.x"
+    """The newest release of `package` in one major version ("" when unknown). `{major}.x` is the range ^major,
+    written without the ^, which cmd.exe would read when it runs npm.cmd on Windows."""
     try:
-        found = json.loads(tools.raw(["npm", "view", spec, "version", "--json"]) or "null")
+        found = json.loads(tools.raw(["npm", "view", f"{package}@{major}.x", "version", "--json"]) or "null")
     except ValueError:
         return ""
     found = [found] if isinstance(found, str) else found if isinstance(found, list) else []

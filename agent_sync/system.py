@@ -483,12 +483,20 @@ else:
 def remove_tree(path: Path, ignore_errors: bool = False) -> None:
     """shutil.rmtree, which on Windows also removes read-only files: git makes its objects read-only, and Windows
     refuses to delete a read-only file."""
-    def writable(function, name, _error) -> None:
-        os.chmod(name, stat.S_IWRITE)
-        function(name)
+    if not WINDOWS:
+        shutil.rmtree(path, ignore_errors=ignore_errors)
+        return
 
-    hook = {} if not WINDOWS else {"onexc": writable} if sys.version_info >= (3, 12) else {"onerror": writable}
-    shutil.rmtree(path, ignore_errors=ignore_errors, **hook)
+    def writable(function, name, _error) -> None:
+        try:
+            os.chmod(name, stat.S_IWRITE)
+            function(name)
+        except OSError:
+            if not ignore_errors:
+                raise
+
+    # rmtree calls no handler when it ignores errors, so the handler does the ignoring
+    shutil.rmtree(path, **({"onexc": writable} if sys.version_info >= (3, 12) else {"onerror": writable}))
 
 
 def tree(root: Path) -> Iterator[Path]:

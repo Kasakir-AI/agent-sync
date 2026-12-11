@@ -1231,3 +1231,4 @@ def test_the_same_major_lookup_runs_through_cmd_exe(monkeypatch):
     assert mcp.npm_newest("wrangler", 3) == "3.2.0"
     assert asked == [["npm", "view", "wrangler@3.x", "version", "--json"]]
     assert not set('"%!&<>^|') & set("".join(asked[0]))
+    assert mcp.npm_newest("esbuild", 0) and asked[-1][2] == "esbuild@0.x"         # ^0 is every 0.y.z, as 0.x is
