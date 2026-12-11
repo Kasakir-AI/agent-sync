@@ -215,7 +215,8 @@ def test_windows_dialogs_approve_the_checked_items_and_acknowledge_on_ok(tmp_pat
     assert choose["items"] == [label, label]
     assert choose["buttons"] == ["Approve selected", "Keep all for now"]
     assert choose["text"] == notify.REMOVAL_PROMPT
-    assert alert["title"] == "agent-sync: 17 new warnings" and alert["buttons"] == ["OK"]
+    assert choose["heading"] == "2 changes to approve"
+    assert alert["heading"] == "17 new warnings" and alert["buttons"] == ["OK"]
     assert alert["text"].splitlines()[:15] == warnings[:15] and warnings[15] not in alert["text"]
     assert f"and 2 more in {log.path}" in alert["text"]
     assert all(kwargs["timeout"] == 43200 for _, kwargs in calls)
@@ -244,7 +245,7 @@ def test_windows_memory_question_asks_share_or_dont_share(tmp_path, monkeypatch,
                            "Don't share")
     assert notify.ask(cfg, Log(cfg.log_file), choice) is answer
     data = dialog_data(calls[0])
-    assert data["text"] == "Share memory between the agents?" and data["title"] == choice.title
+    assert data["text"] == "Share memory between the agents?" and data["heading"] == "Share memory notes?"
     assert data["buttons"] == ["Share", "Don't share"] and data["default"] == "Don't share"
 
 

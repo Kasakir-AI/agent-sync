@@ -61,43 +61,75 @@ on run argv
     return button returned of answer
 end run
 """
-# A Windows PowerShell dialog. AGENT_SYNC_DIALOG holds its JSON: title, text, buttons (left to right), the default
-# button, and items to check. It prints the button clicked (nothing when the window is closed), then the index of each
-# checked item, one per line.
+# A Windows PowerShell dialog laid out like Windows' own: a heading and text on white, items to check, and the buttons
+# on a grey strip at the bottom. AGENT_SYNC_DIALOG holds its JSON: heading, text, buttons (left to right), the default
+# button, and items to check. It prints the button clicked (nothing when the window is closed or Esc is pressed), then
+# the index of each checked item, one per line. It marks itself DPI-aware, so Windows draws its text sharp instead of
+# stretching a 96 DPI picture, and so sizes are in screen pixels: px() scales them.
 WINDOWS_DIALOG = """
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -Namespace AgentSync -Name Dpi -MemberDefinition `
+    '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+[void][AgentSync.Dpi]::SetProcessDPIAware()
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $data = $env:AGENT_SYNC_DIALOG | ConvertFrom-Json
-$form = New-Object System.Windows.Forms.Form -Property @{
-    Text = $data.title; StartPosition = 'CenterScreen'; TopMost = $true; Width = 640; Height = 480
-    MinimizeBox = $false; MaximizeBox = $false; Padding = (New-Object System.Windows.Forms.Padding 12) }
 $items = @($data.items)
+$text = [string]$data.text -replace "`r?`n", "`r`n"
+$form = New-Object System.Windows.Forms.Form -Property @{
+    Text = 'agent-sync'; Font = (New-Object System.Drawing.Font 'Segoe UI', 10); BackColor = 'Window'
+    FormBorderStyle = 'FixedDialog'; StartPosition = 'CenterScreen'; TopMost = $true; KeyPreview = $true
+    MinimizeBox = $false; MaximizeBox = $false; ShowIcon = $false; AutoSize = $true; AutoSizeMode = 'GrowAndShrink' }
+$scale = $form.CreateGraphics().DpiX / 96
+function px([double]$n) { [int][math]::Round($n * $scale) }
+function pad($l, $t, $r, $b) { New-Object System.Windows.Forms.Padding (px $l), (px $t), (px $r), (px $b) }
+$root = New-Object System.Windows.Forms.TableLayoutPanel -Property @{
+    ColumnCount = 1; AutoSize = $true; AutoSizeMode = 'GrowAndShrink'; Margin = (pad 0 0 0 0) }
+$content = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
+    FlowDirection = 'TopDown'; WrapContents = $false; AutoSize = $true; AutoSizeMode = 'GrowAndShrink'
+    Padding = (pad 24 20 24 16); Margin = (pad 0 0 0 0); MinimumSize = (New-Object System.Drawing.Size (px 440), 0) }
+$width = px 520
+$content.Controls.Add((New-Object System.Windows.Forms.Label -Property @{
+    Text = [string]$data.heading; Font = (New-Object System.Drawing.Font 'Segoe UI Semibold', 13.5); AutoSize = $true
+    MaximumSize = (New-Object System.Drawing.Size $width, 0); Margin = (pad 0 0 0 10); UseMnemonic = $false }))
+if ($text.Split("`n").Count -gt 12 -or $text.Length -gt 900) {
+    $content.Controls.Add((New-Object System.Windows.Forms.TextBox -Property @{
+        Text = $text; ReadOnly = $true; Multiline = $true; ScrollBars = 'Vertical'; BorderStyle = 'None'
+        BackColor = 'Window'; TabStop = $false; Width = $width; Height = (px 240); Margin = (pad 0 0 0 4) }))
+} elseif ($text) {
+    $content.Controls.Add((New-Object System.Windows.Forms.Label -Property @{
+        Text = $text; AutoSize = $true; MaximumSize = (New-Object System.Drawing.Size $width, 0)
+        Margin = (pad 0 0 0 4); UseMnemonic = $false }))
+}
 if ($items.Count) {
     $list = New-Object System.Windows.Forms.CheckedListBox -Property @{
-        Dock = 'Fill'; CheckOnClick = $true; IntegralHeight = $false }
+        CheckOnClick = $true; IntegralHeight = $false; HorizontalScrollbar = $true; BorderStyle = 'FixedSingle'
+        Width = $width; Margin = (pad 0 12 0 4) }
     foreach ($item in $items) { [void]$list.Items.Add([string]$item) }
-    $form.Controls.Add($list)
+    $list.Height = [math]::Min($items.Count, 10) * $list.ItemHeight + (px 6)
+    $content.Controls.Add($list)
 }
-$text = New-Object System.Windows.Forms.TextBox -Property @{
-    Text = ([string]$data.text -replace "`r?`n", "`r`n"); ReadOnly = $true; Multiline = $true
-    ScrollBars = 'Vertical'; BorderStyle = 'None'; TabStop = $false }
-if ($items.Count) { $text.Dock = 'Top'; $text.Height = 64 } else { $text.Dock = 'Fill' }
-if (-not $items.Count -and ([string]$data.text).Split("`n").Count -le 3) { $form.Height = 200 }
-$form.Controls.Add($text)
 $row = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
-    Dock = 'Bottom'; FlowDirection = 'RightToLeft'; AutoSize = $true }
-$form.Controls.Add($row)
+    FlowDirection = 'RightToLeft'; Dock = 'Fill'; AutoSize = $true; AutoSizeMode = 'GrowAndShrink'
+    BackColor = 'Control'; Padding = (pad 16 12 16 12); Margin = (pad 0 0 0 0) }
 $labels = @($data.buttons)
 [array]::Reverse($labels)
 foreach ($label in $labels) {
-    $button = New-Object System.Windows.Forms.Button -Property @{ Text = $label; AutoSize = $true }
+    $button = New-Object System.Windows.Forms.Button -Property @{
+        Text = $label; AutoSize = $true; MinimumSize = (New-Object System.Drawing.Size (px 96), (px 30))
+        Padding = (pad 8 0 8 0); Margin = (pad 8 0 0 0); UseMnemonic = $false; UseVisualStyleBackColor = $true }
     $button.Add_Click({ $form.Tag = $this.Text; $form.Close() })
     $row.Controls.Add($button)
     if ($label -eq $data.default) { $form.AcceptButton = $button }
 }
-$form.Add_Shown({ $form.Activate() })
+$root.Controls.Add($content)
+$root.Controls.Add($row)
+$form.Controls.Add($root)
+$form.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $form.Close() } })
+$form.Add_Shown({
+    $form.Activate()
+    if ($items.Count) { [void]$list.Focus() } else { [void]$form.AcceptButton.Focus() } })
 [void]$form.ShowDialog()
 if ($form.Tag) {
     $form.Tag
@@ -215,9 +247,12 @@ def _linux_choice(log: Log, choice: Choice) -> str | None:
 def _windows_dialog(log: Log, title: str, text: str, buttons: list[str], default: str,
                     items: list[str] | None = None) -> tuple[str | None, list[int]]:
     """Show WINDOWS_DIALOG; return the button clicked (None when the window was closed) and the checked items.
+    The window's own title bar says agent-sync, so `title` shows as its heading without the "agent-sync: " in front.
     The data goes in an environment variable, so nothing in it is read as a command line."""
     script = base64.b64encode(WINDOWS_DIALOG.encode("utf-16-le")).decode("ascii")
-    data = json.dumps({"title": title, "text": text, "buttons": buttons, "default": default, "items": items or []})
+    heading = title.removeprefix("agent-sync: ")
+    data = json.dumps({"heading": heading[:1].upper() + heading[1:], "text": text, "buttons": buttons,
+                       "default": default, "items": items or []})
     lines = (_dialog(log, ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", script],
                      env={"AGENT_SYNC_DIALOG": data}) or "").splitlines()
     clicked = lines[0].strip() if lines and lines[0].strip() in buttons else None
@@ -228,7 +263,9 @@ def _windows(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[s
     approved = set()
     if removals:
         keys = list(removals)
-        clicked, checked = _windows_dialog(log, "agent-sync", REMOVAL_PROMPT, [APPROVE, KEEP], APPROVE,
+        count = len(removals)
+        clicked, checked = _windows_dialog(log, f"{count} change{'' if count == 1 else 's'} to approve",
+                                           REMOVAL_PROMPT, [APPROVE, KEEP], APPROVE,
                                            [removals[key] for key in keys])
         approved = {keys[i] for i in checked if i < len(keys)} if clicked == APPROVE else set()
     if not warnings:

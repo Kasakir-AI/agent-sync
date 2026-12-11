@@ -24,6 +24,15 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: ruff check agent_sync tests
       - run: python -m pytest -q
+        env:
+          AGENT_SYNC_DIALOG_SHOTS: ${{ runner.temp }}/dialogs
+      - name: pictures of the Windows dialogs
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9    # v7.0.2
+        with:
+          name: windows-dialogs-${{ matrix.python }}
+          path: ${{ runner.temp }}/dialogs
+          if-no-files-found: ignore
       - name: install.ps1 installs this checkout
         if: runner.os == 'Windows'
         shell: powershell
