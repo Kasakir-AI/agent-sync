@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.1 (2026-12-11)
+
+**A launcher that is running keeps working while it is updated**
+
+- A run can update the Desktop launcher that started it. On macOS the new launcher now replaces the old one under
+  its name instead of overwriting it, so the running launcher finishes as it began. Before, a new version that wrote
+  the launcher differently could make the running one read mixed lines once.
+
 ## 0.16.0 (2026-12-11)
 
 **Windows works like the Mac**

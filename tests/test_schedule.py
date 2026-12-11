@@ -253,3 +253,17 @@ def test_a_task_windows_refuses_is_a_warning_and_is_tried_again(tmp_path, monkey
     assert not (schedule.task_path(tmp_path).parent / "task.new.xml").exists()
     monkeypatch.setattr(schedule.subprocess, "run", accept)
     assert schedule.refresh_task(tmp_path) == "updated the Task Scheduler task agent-sync"
+
+
+def test_a_launcher_that_is_running_keeps_reading_the_version_it_started_with(tmp_path):
+    """The run a launcher starts rewrites the launcher. bash reads the file it opened as it goes, so the new one
+    replaces the old by name and the open file stays as it was."""
+    schedule.refresh_launcher(tmp_path, path="")
+    p = schedule.launcher_path(tmp_path)
+    old = p.read_bytes()
+    p.write_bytes(old.replace(b"agent-sync rewrites", b"agent-sync re-writes"))   # an older version's launcher
+    with p.open("rb", buffering=0) as running:          # bash reads as it goes, not all at once
+        first = running.read(10)
+        assert schedule.refresh_launcher(tmp_path, path="").startswith("updated")
+        assert first + running.read() == old.replace(b"agent-sync rewrites", b"agent-sync re-writes")
+    assert p.read_bytes() == old and not p.with_name(p.name + ".new").exists()

@@ -12,6 +12,7 @@
 
 | Release | Added |
 | --- | --- |
+| 0.16.1 | A Desktop launcher that is running keeps working while a run updates it |
 | 0.16.0 | Windows works like the Mac: new pop-up windows, Desktop launcher, npm updates, runs as administrator |
 | 0.15.1 | Python 3.15 |
 | 0.15.0 | Quieter, faster runs |
