@@ -140,7 +140,7 @@ def test_task_scheduler_runs_the_upkeep_hourly_and_at_login_without_a_window(tmp
     schtasks = Schtasks(monkeypatch)
     monkeypatch.setenv("USERDOMAIN", "DESK")
     monkeypatch.setenv("USERNAME", "sam")
-    monkeypatch.setattr(schedule, "command", lambda: ([r"C:\Users\R&D Team\agent-sync.exe"], None))
+    monkeypatch.setattr(schedule, "command", lambda path=None: ([r"C:\Users\R&D Team\agent-sync.exe"], None))
     assert not schedule.installed(tmp_path)
     assert schedule.install(tmp_path, tmp_path / "state") == [
         "Scheduled: Task Scheduler task agent-sync (hourly and at login)"]
@@ -152,6 +152,8 @@ def test_task_scheduler_runs_the_upkeep_hourly_and_at_login_without_a_window(tmp
     assert task.findtext("t:Triggers/t:TimeTrigger/t:Repetition/t:Interval", namespaces=TASK_XML) == "PT1H"
     assert task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=TASK_XML) == "InteractiveToken"
     assert task.findtext("t:Settings/t:MultipleInstancesPolicy", namespaces=TASK_XML) == "IgnoreNew"
+    # longer than a dialog waits (notify.DIALOG_TIMEOUT), so Windows doesn't close one early, as launchd never does
+    assert task.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=TASK_XML) == "PT13H"
     assert task.findtext("t:Actions/t:Exec/t:Command", namespaces=TASK_XML) == "conhost.exe"
     assert task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=TASK_XML) == (
         '--headless "C:\\Users\\R&D Team\\agent-sync.exe" run --scheduled')
@@ -198,3 +200,22 @@ def test_odd_characters_in_paths_stay_literal_in_the_schedule(tmp_path, monkeypa
         return str(path).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
     assert f'ExecStart="{quoted(odd / "agent-sync").replace("$", "$$")}" "run"\n' in service
     assert f'Environment="PYTHONPATH={quoted(odd)}"\n' in service
+
+
+def test_a_run_rewrites_a_task_an_older_version_defined_differently(tmp_path, monkeypatch):
+    schtasks = Schtasks(monkeypatch)
+    program = [[r"C:\Users\sam\.local\bin\agent-sync.exe"], None]
+    monkeypatch.setattr(schedule, "command", lambda path=None: tuple(program))
+    assert schedule.refresh_task(tmp_path) is None                   # no task: nothing to refresh
+    schedule.install(tmp_path, tmp_path / "state")
+    assert schedule.refresh_task(tmp_path) is None                   # already as this version writes it
+    old = schedule.task_path(tmp_path).read_text(encoding="utf-16")
+    schedule.task_path(tmp_path).write_text(old.replace("PT13H", "PT2H"), encoding="utf-16", newline="\n")
+    before = schedule.task_path(tmp_path).read_bytes()
+    assert schedule.refresh_task(tmp_path, dry=True) == "would update the Task Scheduler task agent-sync"
+    assert schedule.task_path(tmp_path).read_bytes() == before
+    assert schedule.refresh_task(tmp_path) == "updated the Task Scheduler task agent-sync"
+    assert b"PT13H" in schtasks.tasks["agent-sync"].decode("utf-16").encode()
+    assert schedule.refresh_task(tmp_path) is None
+    program[:] = [["python", "-m", "agent_sync"], "C:\\src\\agent-sync"]     # a source checkout: left alone
+    assert schedule.refresh_task(tmp_path) is None

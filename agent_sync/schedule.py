@@ -120,12 +120,12 @@ WantedBy=timers.target
     }
 
 
-def task() -> str:
+def task(path: str | None = None) -> str:
     """The Task Scheduler task's definition. The run starts under `conhost.exe --headless`: it has a console, so the
     programs it starts open no window of their own, and nobody sees it. Its console looks like a terminal, so the
     run is told it was started by the schedule and never waits for an answer typed there. A source checkout runs
     with this Python's `-m`, which needs the checkout installed (`pip install -e`)."""
-    cmd, _pythonpath = command()
+    cmd, _pythonpath = command(path)
     arguments = subprocess.list2cmdline(["--headless", *cmd, "run", "--scheduled"])
     user = escape(f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}"
                   if os.environ.get("USERDOMAIN") and os.environ.get("USERNAME") else getpass.getuser())
@@ -160,7 +160,7 @@ def task() -> str:
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <StartWhenAvailable>true</StartWhenAvailable>
-    <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+    <ExecutionTimeLimit>PT13H</ExecutionTimeLimit>
     <Priority>7</Priority>
   </Settings>
   <Actions Context="Author">
@@ -217,6 +217,21 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
     return f"{verb} the Desktop launcher {p}"
 
 
+def refresh_task(home: Path, dry: bool = False, path: str | None = None) -> str | None:
+    """Rewrite the Task Scheduler task when this version defines it differently, so a fix to it reaches a task made
+    by an older version. Only an installed task with the agent-sync program on `path` is rewritten: a run from a
+    source checkout leaves the task as `install` made it. Returns a change line, or None."""
+    p = task_path(home)
+    if not p.exists() or command(path)[1] is not None:
+        return None
+    if p.read_text(encoding="utf-16", errors="replace") == task(path):
+        return None
+    if not dry:
+        backups.save(p)
+        _task_install(home, home, path)
+    return f"{'would update' if dry else 'updated'} the Task Scheduler task {TASK}"
+
+
 class Backend(NamedTuple):
     """One scheduler: put the schedule in place (returning what to tell the user), remove it, and whether it is in
     place."""
@@ -269,10 +284,10 @@ def _systemd_uninstall(home: Path) -> list[str]:
     return done
 
 
-def _task_install(home: Path, _state_dir: Path) -> list[str]:
+def _task_install(home: Path, _state_dir: Path, path: str | None = None) -> list[str]:
     p = task_path(home)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(task(), encoding="utf-16", newline="\n")       # schtasks refuses a UTF-8 file
+    p.write_text(task(path), encoding="utf-16", newline="\n")       # schtasks refuses a UTF-8 file
     made = subprocess.run(["schtasks", "/Create", "/TN", TASK, "/XML", str(p), "/F"], capture_output=True,
                           encoding="utf-8", errors="replace")
     if made.returncode:

@@ -342,6 +342,8 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     if cfg.launcher and cfg.macos:
         guarded(log, "Desktop launcher",
                 lambda: log.lines(filter(None, [schedule.refresh_launcher(home, dry, tools.PATH)])))
+    if system.SCHEDULER == "task-scheduler":
+        guarded(log, "schedule", lambda: log.lines(filter(None, [schedule.refresh_task(home, dry, tools.PATH)])))
     if cfg.skills_cli:          # empty: no skills CLI release is known this run
         guarded(log, "skill packages", lambda: sync_packages(cfg, log, work, dry), "skill", "agent")
         guarded(log, "skills update", lambda: update_skills(cfg, log, work, dry))
