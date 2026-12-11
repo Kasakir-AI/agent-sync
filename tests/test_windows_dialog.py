@@ -66,4 +66,4 @@ def test_the_dialog_shows_and_reports_what_was_clicked(tmp_path, monkeypatch, na
     log = Log(Config(home=tmp_path).log_file)
     assert notify._windows_dialog(log, title, text, buttons, default, items) == expected
     width, height = png_size(shot)
-    assert 440 <= width <= 760 and 150 <= height <= 700, (width, height)
+    assert 440 <= width <= 2400 and 150 <= height <= 2100, (width, height)     # 100% to 300% scaling

@@ -203,25 +203,31 @@ esac
 
 
 def batch_launcher(path: str | None = None) -> str:
-    """The Windows launcher: a batch file that does what the macOS one does. It switches the console to UTF-8, so a
-    path with letters outside the console's code page runs, and doubles each % in a path, which a batch file reads."""
+    """The Windows launcher: a batch file that does what the macOS one does. A run rewrites this file while it runs,
+    and cmd.exe reads a batch file a line at a time from where it left off, so everything it runs is one block in
+    parentheses, which cmd.exe reads whole before it starts, ending in `exit /b`. It switches the console to UTF-8,
+    so a path with letters outside the console's code page runs, and doubles each % in a path."""
     cmd, pythonpath = command(path)
     start = " ".join(f'"{arg}"' for arg in cmd).replace("%", "%%")   # quoted, so & ( ) in a path stay in it
     setup = f'set "PYTHONPATH={pythonpath.replace("%", "%%")}"\n' if pythonpath else ""
+    prompt = "Press r to review differences between the tools, s to change the settings, or x to close."
+    done = ("if errorlevel 1 (echo. & call echo Finished with problems ^(exit %%errorlevel%%^); see the lines above.) "
+            "else (echo. & echo Finished.)")
     return f"""@echo off
+chcp 65001 >nul
+title Agent Upkeep
+(
+{setup}{start} run --force --echo
+{done}
+echo.
+choice /c rsx /n /m "{prompt}"
+if errorlevel 3 exit /b
+if errorlevel 2 ({start} config) else ({start} review)
+exit /b
+)
 rem {LAUNCHER_MARK}
 rem Written by agent-sync {__version__}; agent-sync rewrites this file when a new version changes it.
 rem Double-click to run the upkeep now, with every step on screen.
-chcp 65001 >nul
-title Agent Upkeep
-{setup}{start} run --force --echo
-set status=%errorlevel%
-echo.
-if %status% equ 0 (echo Finished.) else (echo Finished with problems ^(exit %status%^); see the lines above.)
-echo.
-choice /c rsx /n /m "Press r to review differences between the tools, s to change the settings, or x to close."
-if errorlevel 3 exit /b
-if errorlevel 2 ({start} config) else ({start} review)
 """
 
 
@@ -326,7 +332,10 @@ def _task_install(home: Path, _state_dir: Path, path: str | None = None) -> list
     if made.returncode:
         new.unlink(missing_ok=True)
         raise SystemExit(f"Task Scheduler refused the task: {(made.stderr or made.stdout).strip()}")
-    os.replace(new, p)
+    try:
+        system.replace(new, p)          # retries while another program, such as a virus scanner, holds the file
+    finally:
+        new.unlink(missing_ok=True)
     return [f"Scheduled: Task Scheduler task {TASK} (hourly and at login)"]
 
 
