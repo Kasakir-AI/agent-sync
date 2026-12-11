@@ -28,13 +28,20 @@ function Update-SessionPath {
     $env:Path = ($saved | Where-Object { $_ } | Select-Object -Unique) -join ';'
 }
 
+function Assert-Installed([string]$Name, [int]$Code) {
+    # 0x8A15010C: the installer's Windows prompt to make changes was declined (or closed)
+    if ($Code -eq -1978334964) {
+        throw "Windows asked to let the $Name installer make changes, and the answer was no. Run this again and click Yes."
+    }
+    if ($Code) { throw "winget could not install $Name (exit $Code)." }
+}
 if (-not (Test-Program 'git')) {
     if (-not (Test-Program 'winget')) {
         throw 'agent-sync needs git. Install Git for Windows from https://git-scm.com/install/windows, then run this again.'
     }
     Write-Host '== git (winget)'
     winget install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE) { throw "winget could not install git (exit $LASTEXITCODE)." }
+    Assert-Installed 'git' $LASTEXITCODE
     Update-SessionPath
 }
 
@@ -43,7 +50,7 @@ if (-not (Test-Program 'uv')) {
         # winget checks the download against the SHA-256 in its manifest
         Write-Host '== uv (winget)'
         winget install --id astral-sh.uv --exact --source winget --accept-package-agreements --accept-source-agreements
-        if ($LASTEXITCODE) { throw "winget could not install uv (exit $LASTEXITCODE)." }
+        Assert-Installed 'uv' $LASTEXITCODE
     } else {
         Write-Host '== uv'
         Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression

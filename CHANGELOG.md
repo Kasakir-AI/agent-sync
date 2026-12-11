@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.2 (2026-12-11)
+
+**A plain answer when the Windows installer's prompt is declined**
+
+- When Windows asks to let the Git or uv installer make changes and the answer is no, `install.ps1` now says so and
+  asks you to run it again and click Yes, instead of showing winget's error number.
+
 ## 0.16.1 (2026-12-11)
 
 **A launcher that is running keeps working while it is updated**
