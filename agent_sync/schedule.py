@@ -247,9 +247,12 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
         # A new file renamed over the old one, never the old one rewritten: the launcher may be the script running
         # this, and bash goes on reading the file it opened, so it must stay as it was until bash is done.
         new = p.with_name(p.name + ".new")
-        new.write_text(text, encoding="utf-8", newline="\r\n" if system.WINDOWS else "\n")
-        new.chmod(0o755)
-        system.replace(new, p)
+        try:
+            new.write_text(text, encoding="utf-8", newline="\r\n" if system.WINDOWS else "\n")
+            new.chmod(0o755)
+            system.replace(new, p)
+        finally:
+            new.unlink(missing_ok=True)
     return f"{verb} the Desktop launcher {p}"
 
 

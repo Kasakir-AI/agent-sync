@@ -255,6 +255,7 @@ def test_a_task_windows_refuses_is_a_warning_and_is_tried_again(tmp_path, monkey
     assert schedule.refresh_task(tmp_path) == "updated the Task Scheduler task agent-sync"
 
 
+@pytest.mark.posix("a file renamed over one a program has open, as bash has its script")
 def test_a_launcher_that_is_running_keeps_reading_the_version_it_started_with(tmp_path):
     """The run a launcher starts rewrites the launcher. bash reads the file it opened as it goes, so the new one
     replaces the old by name and the open file stays as it was."""
