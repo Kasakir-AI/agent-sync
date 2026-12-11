@@ -30,7 +30,7 @@ PARTS = [  # (setting, what it does) for the on/off switches
     ("update_mcp_programs", "Update programs used by enabled agents' MCP servers"),
     ("remove_dropped_skills", "Uninstall skills a skill package stops shipping"),
     ("update_self", "Update agent-sync itself when a new version is out"),
-    ("launcher", "Keep the double-click \"Agent Upkeep\" launcher on the Desktop (macOS)"),
+    ("launcher", "Keep the double-click \"Agent Upkeep\" launcher on the Desktop (macOS, Windows)"),
     ("notify", "Show desktop notifications and post to Plannotator Inbox"),
 ]
 

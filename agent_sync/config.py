@@ -57,7 +57,7 @@ class Config:
     cli_commands: dict[str, list[str]] = field(default_factory=dict)   # your own update command per CLI
     install_commands: dict[str, list[str]] = field(default_factory=dict)  # your own install command for setup
     extra_steps: list[dict] = field(default_factory=list)    # [{name = "...", command = ["..."]}] run at the end
-    launcher: bool = False                                   # keep "Agent Upkeep" on the Desktop (macOS)
+    launcher: bool = False                                   # keep "Agent Upkeep" on the Desktop (macOS, Windows)
     update_self: bool = True                                 # update agent-sync itself (Homebrew, pipx, git)
     notify: bool = True
     log_days: int = 7

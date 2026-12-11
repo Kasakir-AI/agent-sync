@@ -5,8 +5,8 @@
     agent-sync run --dry-run            show everything a run would change, and change nothing
     agent-sync install [--launcher]     schedule it: hourly + at login, so a missed day catches up
                                         (macOS launchd, a Linux systemd user timer or Windows Task Scheduler);
-                                        --launcher adds a double-click "Agent Upkeep" to the Desktop (macOS)
-    agent-sync launcher                 put the double-click "Agent Upkeep" on the Desktop (macOS); every run
+                                        --launcher adds a double-click "Agent Upkeep" to the Desktop
+    agent-sync launcher                 put the double-click "Agent Upkeep" on the Desktop (macOS, Windows); every run
                                         then keeps it there and up to date
     agent-sync uninstall                remove the schedule and the launcher
     agent-sync setup [--dry-run] [--yes] discover agents and install missing prerequisites and enabled CLIs
@@ -339,7 +339,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
           stack: ExitStack) -> None:
     """Every upkeep step, each in its own guard. Plugins update first, so the checks after them see one state."""
     home, enabled, acks = cfg.home, cfg.agents, WarningAcks(cfg.state_dir)
-    if cfg.launcher and cfg.macos:
+    if cfg.launcher and schedule.LAUNCHER:
         guarded(log, "Desktop launcher",
                 lambda: log.lines(filter(None, [schedule.refresh_launcher(home, dry, tools.PATH)])))
     if system.SCHEDULER == "task-scheduler":
@@ -424,7 +424,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     guarded(log, "extra steps", lambda: tools.extra_steps(log, cfg.extra_steps, dry))
     if cfg.update_self:
         def update_self() -> None:
-            if tools.update_self(log, dry, state=updates) and cfg.launcher and cfg.macos:
+            if tools.update_self(log, dry, state=updates) and cfg.launcher and schedule.LAUNCHER:
                 # the new version writes its own launcher now, not at the next run
                 exe = system.which("agent-sync", path=tools.PATH)
                 if exe:
@@ -611,7 +611,7 @@ def install(launcher: bool) -> int:
     cfg = load()
     for line in schedule.install(cfg.home, cfg.state_dir, launcher):
         print(line)
-    if launcher and cfg.macos:
+    if launcher and schedule.LAUNCHER:
         save_setting(cfg.home, "launcher", True)
     print(f"A run only does the work once every {DUE_HOURS} hours. Log: {cfg.log_file}")
     return 0
@@ -628,8 +628,8 @@ def uninstall() -> int:
 
 def put_launcher() -> int:
     cfg = load()
-    if not cfg.macos:
-        print("The Desktop launcher is macOS-only; run `agent-sync run --force --echo` instead.")
+    if not schedule.LAUNCHER:
+        print("The Desktop launcher is for macOS and Windows; run `agent-sync run --force --echo` instead.")
         return 1
     line = schedule.refresh_launcher(cfg.home, path=tools.PATH)
     if line and line.startswith("WARN"):

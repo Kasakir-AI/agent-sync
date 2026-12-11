@@ -4,9 +4,9 @@
 - Linux: a systemd user timer, ~/.config/systemd/user/agent-sync.{service,timer}
 - Windows: a Task Scheduler task, agent-sync, defined by ~/AppData/Local/agent-sync/task.xml. It runs
   `conhost.exe --headless agent-sync run --scheduled`, so no window opens for the run or for the programs it starts.
-- Launcher (macOS): ~/Desktop/Agent Upkeep.command, which runs the upkeep now with every step on screen. With
-  `launcher = true` in the config, every run puts it back when it is missing and rewrites it when a new version
-  writes it differently.
+- Launcher (macOS and Windows): Agent Upkeep.command (macOS) or Agent Upkeep.cmd (Windows) on the Desktop, which
+  runs the upkeep now with every step on screen. With `launcher = true` in the config, every run puts it back when it
+  is missing and rewrites it when a new version writes it differently.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ OUTPUT_FILE = "launchd.out"   # where launchd sends the scheduled run's stdout a
 LAUNCHER_MARK = "# made by agent-sync install --launcher"
 TASK = "agent-sync"           # the Task Scheduler task's name
 SCHEDULED = False             # set by `agent-sync run --scheduled`, the command the Task Scheduler task runs
+LAUNCHER = system.MACOS or system.WINDOWS     # where agent-sync can put a launcher on the Desktop
 
 
 def command(path: str | None = None) -> tuple[list[str], str | None]:
@@ -62,7 +63,7 @@ def started_this_run() -> bool:
 
 
 def launcher_path(home: Path) -> Path:
-    return home / "Desktop/Agent Upkeep.command"
+    return system.desktop(home) / ("Agent Upkeep.cmd" if system.WINDOWS else "Agent Upkeep.command")
 
 
 def plist(log_out: Path) -> str:
@@ -174,6 +175,8 @@ def task(path: str | None = None) -> str:
 
 
 def launcher(path: str | None = None) -> str:
+    if system.WINDOWS:
+        return batch_launcher(path)
     cmd, pythonpath = command(path)
     start = " ".join(shlex.quote(a) for a in cmd)
     if pythonpath:
@@ -199,6 +202,29 @@ esac
 """
 
 
+def batch_launcher(path: str | None = None) -> str:
+    """The Windows launcher: a batch file that does what the macOS one does. It switches the console to UTF-8, so a
+    path with letters outside the console's code page runs, and doubles each % in a path, which a batch file reads."""
+    cmd, pythonpath = command(path)
+    start = subprocess.list2cmdline(cmd).replace("%", "%%")
+    setup = f'set "PYTHONPATH={pythonpath.replace("%", "%%")}"\n' if pythonpath else ""
+    return f"""@echo off
+rem {LAUNCHER_MARK}
+rem Written by agent-sync {__version__}; agent-sync rewrites this file when a new version changes it.
+rem Double-click to run the upkeep now, with every step on screen.
+chcp 65001 >nul
+title Agent Upkeep
+{setup}{start} run --force --echo
+set status=%errorlevel%
+echo.
+if %status% equ 0 (echo Finished.) else (echo Finished with problems ^(exit %status%^); see the lines above.)
+echo.
+choice /c rsx /n /m "Press r to review differences between the tools, s to change the settings, or x to close."
+if errorlevel 3 exit /b
+if errorlevel 2 ({start} config) else ({start} review)
+"""
+
+
 def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> str | None:
     """Put the launcher on the Desktop, or rewrite it when this version writes it differently.
     Returns a change line, a "WARN ..." line when a file agent-sync did not make has its name, or None."""
@@ -212,7 +238,7 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
     if not dry:
         p.parent.mkdir(parents=True, exist_ok=True)
         backups.save(p, follow=True)
-        p.write_text(text, encoding="utf-8", newline="\n")
+        p.write_text(text, encoding="utf-8", newline="\r\n" if system.WINDOWS else "\n")
         p.chmod(0o755)
     return f"{verb} the Desktop launcher {p}"
 
@@ -318,8 +344,8 @@ def install(home: Path, state_dir: Path, with_launcher: bool = False) -> list[st
                          "scheduler.")
     done = BACKENDS[system.SCHEDULER].install(home, state_dir)
     if with_launcher:
-        if not system.MACOS:
-            done.append("The Desktop launcher is macOS-only; run `agent-sync run --force --echo` instead.")
+        if not LAUNCHER:
+            done.append("The Desktop launcher is for macOS and Windows; run `agent-sync run --force --echo` instead.")
         else:
             line = refresh_launcher(home)
             if line and line.startswith("WARN"):

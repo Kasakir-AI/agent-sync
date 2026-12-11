@@ -320,6 +320,17 @@ if WINDOWS:
         finally:
             os.close(fd)
 
+    def desktop(home: Path) -> Path:
+        """The Desktop folder. OneDrive can move it, and Explorer's User Shell Folders setting says where to."""
+        if home == Path.home():
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+                    return Path(os.path.expandvars(winreg.QueryValueEx(key, "Desktop")[0]))
+            except OSError:
+                pass
+        return home / "Desktop"
+
 else:
     import fcntl
     from stat import S_ISREG
@@ -379,6 +390,9 @@ else:
     def saved_path() -> list[str]:
         """Nothing beyond PATH: Homebrew's folders are added where setup installs it."""
         return []
+
+    def desktop(home: Path) -> Path:
+        return home / "Desktop"
 
     def utf8_stdio() -> None:
         """Nothing to do: stdio follows the locale, UTF-8 on macOS and Linux."""

@@ -219,3 +219,18 @@ def test_a_run_rewrites_a_task_an_older_version_defined_differently(tmp_path, mo
     assert schedule.refresh_task(tmp_path) is None
     program[:] = [["python", "-m", "agent_sync"], "C:\\src\\agent-sync"]     # a source checkout: left alone
     assert schedule.refresh_task(tmp_path) is None
+
+
+def test_the_windows_launcher_is_a_batch_file_that_runs_the_upkeep_on_screen(tmp_path, monkeypatch):
+    monkeypatch.setattr(schedule.system, "WINDOWS", True)
+    monkeypatch.setattr(schedule.system, "desktop", lambda home: home / "OneDrive/Desktop")
+    monkeypatch.setattr(schedule, "command", lambda path=None: ([r"C:\Users\100% sam\agent-sync.exe"], None))
+    assert schedule.refresh_launcher(tmp_path) == (
+        f"added the Desktop launcher {tmp_path / 'OneDrive/Desktop/Agent Upkeep.cmd'}")
+    written = (tmp_path / "OneDrive/Desktop/Agent Upkeep.cmd").read_bytes()
+    assert written.startswith(b"@echo off\r\n") and b"\n" not in written.replace(b"\r\n", b"")
+    text = written.decode()
+    start = r'"C:\Users\100%% sam\agent-sync.exe"'         # a batch file reads %, so it is doubled
+    assert f"{start} run --force --echo\r\n" in text and f"({start} config) else ({start} review)" in text
+    assert schedule.LAUNCHER_MARK in text and "chcp 65001" in text
+    assert schedule.refresh_launcher(tmp_path) is None                     # already current
