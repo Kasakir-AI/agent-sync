@@ -217,7 +217,7 @@ def test_windows_dialogs_approve_the_checked_items_and_acknowledge_on_ok(tmp_pat
     assert choose["text"] == notify.REMOVAL_PROMPT
     assert choose["heading"] == "2 changes to approve"
     assert alert["heading"] == "17 new warnings" and alert["buttons"] == ["OK"]
-    assert alert["text"].splitlines()[:15] == warnings[:15] and warnings[15] not in alert["text"]
+    assert alert["text"].splitlines()[:15] == [f"• {w}" for w in warnings[:15]] and warnings[15] not in alert["text"]
     assert f"and 2 more in {log.path}" in alert["text"]
     assert all(kwargs["timeout"] == 43200 for _, kwargs in calls)
 

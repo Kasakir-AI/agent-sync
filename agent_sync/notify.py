@@ -277,7 +277,9 @@ def _windows(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[s
         approved = {keys[i] for i in checked if i < len(keys)} if clicked == APPROVE else set()
     if not warnings:
         return approved, False
-    clicked, _ = _windows_dialog(log, _warning_title(len(warnings)), _warning_body(log, warnings), ["OK"], "OK")
+    # a bullet each, so a warning that wraps doesn't read as two
+    clicked, _ = _windows_dialog(log, _warning_title(len(warnings)), _warning_body(log, [f"• {w}" for w in warnings]),
+                                 ["OK"], "OK")
     return approved, clicked == "OK"
 
 
