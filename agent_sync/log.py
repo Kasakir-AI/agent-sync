@@ -172,7 +172,7 @@ class Log:
             return []
         cutoff = (datetime.now() - timedelta(days=days)).strftime(STAMP)
         return [match[2].replace("\n\t", "\n") for match in WARNING.finditer(text)
-                if match[1] >= cutoff and match[1] > stamp]
+                if match[1] >= cutoff and match[1] >= stamp]
 
     @property
     def problems(self) -> int:
