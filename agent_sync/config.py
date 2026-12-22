@@ -82,7 +82,9 @@ class Config:
     @property
     def state_dir(self) -> Path:
         xdg = os.environ.get("XDG_STATE_HOME") if self.home == Path.home() else None
-        return Path(xdg) / "agent-sync" if xdg else self.home / ".local/state/agent-sync"
+        if xdg and Path(xdg).is_absolute():
+            return Path(xdg) / "agent-sync"
+        return self.home / ".local/state/agent-sync"
 
 
 KEYS = ("source", "agents", "skill_packages", "skills_cli", "remove_dropped_skills", "agent_notes", "mirror_roles",

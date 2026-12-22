@@ -67,7 +67,7 @@ from . import (
 )
 from .config import Config, load, save_setting
 from .locking import run_lock
-from .log import ACK_AGE, ACK_FILE, Log, WarningAcks
+from .log import ACK_AGE, ACK_FILE, LAST_RUN, Log, WarningAcks
 from .registry import TOOLS
 
 DUE_HOURS = 20
@@ -156,9 +156,11 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
     batch = ExitStack()
     try:
         try:
-            age = now.timestamp() - stamp.stat().st_mtime
+            age = None if system.is_link(stamp) else now.timestamp() - stamp.stat().st_mtime
         except FileNotFoundError:
             age = None
+        if system.is_link(stamp):
+            log("WARN", f"skipped symlink {stamp}")
         if not (force or dry) and age is not None and age < DUE_HOURS * 3600:
             if log.echo or not schedule.started_this_run():
                 print(f"The last run was {hours(age / 3600)} ago; the next is due in "
@@ -208,9 +210,7 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
             for warning in warnings:
                 print(f"WARN  {warning}")
         if removals is not None:
-            stamp.touch(mode=0o600)
-            summary = f", backups: {saved.folder}" if saved and saved.folder else ""
-            log("done", f"agent-sync finished: {log.summary()}{summary}")
+            finish_run(cfg, log, stamp, saved)
         if later is not None and (warnings or questions):
             later.append((log, warnings, questions))
         return code
@@ -220,10 +220,45 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
     if removals is not None:
         for key in approved:
             removals.seen[key]["approved"] = True
-        stamp.touch(mode=0o600)
-        summary = f", backups: {saved.folder}" if saved and saved.folder else ""
-        log("done", f"agent-sync finished: {log.summary()}{summary}")
+        finish_run(cfg, log, stamp, saved)
     return code
+
+
+def finish_run(cfg: Config, log: Log, stamp: Path, saved) -> None:
+    touch_stamp(stamp, log)
+    write_last_run(cfg, log)
+    summary = f", backups: {saved.folder}" if saved and saved.folder else ""
+    log("done", f"agent-sync finished: {log.summary()}{summary}")
+
+
+def touch_stamp(path: Path, log: Log) -> None:
+    if system.is_link(path):
+        log("WARN", f"skipped symlink {path}")
+        return
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | system.NOFOLLOW, 0o600)
+    except OSError as error:
+        log("WARN", f"could not update {path}: {error}")
+        return
+    try:
+        os.utime(fd)
+    finally:
+        os.close(fd)
+
+
+def write_last_run(cfg: Config, log: Log) -> None:
+    path = cfg.state_dir / LAST_RUN
+    previous = [] if system.is_link(path) else system.read_json(path).get("warnings")
+    warnings = list(log.warnings)
+    if log.problems and isinstance(previous, list):
+        warnings = list(dict.fromkeys([*(item for item in previous if isinstance(item, str)), *warnings]))
+    system.write_private_json(path, {
+        "finished": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "version": __version__,
+        "warnings": warnings,
+        "problems": log.problems,
+        "problem_lines": list(log.failures),
+    })
 
 
 def clean_up(cfg: Config, log: Log, current: Path | None, dry: bool, now: datetime) -> None:
@@ -777,14 +812,15 @@ def pending_command(approve: list[str], keep: list[str], ack: bool, as_json: boo
             system.write_private_json(cfg.state_dir / pending.FILENAME, entries)
         if ack or not editing:
             acknowledgements = WarningAcks(cfg.state_dir)
-            log = Log(cfg.log_file, write=False)
-            warnings = acknowledgements.unseen(log.recent_warnings(cfg.log_days))
+            warnings, notes = recent_warning_report(cfg)
             if ack:
                 acknowledgements.save(warnings)
             else:
                 show({"removals": [{"key": key, "what": item["what"], "since": local_time(item["first"]),
                                     "approved": item["approved"]} for key, item in sorted(entries.items())],
-                      "memory_sharing": memory_prompt, "warnings": warnings}, as_json, print_pending)
+                      "memory_sharing": memory_prompt, "warnings": warnings,
+                      "log": str(cfg.log_file), "log_missing": not cfg.log_file.exists(),
+                      "run_recorded": run_recorded(cfg), "notes": notes}, as_json, print_pending)
     return 0
 
 
@@ -800,8 +836,26 @@ def print_pending(data: dict) -> None:
               "  agent-sync pending --approve memory-sharing\n"
               "  agent-sync pending --keep memory-sharing")
     print("Unacknowledged recent warnings")
-    for warning in data["warnings"] or ["None"]:
+    lines = [*data["warnings"], *data["notes"]]
+    for warning in lines or ["None"]:
         print(f"  {warning}")
+
+
+def recent_warning_report(cfg: Config) -> tuple[list[str], list[str]]:
+    notes = []
+    if not cfg.log_file.exists():
+        notes.append(f"log missing (expected at {cfg.log_file})")
+    if not run_recorded(cfg):
+        notes.append("no run has been recorded")
+    log = Log(cfg.log_file, write=False)
+    warnings = WarningAcks(cfg.state_dir).unseen(log.recent_warnings(cfg.log_days, cfg.state_dir / LAST_RUN))
+    return warnings, notes
+
+
+def run_recorded(cfg: Config) -> bool:
+    stamp, record = cfg.state_dir / "last-run", cfg.state_dir / LAST_RUN
+    return ((stamp.exists() and not system.is_link(stamp))
+            or (record.is_file() and not system.is_link(record)))
 
 
 def status(as_json: bool = False) -> int:
@@ -809,10 +863,16 @@ def status(as_json: bool = False) -> int:
     stamp = cfg.state_dir / "last-run"
     warnings: list[str] = []
     entries = backups.folder_entries(cfg.state_dir / "backups", warnings.append)
+    recent, notes = recent_warning_report(cfg)
+    last_run = None
+    if stamp.exists() and not system.is_link(stamp):
+        last_run = local_time(stamp.stat().st_mtime)
     return show({
         "version": __version__, "source": cfg.source, "skill_packages": list(cfg.skill_packages),
-        "last_run": local_time(stamp.stat().st_mtime) if stamp.exists() else None,
+        "last_run": last_run,
         "log": str(cfg.log_file),
+        "log_missing": not cfg.log_file.exists(),
+        "run_recorded": run_recorded(cfg),
         "backups": {"mib": sum(size for _, _, size in entries) / backups.MIB,
                     "folders": sum(folder for _, folder, _ in entries),
                     "limit_mib": cfg.backup_max_mb, "limit_days": cfg.backup_days},
@@ -820,14 +880,25 @@ def status(as_json: bool = False) -> int:
         "agents": [{"id": agent, "command": TOOLS[agent].command,
                     "version": tools.version(TOOLS[agent].command, cfg.home)} for agent in cfg.agents],
         "warnings": warnings,
+        "recent_warnings": recent,
+        "notes": notes,
     }, as_json, print_status)
 
 
 def print_status(data: dict) -> None:
     print(f"agent-sync {data['version']}  source of truth: {data['source']}  "
           f"packages: {', '.join(data['skill_packages'])}")
-    print(f"last run: {datetime.fromisoformat(data['last_run']).ctime() if data['last_run'] else 'never'}")
+    if data["last_run"]:
+        print(f"last run: {datetime.fromisoformat(data['last_run']).ctime()}")
+    elif data["run_recorded"]:
+        print("last run: never")
+    else:
+        print("last run: no run has been recorded")
     print(f"log: {data['log']}")
+    for note in data["notes"]:
+        print(note)
+    for warning in data["recent_warnings"]:
+        print(f"WARN  {warning}")
     for warning in data["warnings"]:
         print(f"WARN  {warning}")
     count = data["backups"]["folders"]

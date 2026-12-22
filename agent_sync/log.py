@@ -20,6 +20,7 @@ RUN_END = re.compile(rf"^{LOG_STAMP} done  agent-sync finished[^\n]*$", re.MULTI
 FAILURE = re.compile(rf"^{LOG_STAMP} FAIL ", re.MULTILINE)
 ACK_AGE = 30 * 24 * 3600
 ACK_FILE = "acknowledged-warnings.json"
+LAST_RUN = "last-run.json"
 _VERSION = re.compile(r"\d+\.\d+(?:\.\d+)*")
 
 
@@ -56,6 +57,7 @@ class Log:
     def __init__(self, path: Path, echo: bool = False, write: bool = True):
         self.path, self.echo, self.write, self.kinds = path, echo, write, Counter()
         self.warnings: list[str] = []
+        self.failures: list[str] = []
         if write:
             path.parent.mkdir(parents=True, exist_ok=True)
             system.private_file(path)
@@ -63,7 +65,9 @@ class Log:
     def __call__(self, kind: str, message: str) -> None:
         if kind == "WARN":
             self.warnings.append(message)
-            message = message.replace("\n", "\n\t")
+        elif kind == "FAIL":
+            self.failures.append(message)
+        message = message.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\n\t")
         line = f"{datetime.now().strftime(STAMP)} {kind:<5} {message}"
         if self.write:
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | system.NOFOLLOW, 0o600)
@@ -73,13 +77,38 @@ class Log:
         if self.echo and kind != "WARN":
             print(line, file=sys.stdout, flush=True)
 
-    def recent_warnings(self, days: int) -> list[str]:
+    def recent_warnings(self, days: int, record: Path | None = None) -> list[str]:
         """Warnings from the latest finished run and anything logged since. A run repeats every warning that still
         holds, so an older run's warning that the latest run did not repeat has been resolved."""
+        recorded = self._record_warnings(record, days) if record is not None else None
+        if recorded is not None:
+            return list(dict.fromkeys([*recorded, *self._log_warnings_since(record, days)]))
+        logged = self._log_warnings(days)
+        return [] if logged is None else logged
+
+    def _record_warnings(self, record: Path, days: int) -> list[str] | None:
+        if system.is_link(record) or not record.is_file():
+            return None
+        data = system.read_json(record)
+        warnings, finished = data.get("warnings"), data.get("finished")
+        if not isinstance(warnings, list) or not all(isinstance(item, str) for item in warnings):
+            return None
+        if not isinstance(finished, str):
+            return None
+        try:
+            when = datetime.fromisoformat(finished)
+        except ValueError:
+            return None
+        now = datetime.now(when.tzinfo) if when.tzinfo else datetime.now()
+        if when < now - timedelta(days=days):
+            return []
+        return warnings
+
+    def _log_warnings(self, days: int) -> list[str] | None:
         try:
             text = self.path.read_text(encoding="utf-8-sig")
         except FileNotFoundError:
-            return []
+            return None
         # Start at the newest run without a failed check: a failed check may have missed repeating a warning.
         ends = [0, *(match.end() for match in RUN_END.finditer(text))]
         for start, end in reversed(list(pairwise(ends))):
@@ -88,6 +117,24 @@ class Log:
                 break
         cutoff = (datetime.now() - timedelta(days=days)).strftime(STAMP)
         return [match[2].replace("\n\t", "\n") for match in WARNING.finditer(text) if match[1] >= cutoff]
+
+    def _log_warnings_since(self, record: Path, days: int) -> list[str]:
+        data = system.read_json(record)
+        finished = data.get("finished")
+        if not isinstance(finished, str):
+            return []
+        try:
+            when = datetime.fromisoformat(finished)
+        except ValueError:
+            return []
+        stamp = (when.astimezone().replace(tzinfo=None) if when.tzinfo else when).strftime(STAMP)
+        try:
+            text = self.path.read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            return []
+        cutoff = (datetime.now() - timedelta(days=days)).strftime(STAMP)
+        return [match[2].replace("\n\t", "\n") for match in WARNING.finditer(text)
+                if match[1] >= cutoff and match[1] > stamp]
 
     @property
     def problems(self) -> int:
@@ -113,23 +160,38 @@ class Log:
 
     def prune(self, days: int, now: datetime | None = None, *, dry: bool = False) -> int:
         """Drop lines older than `days`. Rewrites the file in place (same inode, so a viewer keeps following)."""
-        if system.is_link(self.path):
-            self("WARN", f"skipped symlink {self.path}")
+        try:
+            fd = os.open(self.path, os.O_RDWR | system.NOFOLLOW)
+        except FileNotFoundError:
             return 0
-        if not self.path.is_file():
+        except OSError:
+            if system.is_link(self.path):
+                self("WARN", f"skipped symlink {self.path}")
             return 0
-        cutoff = ((now or datetime.now()) - timedelta(days=days)).strftime(STAMP)
-        lines = self.path.read_text(encoding="utf-8-sig").splitlines(keepends=True)
-        kept = []
-        retain = True
-        for line in lines:
-            if re.match(LOG_STAMP, line):
-                retain = line[:19] >= cutoff
-            if retain:
-                kept.append(line)
-        if not dry and len(kept) != len(lines):
-            with self.path.open("r+", encoding="utf-8", newline="\n") as f:
-                f.write("".join(kept))
-                f.truncate()
-                os.fsync(f.fileno())
-        return len(lines) - len(kept)
+        try:
+            chunks = []
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            lines = b"".join(chunks).decode("utf-8-sig").splitlines(keepends=True)
+            cutoff = ((now or datetime.now()) - timedelta(days=days)).strftime(STAMP)
+            kept = []
+            retain = True
+            for line in lines:
+                if re.match(LOG_STAMP, line):
+                    retain = line[:19] >= cutoff
+                if retain:
+                    kept.append(line)
+            if not dry and len(kept) != len(lines):
+                data = "".join(kept).encode("utf-8")
+                os.lseek(fd, 0, os.SEEK_SET)
+                written = 0
+                while written < len(data):
+                    written += os.write(fd, data[written:])
+                os.ftruncate(fd, len(data))
+                os.fsync(fd)
+            return len(lines) - len(kept)
+        finally:
+            os.close(fd)

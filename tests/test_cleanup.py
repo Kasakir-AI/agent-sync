@@ -138,8 +138,9 @@ def test_status_reports_backup_size_folder_count_and_limits(state, monkeypatch, 
     assert status["warnings"] == [f"skipped symlink {root / 'link'}"]
     assert status["skill_packages"] == ["owner/active"] and status["last_run"] is None
     assert status["agents"][0] == {"id": "claude", "command": "claude", "version": "test"}
-    assert set(status) == {"version", "source", "skill_packages", "last_run", "log", "backups",
-                           "schedule_installed", "agents", "warnings"}
+    assert set(status) == {"version", "source", "skill_packages", "last_run", "log", "log_missing",
+                           "run_recorded", "backups", "schedule_installed", "agents", "warnings",
+                           "recent_warnings", "notes"}
 
     (state.state_dir / "last-run").touch()
     assert cli.main(["status", "--json"]) == 0

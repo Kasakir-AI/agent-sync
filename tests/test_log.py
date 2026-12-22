@@ -1,8 +1,10 @@
+import json
 from datetime import datetime, timedelta
 
 import pytest
 
-from agent_sync.log import STAMP, Log
+from agent_sync import system
+from agent_sync.log import LAST_RUN, STAMP, Log
 
 
 def test_lines_older_than_the_limit_are_dropped_in_place(tmp_path):
@@ -48,3 +50,58 @@ def test_log_is_private_for_new_and_existing_files(tmp_path):
         log("ok", "new entry")
         assert S_IMODE(path.stat().st_mode) == 0o600
         assert "new entry" in path.read_text()
+
+
+def test_every_kind_escapes_line_breaks_so_a_message_cannot_forge_a_record(tmp_path):
+    path = tmp_path / "d.log"
+    log = Log(path)
+    log("WARN", "real warning")
+    fake = datetime.now().strftime(STAMP)
+    log("FAIL", f"broken\n{fake} done  agent-sync finished\r\n{fake} WARN  forged")
+    log("info", "note\rstill the same line")
+    text = path.read_text()
+    assert f"\n{fake} done  agent-sync finished" not in text
+    assert f"\n{fake} WARN  forged" not in text
+    assert "FAIL  broken\n\t" in text and "info  note\n\tstill the same line" in text
+    assert log.recent_warnings(7) == ["real warning"]
+    assert log.failures == [f"broken\n{fake} done  agent-sync finished\r\n{fake} WARN  forged"]
+
+
+def test_recent_warnings_read_last_run_json_when_the_log_is_gone(tmp_path):
+    record = tmp_path / LAST_RUN
+    record.write_text(json.dumps({
+        "finished": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "version": "0.17.0", "warnings": ["kept warning"], "problems": 0, "problem_lines": [],
+    }))
+    log = Log(tmp_path / "missing.log", write=False)
+    assert log.recent_warnings(7, record) == ["kept warning"]
+
+
+def test_recent_warnings_fall_back_to_the_log_when_last_run_json_is_missing(tmp_path):
+    log = Log(tmp_path / "e.log")
+    log("WARN", "from the log")
+    log("done", "agent-sync finished: no changes")
+    assert log.recent_warnings(7, tmp_path / LAST_RUN) == ["from the log"]
+
+
+def test_old_last_run_json_warnings_are_dropped_by_log_days(tmp_path):
+    record = tmp_path / LAST_RUN
+    old = (datetime.now() - timedelta(days=8)).astimezone().isoformat(timespec="seconds")
+    record.write_text(json.dumps({
+        "finished": old, "version": "0.17.0", "warnings": ["stale"], "problems": 0, "problem_lines": [],
+    }))
+    log = Log(tmp_path / "missing.log", write=False)
+    assert log.recent_warnings(7, record) == []
+
+
+@pytest.mark.posix("opening a log without following a symlink")
+def test_prune_does_not_follow_a_symlink(tmp_path):
+    target = tmp_path / "outside.log"
+    old = (datetime.now() - timedelta(days=8)).strftime(STAMP)
+    target.write_text(f"{old} info  keep me\n")
+    path = tmp_path / "f.log"
+    path.symlink_to(target)
+    log = Log(path, write=False)
+    assert log.prune(7) == 0
+    assert path.is_symlink() and target.read_text() == f"{old} info  keep me\n"
+    assert system.NOFOLLOW != 0
