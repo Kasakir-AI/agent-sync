@@ -14,8 +14,10 @@ import getpass
 import os
 import platform
 import shlex
+import stat
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -231,6 +233,23 @@ rem Double-click to run the upkeep now, with every step on screen.
 """
 
 
+def write_regular(path: Path, text: str, *, encoding: str = "utf-8", newline: str = "\n",
+                  mode: int = 0o644) -> None:
+    """Replace `path` with `text`. A symlink or anything that is not a regular file is refused."""
+    if system.is_link(path) or (path.exists() and not path.is_file()):
+        raise SystemExit(f"{path} is not a regular file")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding=encoding, newline=newline) as file:
+            file.write(text)
+        os.chmod(temp, mode)
+        system.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> str | None:
     """Put the launcher on the Desktop, or rewrite it when this version writes it differently.
     Returns a change line, a "WARN ..." line when a file agent-sync did not make has its name, or None."""
@@ -247,12 +266,27 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
         # A new file renamed over the old one, never the old one rewritten: the launcher may be the script running
         # this, and bash goes on reading the file it opened, so it must stay as it was until bash is done.
         new = p.with_name(p.name + ".new")
+        if system.is_link(new) or new.exists():
+            if new.is_dir() and not system.is_link(new):
+                raise SystemExit(f"{new} is not a regular file")
+            new.unlink()
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | system.NOFOLLOW
+        fd = os.open(new, flags, 0o755)
         try:
-            new.write_text(text, encoding="utf-8", newline="\r\n" if system.WINDOWS else "\n")
+            ending = "\r\n" if system.WINDOWS else "\n"
+            data = text.replace("\n", ending).encode("utf-8")
+            os.write(fd, data)
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o755)
+        finally:
+            os.close(fd)
+        if not hasattr(os, "fchmod"):
             new.chmod(0o755)
+        try:
             system.replace(new, p)
         finally:
-            new.unlink(missing_ok=True)
+            if system.is_link(new) or new.exists():
+                new.unlink()
     return f"{verb} the Desktop launcher {p}"
 
 
@@ -276,6 +310,46 @@ def refresh_task(home: Path, dry: bool = False, path: str | None = None) -> str 
     return f"{'would update' if dry else 'updated'} the Task Scheduler task {TASK}"
 
 
+def refresh_unix(home: Path, state_dir: Path, dry: bool = False, path: str | None = None) -> str | None:
+    """Rewrite the launchd plist or systemd units when this version writes them differently. Only an installed
+    schedule with the agent-sync program on `path` is rewritten. Reloads the scheduler only when a file changed."""
+    if command(path)[1] is not None or not installed(home):
+        return None
+    if system.SCHEDULER == "launchd":
+        p = plist_path(home)
+        if system.is_link(p) or not p.is_file():
+            return f"WARN  {p} is not a regular file; left alone"
+        wanted = plist(state_dir / OUTPUT_FILE)
+        if p.read_text(encoding="utf-8-sig") == wanted:
+            return None
+        if not dry:
+            backups.save(p)
+            write_regular(p, wanted)
+            _launchd_load(home)
+        return f"{'would update' if dry else 'updated'} the launchd agent {LABEL}"
+    if system.SCHEDULER == "systemd":
+        folder = systemd_dir(home)
+        units = systemd_units()
+        changed = False
+        for name, text in units.items():
+            target = folder / name
+            if system.is_link(target) or (target.exists() and not target.is_file()):
+                return f"WARN  {target} is not a regular file; left alone"
+            if not target.is_file() or target.read_text(encoding="utf-8-sig") != text:
+                changed = True
+        if not changed:
+            return None
+        if not dry:
+            for name, text in units.items():
+                target = folder / name
+                if target.is_file():
+                    backups.save(target)
+                write_regular(target, text)
+            subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+        return f"{'would update' if dry else 'updated'} the systemd user timer agent-sync"
+    return None
+
+
 class Backend(NamedTuple):
     """One scheduler: put the schedule in place (returning what to tell the user), remove it, and whether it is in
     place."""
@@ -284,17 +358,36 @@ class Backend(NamedTuple):
     installed: Callable[[Path], bool]
 
 
+def _launchd_output(path: Path) -> None:
+    """Keep the scheduled run's output in a regular file only the user can read. A link is replaced, never followed."""
+    if system.is_link(path) or (path.exists() and not path.is_file()):
+        if path.is_dir() and not system.is_link(path):
+            raise SystemExit(f"{path} is not a regular file")
+        path.unlink()
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | system.NOFOLLOW, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise SystemExit(f"{path} is not a regular file")
+        os.fchmod(fd, 0o600)
+    finally:
+        os.close(fd)
+
+
+def _launchd_load(home: Path) -> None:
+    p = plist_path(home)
+    domain = f"gui/{os.getuid()}"
+    subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
+    subprocess.run(["launchctl", "bootstrap", domain, str(p)], check=True)
+
+
 def _launchd_install(home: Path, state_dir: Path) -> list[str]:
     p = plist_path(home)
     p.parent.mkdir(parents=True, exist_ok=True)
     state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     state_dir.chmod(0o700)
-    (state_dir / OUTPUT_FILE).touch(mode=0o600)    # launchd creates it world-readable otherwise
-    (state_dir / OUTPUT_FILE).chmod(0o600)
-    p.write_text(plist(state_dir / OUTPUT_FILE), encoding="utf-8", newline="\n")
-    domain = f"gui/{os.getuid()}"
-    subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
-    subprocess.run(["launchctl", "bootstrap", domain, str(p)], check=True)
+    _launchd_output(state_dir / OUTPUT_FILE)    # launchd creates it world-readable otherwise
+    write_regular(p, plist(state_dir / OUTPUT_FILE))
+    _launchd_load(home)
     return [f"Scheduled: {p} (hourly and at login)"]
 
 
@@ -310,7 +403,7 @@ def _systemd_install(home: Path, _state_dir: Path) -> list[str]:
     d = systemd_dir(home)
     d.mkdir(parents=True, exist_ok=True)
     for name, text in systemd_units().items():
-        (d / name).write_text(text, encoding="utf-8", newline="\n")
+        write_regular(d / name, text)
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
     subprocess.run(["systemctl", "--user", "enable", "--now", "agent-sync.timer"], check=True)
     return [f"Scheduled: {d}/agent-sync.timer (hourly and after login). "
@@ -333,13 +426,19 @@ def _task_install(home: Path, _state_dir: Path, path: str | None = None) -> list
     p = task_path(home)
     p.parent.mkdir(parents=True, exist_ok=True)
     new = p.with_name("task.new.xml")
-    new.write_text(task(path), encoding="utf-16", newline="\n")     # schtasks refuses a UTF-8 file
+    if system.is_link(new) or new.exists():
+        if new.is_dir() and not system.is_link(new):
+            raise SystemExit(f"{new} is not a regular file")
+        new.unlink()
+    write_regular(new, task(path), encoding="utf-16")     # schtasks refuses a UTF-8 file
     made = subprocess.run(["schtasks", "/Create", "/TN", TASK, "/XML", str(new), "/F"], capture_output=True,
                           encoding="utf-8", errors="replace")
     if made.returncode:
         new.unlink(missing_ok=True)
         raise SystemExit(f"Task Scheduler refused the task: {(made.stderr or made.stdout).strip()}")
     try:
+        if system.is_link(p) or (p.exists() and not p.is_file()):
+            raise SystemExit(f"{p} is not a regular file")
         system.replace(new, p)          # retries while another program, such as a virus scanner, holds the file
     finally:
         new.unlink(missing_ok=True)

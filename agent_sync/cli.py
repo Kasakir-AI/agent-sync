@@ -377,8 +377,10 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
     if cfg.launcher and schedule.LAUNCHER:
         guarded(log, "Desktop launcher",
                 lambda: log.lines(filter(None, [schedule.refresh_launcher(home, dry, tools.PATH)])))
-    if system.SCHEDULER == "task-scheduler":
-        guarded(log, "schedule", lambda: log.lines(filter(None, [schedule.refresh_task(home, dry, tools.PATH)])))
+    if system.SCHEDULER:
+        guarded(log, "schedule", lambda: log.lines(filter(None, [
+            schedule.refresh_task(home, dry, tools.PATH) if system.SCHEDULER == "task-scheduler"
+            else schedule.refresh_unix(home, cfg.state_dir, dry, tools.PATH)])))
     if cfg.skills_cli:          # empty: no skills CLI release is known this run
         guarded(log, "skill packages", lambda: sync_packages(cfg, log, work, dry), "skill", "agent")
         guarded(log, "skills update", lambda: update_skills(cfg, log, work, dry))

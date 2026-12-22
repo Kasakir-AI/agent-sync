@@ -170,9 +170,14 @@ def test_google_setup_and_update_routes(tmp_path, monkeypatch):
 
     def sh(args, *a, **kw):
         calls.append(args)
-        return 0, "gemini-cli" if args[:2] == ["brew", "outdated"] else "1.0"
+        return 0, "1.0"
+
+    def raw(args, timeout=120, **kwargs):
+        calls.append(args)
+        return "gemini-cli" if args[:2] == ["brew", "outdated"] else ""
 
     monkeypatch.setattr(tools, "sh", sh)
+    monkeypatch.setattr(tools, "raw", raw)
     def log(*_):
         return None
     tools.update_clis(log, cfg)

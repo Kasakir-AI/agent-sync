@@ -109,12 +109,20 @@ def run_update_self(monkeypatch, kind, where, outdated=""):
 
     def sh(args, timeout=900, cwd=None):
         calls.append(args)
-        if args[:2] == ["brew", "outdated"]:
-            return 0, outdated
         if args[-1] == "--version":
             return 0, "agent-sync 9.9.9"
         return 0, ""
+
+    previous_raw = tools.raw
+
+    def raw(args, timeout=120, **kwargs):
+        if args[:2] == ["brew", "outdated"]:
+            calls.append(args)
+            return outdated
+        return previous_raw(args, timeout=timeout, **kwargs)
+
     monkeypatch.setattr(tools, "sh", sh)
+    monkeypatch.setattr(tools, "raw", raw)
     upgraded = tools.update_self(lambda kind, text: lines.append(f"{kind} {text}"))
     return upgraded, calls, lines
 
@@ -332,6 +340,67 @@ def test_plannotator_dry_run_only_says_what_would_run(tmp_path, monkeypatch):
     calls, lines = plannotator_run(tmp_path, monkeypatch, Config(home=tmp_path), dry=True)
     assert ["plannotator", "update"] not in calls
     assert lines == [("dry", "would run: plannotator update  (plannotator update)")]
+
+
+def test_homebrew_warnings_on_stderr_do_not_hide_an_outdated_package(monkeypatch):
+    warning = "Warning: " + ("x" * 220)
+
+    def command(args, timeout, cwd):
+        if args[:2] == ["brew", "outdated"]:
+            return 1, warning[-200:], "agent-sync\n"
+        return 0, "", ""
+
+    monkeypatch.setattr(tools, "_command", command)
+    assert "agent-sync" not in tools.sh(["brew", "outdated", "--formula", "agent-sync"])[1]
+    assert "agent-sync" in tools.raw(["brew", "outdated", "--formula", "agent-sync"], ok_codes=(0, 1))
+    upgraded, calls, lines = run_update_self(monkeypatch, "homebrew", "/opt/homebrew", outdated="agent-sync\n")
+    assert upgraded and ["brew", "upgrade", "--formula", "agent-sync"] in calls
+
+
+def git_config(folder, url):
+    git = folder / ".git"
+    git.mkdir(parents=True)
+    (git / "config").write_text(f'[remote "origin"]\n\turl = {url}\n')
+
+
+def test_checkout_refreshes_only_a_matching_package_clone(tmp_path, monkeypatch):
+    dest = tmp_path / "team__one"
+    dest.mkdir()
+    git_config(dest, "https://github.com/team/one.git")
+    calls = []
+    monkeypatch.setattr(tools, "sh", lambda args, timeout=900, cwd=None: calls.append(args) or (0, ""))
+    assert tools.checkout("team/one", dest) == (0, "")
+    assert calls[0][:4] == ["git", "-C", str(dest), "fetch"]
+    assert calls[1][-2:] == ["--hard", "origin/HEAD"]
+
+
+def test_checkout_reclones_when_origin_or_git_dir_is_wrong(tmp_path, monkeypatch):
+    dest = tmp_path / "team__one"
+    dest.mkdir()
+    git_config(dest, "https://github.com/other/repo.git")
+    (dest / "keep-me").write_text("no")
+    calls = []
+
+    def sh(args, timeout=900, cwd=None):
+        calls.append(args)
+        if args[:2] == ["git", "clone"]:
+            Path(args[-1]).mkdir()
+        return 0, ""
+
+    monkeypatch.setattr(tools, "sh", sh)
+    assert tools.checkout("team/one", dest) == (0, "")
+    assert not (dest / "keep-me").exists()
+    assert calls[-1][:3] == ["git", "clone", "-q"]
+
+    dest2 = tmp_path / "team__two"
+    dest2.mkdir()
+    outside = tmp_path / "outside.git"
+    outside.mkdir()
+    (dest2 / ".git").symlink_to(outside, target_is_directory=True)
+    calls.clear()
+    assert tools.checkout("team/two", dest2) == (0, "")
+    assert not dest2.is_symlink() and not (dest2 / ".git").is_symlink()
+    assert calls[-1][:3] == ["git", "clone", "-q"]
 
 
 def test_plannotator_runs_your_own_command_from_the_config(tmp_path, monkeypatch):

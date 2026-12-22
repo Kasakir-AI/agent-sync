@@ -404,3 +404,90 @@ def test_a_folder_argument_follows_the_move_of_the_script(tmp_path):
         f'[mcp_servers.repl]\ncommand = "node"\nargs = [{q(new / "run.js")}, "--cwd", {q(new)}]\n')
     assert [line.split(" (")[0] for line in writes.repair_mcp(tmp_path, Config(home=tmp_path))] == [
         "updated ~/.cursor/mcp.json"]
+
+
+def moved_uv_tool(tmp_path):
+    """uv --directory named a checkout that moved from ~/tool to ~/Projects/tool. The parent of ~/tool still exists."""
+    new = tmp_path / "Projects/tool"
+    new.mkdir(parents=True)
+    old = tmp_path / "tool"
+    return old, new
+
+
+def uv_entry(folder, flag="--directory", joined=False):
+    args = [f"{flag}={folder}", "run", "kas-mcp"] if joined else [flag, str(folder), "run", "kas-mcp"]
+    return {"command": "uv", "args": args}
+
+
+def write_uv_copies(tmp_path, claude, cursor, codex):
+    (tmp_path / ".claude.json").write_text(json.dumps({"mcpServers": {"kas": claude}}))
+    (tmp_path / ".cursor").mkdir(exist_ok=True)
+    (tmp_path / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"kas": cursor}}))
+    (tmp_path / ".codex").mkdir(exist_ok=True)
+    args = ", ".join(q(arg) for arg in codex["args"])
+    (tmp_path / ".codex/config.toml").write_text(
+        f'[mcp_servers.kas]\ncommand = {q(codex["command"])}\nargs = [{args}]\n')
+
+
+@pytest.mark.parametrize(("flag", "joined"), [
+    ("--directory", False), ("--directory", True), ("--project", False), ("--project", True),
+    ("--cwd", False), ("-C", False),
+])
+def test_a_moved_folder_named_only_by_a_folder_flag_is_stale(tmp_path, flag, joined):
+    old, new = moved_uv_tool(tmp_path)
+    stale, working = uv_entry(old, flag, joined), uv_entry(new, flag, joined)
+    assert review.missing_paths(stale) == (str(old),)
+    assert review.missing_paths(working) == ()
+    write_uv_copies(tmp_path, working, stale, working)
+    cfg = Config(home=tmp_path)
+    dry = writes.repair_mcp(tmp_path, cfg, dry=True)
+    assert [line.split(" (")[0] for line in dry] == ["would update ~/.cursor/mcp.json"]
+    assert json.loads((tmp_path / ".cursor/mcp.json").read_text())["mcpServers"]["kas"] == stale
+    lines = writes.repair_mcp(tmp_path, cfg)
+    assert [line.split(" (")[0] for line in lines] == ["updated ~/.cursor/mcp.json"]
+    repaired = json.loads((tmp_path / ".cursor/mcp.json").read_text())["mcpServers"]["kas"]
+    assert repaired["command"] == "uv" and repaired["args"] == working["args"]
+
+
+def test_a_folder_flag_in_the_middle_of_the_arguments_is_repaired(tmp_path):
+    old, new = moved_uv_tool(tmp_path)
+    stale = {"command": "uv", "args": ["run", "--directory", str(old), "kas-mcp"]}
+    working = {"command": "uv", "args": ["run", "--directory", str(new), "kas-mcp"]}
+    write_uv_copies(tmp_path, working, stale, working)
+    assert writes.repair_mcp(tmp_path, Config(home=tmp_path))
+    repaired = json.loads((tmp_path / ".cursor/mcp.json").read_text())["mcpServers"]["kas"]
+    assert repaired["args"] == working["args"]
+
+
+def test_a_folder_flag_whose_folder_still_exists_is_left_alone(tmp_path):
+    old, new = moved_uv_tool(tmp_path)
+    old.mkdir()
+    write_uv_copies(tmp_path, uv_entry(new), uv_entry(old), uv_entry(new))
+    before = (tmp_path / ".cursor/mcp.json").read_bytes()
+    assert writes.repair_mcp(tmp_path, Config(home=tmp_path)) == []
+    assert (tmp_path / ".cursor/mcp.json").read_bytes() == before
+    assert review.missing_paths(uv_entry(old)) == ()
+
+
+def test_a_missing_log_beside_a_folder_flag_is_not_stale(tmp_path):
+    _, new = moved_uv_tool(tmp_path)
+    (tmp_path / "logs").mkdir()
+    value = {"command": "uv", "args": ["--directory", str(new), "run", "kas-mcp"],
+             "env": {"LOG_FILE": str(tmp_path / "logs/new.log")}}
+    assert review.missing_paths(value) == ()
+
+
+def test_a_moved_folder_flag_with_no_working_copy_is_left_alone(tmp_path):
+    old, _ = moved_uv_tool(tmp_path)
+    write_uv_copies(tmp_path, uv_entry(old), uv_entry(old), uv_entry(old))
+    before = (tmp_path / ".cursor/mcp.json").read_bytes()
+    assert writes.repair_mcp(tmp_path, Config(home=tmp_path)) == []
+    assert (tmp_path / ".cursor/mcp.json").read_bytes() == before
+
+
+def test_a_folder_flag_repair_does_not_rewrite_the_interpreter(tmp_path):
+    old, new = moved_uv_tool(tmp_path)
+    write_uv_copies(tmp_path, uv_entry(new), uv_entry(old), uv_entry(new))
+    writes.repair_mcp(tmp_path, Config(home=tmp_path))
+    repaired = json.loads((tmp_path / ".cursor/mcp.json").read_text())["mcpServers"]["kas"]
+    assert repaired["command"] == "uv"

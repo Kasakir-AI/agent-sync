@@ -325,9 +325,14 @@ def test_grok_setup_update_and_membership(tmp_path, monkeypatch, capsys):
 
     def sh(args, *a, **kw):
         calls.append(args)
-        return 0, "grok-build" if args[:2] == ["brew", "outdated"] else "1.0"
+        return 0, "1.0"
+
+    def raw(args, timeout=120, **kwargs):
+        calls.append(args)
+        return "grok-build" if args[:2] == ["brew", "outdated"] else ""
 
     monkeypatch.setattr(tools, "sh", sh)
+    monkeypatch.setattr(tools, "raw", raw)
     tools.update_clis(lambda *_: None, cfg)
     tools.update_plugins(lambda *_: None, home=tmp_path, enabled=["grok"])
     assert ["brew", "upgrade", "--cask", "grok-build"] in calls

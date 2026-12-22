@@ -290,22 +290,48 @@ def portable(server: dict) -> dict | None:
 
 
 SEPARATOR = f"[{re.escape(system.SEPARATORS)}]"     # one character that ends a folder's name
+FOLDER_FLAGS = ("--directory", "--project", "--cwd", "-C")
+
+
+def folder_flag_values(args: list[str]) -> set[str]:
+    """Absolute paths given as the value of a flag that names a folder (`--directory`, `--project`, `--cwd`, `-C`)."""
+    values: set[str] = set()
+    take = False
+    for arg in args:
+        if take:
+            take = False
+            if system.absolute(arg):
+                values.add(arg)
+            continue
+        if arg in FOLDER_FLAGS:
+            take = True
+            continue
+        for flag in FOLDER_FLAGS:
+            prefix = flag + "="
+            if arg.startswith(prefix) and system.absolute(arg[len(prefix):]):
+                values.add(arg[len(prefix):])
+                break
+    return values
 
 
 def missing_paths(server: dict) -> tuple[str, ...]:
-    """The paths a stdio server names whose program or folder is gone: its command, or a path in its arguments or
-    environment whose folder no longer exists. That is a copy made before the tool that owns the server moved it
-    (an app update renames a versioned folder). A missing file in a folder that exists may be one the server
-    creates, such as a log, so it does not count."""
+    """The paths a stdio server names whose program or folder is gone: its command, a folder flag's value, a path
+    in its arguments or environment whose folder no longer exists, or a bare argument that ends in a separator.
+    That is a copy made before the tool that owns the server moved it (an app update renames a versioned folder).
+    A missing file in a folder that exists may be one the server creates, such as a log, so it does not count."""
     if "command" not in server:
         return ()
+    folders = folder_flag_values(server["args"])
+    folders.update(text for text in server["args"]
+                   if system.absolute(text) and text[-1:] in system.SEPARATORS)
     found = []
     for text in [server["command"], *server["args"], *server.get("env", {}).values()]:
         if system.absolute(text) and os.path.exists(text):
             continue
         found += text.split(os.pathsep) if system.absolute(text) else system.ABSOLUTE.findall(text)
     return tuple(path for path in dict.fromkeys(found) if system.absolute(path) and not os.path.exists(path)
-                 and (path == server["command"] or not os.path.isdir(os.path.dirname(path))))
+                 and (path == server["command"] or path in folders or path.rstrip("/\\") in folders
+                      or not os.path.isdir(os.path.dirname(path))))
 
 
 VERSION = re.compile(r"\d+(?:\.\d+)+")

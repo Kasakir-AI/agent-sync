@@ -13,7 +13,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import NamedTuple
 
-from . import DISTRIBUTION, __version__, backups, mcp, pending, streaks, system, upgrades
+from . import DISTRIBUTION, __version__, backups, cleanup, mcp, pending, streaks, system, upgrades
 from .registry import DEFAULT_AGENTS, TOOLS, Tool, inside
 from .upgrades import UpdateState
 
@@ -74,9 +74,13 @@ def capture(args: list[str], timeout: int = 120) -> tuple[int | None, str, str]:
 
 def checkout(package: str, dest: Path) -> tuple[int, str]:
     """A shallow clone of a GitHub skill package (owner/repo), refreshed every run."""
-    if (dest / ".git").is_dir():
-        code, out = sh(["git", "-C", str(dest), "fetch", "-q", "--depth", "1", "origin"])
-        return (code, out) if code else sh(["git", "-C", str(dest), "reset", "-q", "--hard", "origin/HEAD"])
+    if dest.exists() or system.is_link(dest):
+        if dest.is_dir() and not system.is_link(dest) and cleanup.is_package_checkout(dest):
+            code, out = sh(["git", "-C", str(dest), "fetch", "-q", "--depth", "1", "origin"])
+            return (code, out) if code else sh(["git", "-C", str(dest), "reset", "-q", "--hard", "origin/HEAD"])
+        if system.is_link(dest) or not dest.is_dir():
+            return 1, f"{dest} is not a package checkout"
+        system.remove_tree(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     return sh(["git", "clone", "-q", "--depth", "1", f"https://github.com/{package}.git", str(dest)])
 
@@ -349,7 +353,7 @@ def update_clis(log, cfg, dry: bool = False, *, state: UpdateState | None = None
             if brew:
                 refresh_brew(log, dry, state)
             greedy = ["--greedy"] if kind == "cask" else []
-            outdated = sh(["brew", "outdated", f"--{kind}", *greedy, name], timeout=300)[1]
+            outdated = raw(["brew", "outdated", f"--{kind}", *greedy, name], timeout=300, ok_codes=(0, 1))
             if name in outdated:
                 act(log, dry, f"{cmd} upgrade", ["brew", "upgrade", f"--{kind}", name])
             else:
@@ -681,7 +685,7 @@ def update_self(log, dry: bool = False, *, state: UpdateState | None = None) -> 
             log("skip", f"agent-sync comes from Homebrew in {where}, which another account owns; update it there")
             return False
         refresh_brew(log, dry, state or UpdateState())
-        if "agent-sync" not in sh(["brew", "outdated", "--formula", "agent-sync"], timeout=300)[1]:
+        if "agent-sync" not in raw(["brew", "outdated", "--formula", "agent-sync"], timeout=300, ok_codes=(0, 1)):
             log("ok", f"agent-sync {before} is current (Homebrew)")
             return False
         args = ["brew", "upgrade", "--formula", "agent-sync"]

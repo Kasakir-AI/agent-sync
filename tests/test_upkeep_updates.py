@@ -548,8 +548,8 @@ def test_run_shares_brew_refresh_and_updates_npm_after_node(tmp_path, monkeypatc
     })
     npm_releases(commands.output, {"npm": ("11.0.0", {"11.0.0": SETTLED, "11.1.0": SETTLED}),
                                    "npm-mcp": ("1.0.0", {"1.0.0": SETTLED, "1.1.0": SETTLED})})
-    commands.responses[("brew", "outdated", "--cask", "--greedy", "cursor-cli")] = (1, "cursor-cli")
-    commands.responses[("brew", "outdated", "--formula", "agent-sync")] = (1, "agent-sync")
+    commands.output[("brew", "outdated", "--cask", "--greedy", "cursor-cli")] = "cursor-cli\n"
+    commands.output[("brew", "outdated", "--formula", "agent-sync")] = "agent-sync\n"
     assert cli.run(force=True, echo=False, dry=True) == 0
     assert not any(args[0] in ("brew", "npm") and args[1] != "outdated" for args in commands.ran)
     for _ in range(2):

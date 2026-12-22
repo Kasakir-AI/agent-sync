@@ -268,3 +268,105 @@ def test_a_launcher_that_is_running_keeps_reading_the_version_it_started_with(tm
         assert schedule.refresh_launcher(tmp_path, path="").startswith("updated")
         assert first + running.read() == old.replace(b"agent-sync rewrites", b"agent-sync re-writes")
     assert p.read_bytes() == old and not p.with_name(p.name + ".new").exists()
+
+
+@pytest.mark.macos("launchd")
+def test_install_refuses_a_plist_that_is_not_a_regular_file(tmp_path, monkeypatch):
+    target = tmp_path / "elsewhere.plist"
+    target.write_text("keep\n")
+    plist = schedule.plist_path(tmp_path)
+    plist.parent.mkdir(parents=True)
+    plist.symlink_to(target)
+    monkeypatch.setattr(schedule.system, "SCHEDULER", "launchd")
+    monkeypatch.setattr(schedule.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0))
+    with pytest.raises(SystemExit, match="not a regular file"):
+        schedule.install(tmp_path, tmp_path / "state")
+    assert target.read_text() == "keep\n" and plist.is_symlink()
+
+
+@pytest.mark.macos("launchd")
+def test_install_replaces_a_symlinked_launchd_output_file(tmp_path, monkeypatch):
+    from stat import S_IMODE
+
+    state = tmp_path / "state"
+    state.mkdir()
+    outside = tmp_path / "outside.log"
+    outside.write_text("secret\n")
+    outside.chmod(0o644)
+    (state / schedule.OUTPUT_FILE).symlink_to(outside)
+    monkeypatch.setattr(schedule.system, "SCHEDULER", "launchd")
+    monkeypatch.setattr(schedule.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0))
+    schedule.install(tmp_path, state)
+    log = state / schedule.OUTPUT_FILE
+    assert not log.is_symlink() and log.is_file()
+    assert S_IMODE(log.stat().st_mode) == 0o600
+    assert outside.read_text() == "secret\n" and S_IMODE(outside.stat().st_mode) == 0o644
+
+
+@pytest.mark.macos("the Desktop launcher")
+def test_launcher_staging_does_not_follow_a_symlink(tmp_path):
+    schedule.refresh_launcher(tmp_path, path="")
+    p = schedule.launcher_path(tmp_path)
+    p.write_bytes(p.read_bytes().replace(b"agent-sync rewrites", b"agent-sync re-writes"))
+    outside = tmp_path / "outside.command"
+    outside.write_text("keep\n")
+    outside.chmod(0o644)
+    staged = p.with_name(p.name + ".new")
+    staged.symlink_to(outside)
+    assert schedule.refresh_launcher(tmp_path, path="").startswith("updated")
+    assert outside.read_text() == "keep\n" and outside.stat().st_mode & 0o777 == 0o644
+    assert not staged.exists() and p.stat().st_mode & 0o111
+
+
+@pytest.mark.macos("launchd")
+def test_a_run_rewrites_a_launchd_plist_an_older_version_wrote(tmp_path, monkeypatch):
+    state = tmp_path / "state"
+    monkeypatch.setattr(schedule.system, "SCHEDULER", "launchd")
+    loaded = []
+
+    def run(args, **kwargs):
+        loaded.append(args)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(schedule.subprocess, "run", run)
+    monkeypatch.setattr(schedule, "command", lambda path=None: (["/opt/homebrew/bin/agent-sync"], None))
+    assert schedule.refresh_unix(tmp_path, state) is None
+    schedule.install(tmp_path, state)
+    loaded.clear()
+    assert schedule.refresh_unix(tmp_path, state) is None
+    plist = schedule.plist_path(tmp_path)
+    plist.write_text(plist.read_text().replace("3600", "60"))
+    before = plist.read_text()
+    assert schedule.refresh_unix(tmp_path, state, dry=True) == f"would update the launchd agent {schedule.LABEL}"
+    assert plist.read_text() == before and loaded == []
+    assert schedule.refresh_unix(tmp_path, state) == f"updated the launchd agent {schedule.LABEL}"
+    assert "3600" in plist.read_text() and any(args[:2] == ["launchctl", "bootstrap"] for args in loaded)
+    loaded.clear()
+    assert schedule.refresh_unix(tmp_path, state) is None and loaded == []
+    monkeypatch.setattr(schedule, "command", lambda path=None: (["python", "-m", "agent_sync"], "/src"))
+    plist.write_text(plist.read_text().replace("3600", "60"))
+    assert schedule.refresh_unix(tmp_path, state) is None
+
+
+@pytest.mark.linux("systemd")
+def test_a_run_rewrites_systemd_units_an_older_version_wrote(tmp_path, monkeypatch):
+    monkeypatch.setattr(schedule.system, "SCHEDULER", "systemd")
+    reloads = []
+
+    def run(args, **kwargs):
+        reloads.append(args)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(schedule.subprocess, "run", run)
+    monkeypatch.setattr(schedule, "command", lambda path=None: (["/usr/bin/agent-sync"], None))
+    assert schedule.refresh_unix(tmp_path, tmp_path / "state") is None
+    schedule.install(tmp_path, tmp_path / "state")
+    reloads.clear()
+    assert schedule.refresh_unix(tmp_path, tmp_path / "state") is None
+    timer = schedule.systemd_dir(tmp_path) / "agent-sync.timer"
+    timer.write_text(timer.read_text().replace("1h", "2h"))
+    assert schedule.refresh_unix(tmp_path, tmp_path / "state", dry=True) == (
+        "would update the systemd user timer agent-sync")
+    assert "2h" in timer.read_text() and reloads == []
+    assert schedule.refresh_unix(tmp_path, tmp_path / "state") == "updated the systemd user timer agent-sync"
+    assert "1h" in timer.read_text() and ["systemctl", "--user", "daemon-reload"] in reloads
