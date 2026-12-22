@@ -355,6 +355,11 @@ def test_a_run_rewrites_a_launchd_plist_an_older_version_wrote(tmp_path, monkeyp
     plist = schedule.plist_path(tmp_path)
     plist.write_text(plist.read_text().replace("3600", "60"))
     before = plist.read_text()
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    monkeypatch.setenv("XPC_SERVICE_NAME", schedule.LABEL)     # inside the launchd job: a reload would stop it
+    assert schedule.refresh_unix(tmp_path, state) is None
+    assert plist.read_text() == before and loaded == []
+    monkeypatch.delenv("XPC_SERVICE_NAME")
     assert schedule.refresh_unix(tmp_path, state, dry=True) == f"would update the launchd agent {schedule.LABEL}"
     assert plist.read_text() == before and loaded == []
     assert schedule.refresh_unix(tmp_path, state) == f"updated the launchd agent {schedule.LABEL}"

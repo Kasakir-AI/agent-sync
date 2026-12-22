@@ -274,12 +274,13 @@ def refresh_launcher(home: Path, dry: bool = False, path: str | None = None) -> 
             if new.is_dir() and not system.is_link(new):
                 raise SystemExit(f"{new} is not a regular file")
             new.unlink()
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | system.NOFOLLOW
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | system.NOFOLLOW | getattr(os, "O_BINARY", 0)
         fd = os.open(new, flags, 0o755)
         try:
             ending = "\r\n" if system.WINDOWS else "\n"
             data = text.replace("\n", ending).encode("utf-8")
-            os.write(fd, data)
+            while data:
+                data = data[os.write(fd, data):]
             if hasattr(os, "fchmod"):
                 os.fchmod(fd, 0o755)
         finally:
@@ -320,6 +321,8 @@ def refresh_unix(home: Path, state_dir: Path, dry: bool = False, path: str | Non
     if command(path)[1] is not None or not installed(home):
         return None
     if system.SCHEDULER == "launchd":
+        if started_this_run():      # reloading launchd here would stop this very run; a run from a terminal does it
+            return None
         p = plist_path(home)
         if system.is_link(p) or not p.is_file():
             return f"WARN  {p} is not a regular file; left alone"

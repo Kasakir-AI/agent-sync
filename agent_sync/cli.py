@@ -339,7 +339,7 @@ def ask_once(cfg: Config, log: Log, dry: bool, stack: ExitStack, setting: str, k
         log("info", f"Would ask: {choice.question} [y/N]")
         return
     if not notify.in_terminal():
-        log(*waiting)
+        log("info", waiting[1])     # asked once this run has finished
         if asks is not None:
             asks.append((log, setting, key, choice, waiting))
         else:
@@ -918,6 +918,9 @@ def status(as_json: bool = False) -> int:
     last_run = None
     if stamp.exists() and not system.is_link(stamp):
         last_run = local_time(stamp.stat().st_mtime)
+    elif not system.is_link(record := cfg.state_dir / LAST_RUN):
+        finished = system.read_json(record).get("finished")
+        last_run = finished if isinstance(finished, str) else None
     return show({
         "version": __version__, "source": cfg.source, "skill_packages": list(cfg.skill_packages),
         "last_run": last_run,
@@ -941,8 +944,6 @@ def print_status(data: dict) -> None:
           f"packages: {', '.join(data['skill_packages'])}")
     if data["last_run"]:
         print(f"last run: {datetime.fromisoformat(data['last_run']).ctime()}")
-    elif data["run_recorded"]:
-        print("last run: never")
     else:
         print("last run: no run has been recorded")
     print(f"log: {data['log']}")

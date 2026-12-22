@@ -199,7 +199,7 @@ class Log:
     def prune(self, days: int, now: datetime | None = None, *, dry: bool = False) -> int:
         """Drop lines older than `days`. Rewrites the file in place (same inode, so a viewer keeps following)."""
         try:
-            fd = os.open(self.path, os.O_RDWR | system.NOFOLLOW)
+            fd = os.open(self.path, os.O_RDWR | system.NOFOLLOW | getattr(os, "O_BINARY", 0))
         except FileNotFoundError:
             return 0
         except OSError:
