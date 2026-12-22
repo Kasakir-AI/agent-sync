@@ -127,3 +127,17 @@ def test_upkeep_refuses_a_symlinked_last_run_stamp(upkeep, monkeypatch, tmp_path
     assert target.stat().st_mtime == before
     assert (upkeep.state_dir / LAST_RUN).is_file()
     assert "skipped symlink" in upkeep.log_file.read_text()
+
+
+@pytest.mark.parametrize("by_fd", [True, False])
+def test_the_run_stamp_is_touched_where_utime_takes_a_path_only(tmp_path, monkeypatch, by_fd):
+    """Windows sets file times by path only (os.utime is not in os.supports_fd there)."""
+    stamp = tmp_path / "last-run"
+    stamp.touch()
+    os_ = cli.os
+    old = 1_000_000_000
+    os_.utime(stamp, (old, old))
+    supported = set(os_.supports_fd) if by_fd else set(os_.supports_fd) - {os_.utime}
+    monkeypatch.setattr(os_, "supports_fd", supported)
+    cli.touch_stamp(stamp, lambda *args: None)
+    assert stamp.stat().st_mtime > old

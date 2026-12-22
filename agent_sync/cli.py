@@ -279,9 +279,12 @@ def touch_stamp(path: Path, log: Log) -> None:
         log("WARN", f"could not update {path}: {error}")
         return
     try:
-        os.utime(fd)
+        if os.utime in os.supports_fd:
+            os.utime(fd)
     finally:
         os.close(fd)
+    if os.utime not in os.supports_fd:      # Windows sets times by path; it has no links to refuse there anyway
+        os.utime(path)
 
 
 def write_last_run(cfg: Config, log: Log) -> None:
