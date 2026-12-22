@@ -209,7 +209,7 @@ def test_a_refused_task_stops_install_with_task_schedulers_reason(tmp_path, monk
 
 def test_odd_characters_in_paths_stay_literal_in_the_schedule(tmp_path, monkeypatch):
     odd = tmp_path / 'a & <b> %h "$HOME"'
-    monkeypatch.setattr(schedule, "command", lambda: ([str(odd / "agent-sync")], str(odd)))
+    monkeypatch.setattr(schedule, "command", lambda path=None: ([str(odd / "agent-sync")], str(odd)))
     p = plistlib.loads(schedule.plist(odd / "out").encode())
     assert p["ProgramArguments"] == [str(odd / "agent-sync"), "run"]
     assert p["EnvironmentVariables"]["PYTHONPATH"] == str(odd) and p["StandardOutPath"] == str(odd / "out")
@@ -369,6 +369,37 @@ def test_a_run_rewrites_a_launchd_plist_an_older_version_wrote(tmp_path, monkeyp
     monkeypatch.setattr(schedule, "command", lambda path=None: (["python", "-m", "agent_sync"], "/src"))
     plist.write_text(plist.read_text().replace("3600", "60"))
     assert schedule.refresh_unix(tmp_path, state) is None
+
+
+@pytest.mark.macos("launchd")
+def test_a_launchd_reload_that_fails_is_a_warning_and_the_plist_uses_the_run_path(tmp_path, monkeypatch):
+    state = tmp_path / "state"
+    monkeypatch.setattr(schedule.system, "SCHEDULER", "launchd")
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    monkeypatch.delenv("XPC_SERVICE_NAME", raising=False)
+    failing = []
+
+    def run(args, **kwargs):
+        if failing and args[:2] == ["launchctl", "bootstrap"]:
+            raise subprocess.CalledProcessError(5, args)
+        return subprocess.CompletedProcess(args, 0)
+
+    seen = []
+
+    def command(path=None):
+        seen.append(path)
+        return ["/opt/homebrew/bin/agent-sync"], None
+
+    monkeypatch.setattr(schedule.subprocess, "run", run)
+    monkeypatch.setattr(schedule, "command", command)
+    schedule.install(tmp_path, state)
+    plist = schedule.plist_path(tmp_path)
+    plist.write_text(plist.read_text().replace("3600", "60"))
+    failing.append(True)
+    seen.clear()
+    line = schedule.refresh_unix(tmp_path, state, path="/run/path")
+    assert line.startswith("WARN  ") and "launchd did not load it (exit 5)" in line
+    assert "3600" in plist.read_text() and seen and set(seen) == {"/run/path"}
 
 
 @pytest.mark.linux("systemd")

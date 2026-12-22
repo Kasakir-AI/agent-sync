@@ -68,8 +68,8 @@ def launcher_path(home: Path) -> Path:
     return system.desktop(home) / ("Agent Upkeep.cmd" if system.WINDOWS else "Agent Upkeep.command")
 
 
-def plist(log_out: Path) -> str:
-    cmd, pythonpath = command()
+def plist(log_out: Path, path: str | None = None) -> str:
+    cmd, pythonpath = command(path)
     args = "".join(f"<string>{escape(a)}</string>" for a in [*cmd, "run"])
     env = (f"\n  <key>EnvironmentVariables</key><dict><key>PYTHONPATH</key><string>{escape(pythonpath)}</string></dict>"
            if pythonpath else "")
@@ -95,8 +95,8 @@ def unit_word(value: str, in_command: bool = True) -> str:
     return '"' + (value.replace("$", "$$") if in_command else value) + '"'
 
 
-def systemd_units() -> dict[str, str]:
-    cmd, pythonpath = command()
+def systemd_units(path: str | None = None) -> dict[str, str]:
+    cmd, pythonpath = command(path)
     exec_start = " ".join(unit_word(a) for a in [*cmd, "run"])
     env = f"Environment={unit_word(f'PYTHONPATH={pythonpath}', in_command=False)}\n" if pythonpath else ""
     return {
@@ -326,17 +326,21 @@ def refresh_unix(home: Path, state_dir: Path, dry: bool = False, path: str | Non
         p = plist_path(home)
         if system.is_link(p) or not p.is_file():
             return f"WARN  {p} is not a regular file; left alone"
-        wanted = plist(state_dir / OUTPUT_FILE)
+        wanted = plist(state_dir / OUTPUT_FILE, path)
         if p.read_text(encoding="utf-8-sig") == wanted:
             return None
         if not dry:
             backups.save(p)
             write_regular(p, wanted)
-            _launchd_load(home)
+            try:
+                _launchd_load(home)
+            except subprocess.CalledProcessError as error:
+                return (f"WARN  updated {p}, but launchd did not load it (exit {error.returncode}); "
+                        "run `agent-sync install`")
         return f"{'would update' if dry else 'updated'} the launchd agent {LABEL}"
     if system.SCHEDULER == "systemd":
         folder = systemd_dir(home)
-        units = systemd_units()
+        units = systemd_units(path)
         changed = False
         for name, text in units.items():
             target = folder / name
@@ -352,7 +356,11 @@ def refresh_unix(home: Path, state_dir: Path, dry: bool = False, path: str | Non
                 if target.is_file():
                     backups.save(target)
                 write_regular(target, text)
-            subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+            try:
+                subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+            except subprocess.CalledProcessError as error:
+                return (f"WARN  updated {folder}, but systemd did not reload it (exit {error.returncode}); "
+                        "run `agent-sync install`")
         return f"{'would update' if dry else 'updated'} the systemd user timer agent-sync"
     return None
 

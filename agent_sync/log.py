@@ -198,6 +198,9 @@ class Log:
 
     def prune(self, days: int, now: datetime | None = None, *, dry: bool = False) -> int:
         """Drop lines older than `days`. Rewrites the file in place (same inode, so a viewer keeps following)."""
+        if system.is_link(self.path):       # Windows has no flag that refuses a link
+            self("WARN", f"skipped symlink {self.path}")
+            return 0
         try:
             fd = os.open(self.path, os.O_RDWR | system.NOFOLLOW | getattr(os, "O_BINARY", 0))
         except FileNotFoundError:

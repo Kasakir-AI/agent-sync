@@ -124,8 +124,8 @@ log's location, backup totals, and the version of each enabled CLI.
 
 `agent-sync install --launcher`, or `agent-sync launcher` alone, puts **Agent Upkeep** on the Desktop and turns on
 the [`launcher`](configuration.md#runs-logs-and-backups) setting. Double-click it to run the upkeep with every step
-on screen, then press `r` to review differences, `s` to change the settings, `l` to open the log, or `p` to
-list what is waiting for your choice. On Windows it is `Agent Upkeep.cmd`,
+on screen, then press `r` to review differences, `s` to change the settings, and on macOS `l` to open the log or
+`p` to list what is waiting for your choice. On Windows it is `Agent Upkeep.cmd`,
 on the Desktop even where OneDrive has moved it, and `x` closes it. On Linux, run `agent-sync run --force --echo`
 instead.
 
