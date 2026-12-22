@@ -30,11 +30,29 @@ def test_launcher_runs_upkeep_and_dispatches_keys(tmp_path):
     assert text.startswith("#!/bin/bash\n" + schedule.LAUNCHER_MARK)
     assert f"agent-sync {schedule.__version__}" in text
     assert "Press r to review differences between the tools, s to change the settings" in text
-    for key, later in (("r", ["review"]), ("s", ["config"]), ("x", [])):
+    assert "l to open the log, p to list pending choices" in text
+    assert "Written by agent-sync" in text and "agent-sync rewrites this file when a new version changes it." in text
+    subprocess.run(["/bin/bash", "-n"], input=text, text=True, capture_output=True, check=True)
+    for key, later in (("r", ["review"]), ("s", ["config"]), ("p", ["pending"]), ("x", [])):
         calls = tmp_path / key
         subprocess.run(["/bin/bash", "-c", text], input=key, text=True, capture_output=True,
-                       env={"CALLS": str(calls)}, check=True)
+                       env={"CALLS": str(calls), "HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}, check=True)
         assert calls.read_text().splitlines() == ["run --force --echo", *later]
+    missing = subprocess.run(["/bin/bash", "-c", text], input="l", text=True, capture_output=True,
+                             env={"CALLS": str(tmp_path / "l-missing"), "HOME": str(tmp_path),
+                                  "PATH": "/usr/bin:/bin"}, check=True)
+    assert f"The log is not there yet: {tmp_path}/Library/Logs/agent-sync.log" in missing.stdout
+    log = tmp_path / "Library/Logs/agent-sync.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("run\n")
+    opened = tmp_path / "opened"
+    fake_open = tmp_path / "open"
+    fake_open.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$OPENED"\n')
+    fake_open.chmod(0o755)
+    subprocess.run(["/bin/bash", "-c", text], input="l", text=True, capture_output=True,
+                   env={"CALLS": str(tmp_path / "l-open"), "HOME": str(tmp_path), "PATH": str(tmp_path),
+                        "OPENED": str(opened)}, check=True)
+    assert opened.read_text().strip() == f"-t {log}"
 
 
 @pytest.mark.macos("the Desktop launcher")

@@ -67,7 +67,7 @@ from . import (
 )
 from .config import Config, load, save_setting
 from .locking import run_lock
-from .log import ACK_AGE, ACK_FILE, LAST_RUN, Log, WarningAcks
+from .log import ACK_AGE, ACK_FILE, LAST_RUN, Log, WarningAcks, took
 from .registry import TOOLS
 
 DUE_HOURS = 20
@@ -88,7 +88,8 @@ def hours(n: float) -> str:
 def run(force: bool, echo: bool, dry: bool = False) -> int:
     cfg = load()
     echo = echo or (sys.stdout.isatty() and not schedule.SCHEDULED)   # the task's hidden console is a TTY
-    later: list[tuple[Log, list[str], dict[str, str]]] = []
+    later: list[tuple[Log, list[str], dict[str, str], list[str]]] = []
+    asks: list[tuple[Log, str, str, notify.Choice, tuple[str, str]]] = []
     with ExitStack() as stack:
         work = cfg.state_dir
         if dry:
@@ -106,13 +107,16 @@ def run(force: bool, echo: bool, dry: bool = False) -> int:
             return 0
         code = upkeep(cfg, log=Log(cfg.log_file, echo=echo or dry,
                                    write=not dry and not system.is_link(cfg.log_file)),
-                      work=work, force=force, dry=dry, stack=stack, later=later)
-    for log, warnings, questions in later:
-        ask_after(cfg, log, warnings, questions)
+                      work=work, force=force, dry=dry, stack=stack, later=later, asks=asks)
+    for log, warnings, questions, problems in later:
+        ask_after(cfg, log, warnings, questions, problems)
+    for log, setting, key, choice, _waiting in asks:
+        answer_after(cfg, log, setting, key, choice)
     return code
 
 
-def ask_after(cfg: Config, log: Log, warnings: list[str], questions: dict[str, str]) -> None:
+def ask_after(cfg: Config, log: Log, warnings: list[str], questions: dict[str, str],
+              problems: list[str] | None = None) -> None:
     """Show the window after the run has finished. One window at a time; the answer waits for the run lock."""
     asking = cfg.state_dir / "asking"
     try:
@@ -124,8 +128,30 @@ def ask_after(cfg: Config, log: Log, warnings: list[str], questions: dict[str, s
         if not held:
             log("info", "a question is already waiting for an answer")
             return
-        approved, acknowledged = notify.deliver(cfg, log, warnings, questions)
+        approved, acknowledged = notify.deliver(cfg, log, warnings, questions, problems or [])
         save_answer(cfg, warnings, approved, acknowledged)
+
+
+def answer_after(cfg: Config, log: Log, setting: str, key: str, choice: notify.Choice) -> None:
+    """Ask a one-time choice after the run lock is released, then save the answer or send it to the Inbox."""
+    asking = cfg.state_dir / "asking"
+    try:
+        asking.mkdir(mode=system.PRIVATE_MODE, exist_ok=True)
+        system.private_folder(asking)
+    except OSError:
+        notify.ask_in_inbox(cfg, log, choice, key)
+        return
+    with system.lock(asking) as held:
+        if not held:
+            log("info", "a question is already waiting for an answer")
+            notify.ask_in_inbox(cfg, log, choice, key)
+            return
+        answer = notify.ask(cfg, log, choice)
+    if answer is None:
+        notify.ask_in_inbox(cfg, log, choice, key)
+        return
+    save_setting(cfg.home, setting, answer)
+    setattr(cfg, setting, answer)
 
 
 def save_answer(cfg: Config, warnings: list[str], approved: set[str], acknowledged: bool) -> None:
@@ -148,12 +174,15 @@ def save_answer(cfg: Config, warnings: list[str], approved: set[str], acknowledg
 
 
 def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: ExitStack,
-           later: list[tuple[Log, list[str], dict[str, str]]] | None = None) -> int:
+           later: list[tuple[Log, list[str], dict[str, str], list[str]]] | None = None,
+           asks: list | None = None) -> int:
+    started = time.monotonic()
     now = datetime.now()
     stamp = cfg.state_dir / "last-run"
     root = cfg.state_dir / "backups"
     removals, saved = None, None
     batch = ExitStack()
+    finished = False
     try:
         try:
             age = None if system.is_link(stamp) else now.timestamp() - stamp.stat().st_mtime
@@ -168,7 +197,7 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
         else:
             if not dry:
                 saved = batch.enter_context(backups.during(cfg.home, root, now=now))
-            guarded(log, "memory-sharing choice", lambda: ask_to_share_memory(cfg, log, dry, stack))
+            guarded(log, "memory-sharing choice", lambda: ask_to_share_memory(cfg, log, dry, stack, asks))
             found = membership.untracked(cfg, membership.available(cfg))
             if found:
                 names = ", ".join(TOOLS[agent].name for agent in found)
@@ -185,7 +214,7 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
                 if cfg.skills_cli:
                     log("info", f"skills tool: {tools.skills(cfg.skills_cli, '--version')[1]}")
                 with streaks.tracking(cfg.state_dir, write=not dry):
-                    steps(cfg, log, work, dry, updates, removals, stack)
+                    steps(cfg, log, work, dry, updates, removals, stack, asks)
     finally:
         try:
             guarded(log, "backup finalization", batch.close)
@@ -195,7 +224,9 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
     acknowledgements = WarningAcks(cfg.state_dir)
     warnings = acknowledgements.unseen(log.warnings)
     questions = removals.questions() if removals is not None else {}
+    problems = list(log.failures)
     code = 1 if log.problems else 0
+    elapsed = time.monotonic() - started
     if dry:
         for warning in warnings:
             print(f"WARN  {warning}")
@@ -203,16 +234,20 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
             print(f"Would ask: {pending.question(what)} [y/N]")
         if warnings:
             print("Would ask: Press Enter once you have read the warnings")
-        log("done", f"dry run finished, nothing was changed. A real run: {log.summary()}")
+        log("done", f"dry run finished, nothing was changed. A real run: {log.summary()}, {took(elapsed)}")
+        log.finish_screen(elapsed)
         return 0
     if not notify.in_terminal():
         if log.echo:
             for warning in warnings:
                 print(f"WARN  {warning}")
         if removals is not None:
-            finish_run(cfg, log, stamp, saved)
-        if later is not None and (warnings or questions):
-            later.append((log, warnings, questions))
+            finish_run(cfg, log, stamp, saved, elapsed)
+            finished = True
+        if later is not None and not log.echo and (warnings or questions or problems):
+            later.append((log, warnings, questions, problems))
+        if finished:
+            log.finish_screen(elapsed)
         return code
     approved, acknowledged = notify.deliver(cfg, log, warnings, questions)
     if acknowledged:
@@ -220,15 +255,18 @@ def upkeep(cfg: Config, log: Log, work: Path, force: bool, dry: bool, stack: Exi
     if removals is not None:
         for key in approved:
             removals.seen[key]["approved"] = True
-        finish_run(cfg, log, stamp, saved)
+        finish_run(cfg, log, stamp, saved, elapsed)
+        finished = True
+    if finished:
+        log.finish_screen(elapsed)
     return code
 
 
-def finish_run(cfg: Config, log: Log, stamp: Path, saved) -> None:
+def finish_run(cfg: Config, log: Log, stamp: Path, saved, elapsed: float) -> None:
     touch_stamp(stamp, log)
     write_last_run(cfg, log)
     summary = f", backups: {saved.folder}" if saved and saved.folder else ""
-    log("done", f"agent-sync finished: {log.summary()}{summary}")
+    log("done", f"agent-sync finished: {log.summary()}{summary}, {took(elapsed)}")
 
 
 def touch_stamp(path: Path, log: Log) -> None:
@@ -292,12 +330,20 @@ DUPLICATES = notify.Choice(        # the one-time fix_duplicates question
 
 
 def ask_once(cfg: Config, log: Log, dry: bool, stack: ExitStack, setting: str, key: str, choice: notify.Choice,
-             waiting: tuple[str, str]) -> None:
+             waiting: tuple[str, str], asks: list | None = None) -> None:
     """Ask `choice` while `setting` is unset and save the answer, yes or no, so it is never asked again. With no
     answer the setting stays unset, `waiting` (a log kind and line) says so, and the Inbox gets the question, whose
-    buttons run `agent-sync pending --approve/--keep key`."""
+    buttons run `agent-sync pending --approve/--keep key`. A scheduled run does not wait here: the question is asked
+    after the lock is released."""
     if dry:
         log("info", f"Would ask: {choice.question} [y/N]")
+        return
+    if not notify.in_terminal():
+        log(*waiting)
+        if asks is not None:
+            asks.append((log, setting, key, choice, waiting))
+        else:
+            stack.callback(notify.ask_in_inbox, cfg, log, choice, key)
         return
     answer = notify.ask(cfg, log, choice)
     if answer is None:
@@ -308,25 +354,26 @@ def ask_once(cfg: Config, log: Log, dry: bool, stack: ExitStack, setting: str, k
     setattr(cfg, setting, answer)
 
 
-def ask_to_share_memory(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> None:
+def ask_to_share_memory(cfg: Config, log: Log, dry: bool, stack: ExitStack, asks: list | None = None) -> None:
     if (question := memory.question(cfg)) is not None:
         ask_once(cfg, log, dry, stack, "mirror_memory", memory.CHOICE,
                  notify.Choice("agent-sync: share memory notes?", question, "", "Share", "Don't share"),
-                 ("info", "Memory sharing is waiting for your choice. No memory was shared this run."))
+                 ("info", "Memory sharing is waiting for your choice. No memory was shared this run."), asks)
 
 
-def ask_to_fix_duplicates(cfg: Config, log: Log, dry: bool, stack: ExitStack) -> None:
+def ask_to_fix_duplicates(cfg: Config, log: Log, dry: bool, stack: ExitStack, asks: list | None = None) -> None:
     if cfg.fix_duplicates is None:
         ask_once(cfg, log, dry, stack, "fix_duplicates", duplicates.SETTING, DUPLICATES,
                  ("WARN", "Removing exact duplicates is waiting for your choice: duplicates stay until you answer. "
                           f"Answer the question, run `agent-sync pending --approve {duplicates.SETTING}` (or --keep), "
-                          "or set fix_duplicates in config.toml."))
+                          "or set fix_duplicates in config.toml."), asks)
 
 
 def guarded(log: Log, label: str, action: Callable[[], object], *owners: str) -> None:
     """Run one step; a step that fails logs FAIL and the run goes on with the next."""
     run = pending.current.get() if owners else None
     before = log.problems, log.kinds["skip"]
+    started = time.monotonic()
     if run is not None:
         run.step_incomplete = False
     try:
@@ -339,6 +386,8 @@ def guarded(log: Log, label: str, action: Callable[[], object], *owners: str) ->
         if (run is not None and run.completed is not None and not run.step_incomplete
                 and before == (log.problems, log.kinds["skip"])):
             run.completed.update(owners)
+    finally:
+        log("time", f"{label} {took(time.monotonic() - started)}")
 
 
 def update_skills(cfg: Config, log: Log, work: Path, dry: bool) -> None:
@@ -371,7 +420,7 @@ def log_duplicates(log: Log, acks: WarningAcks, lines, *, dry: bool = False) -> 
 
 
 def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateState, removals: pending.Run,
-          stack: ExitStack) -> None:
+          stack: ExitStack, asks: list | None = None) -> None:
     """Every upkeep step, each in its own guard. Plugins update first, so the checks after them see one state."""
     home, enabled, acks = cfg.home, cfg.agents, WarningAcks(cfg.state_dir)
     if cfg.launcher and schedule.LAUNCHER:
@@ -398,7 +447,7 @@ def steps(cfg: Config, log: Log, work: Path, dry: bool, updates: tools.UpdateSta
             log("ok", "your own skills mirrored")
         guarded(log, "your own skills", mirror_skills, "skill-copy")
 
-    guarded(log, "duplicate removal setting", lambda: ask_to_fix_duplicates(cfg, log, dry, stack))
+    guarded(log, "duplicate removal setting", lambda: ask_to_fix_duplicates(cfg, log, dry, stack, asks))
     fix = cfg.fix_duplicates is True
 
     def duplicate_skills() -> None:

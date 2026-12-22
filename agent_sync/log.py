@@ -22,6 +22,19 @@ ACK_AGE = 30 * 24 * 3600
 ACK_FILE = "acknowledged-warnings.json"
 LAST_RUN = "last-run.json"
 _VERSION = re.compile(r"\d+\.\d+(?:\.\d+)*")
+QUIET_OK = (" mirrored", " is current", " is the latest release", " is newer than the newest release",
+            "no tool loads a skill twice", "Antigravity plugins are current")
+
+
+def quiet(kind: str, message: str) -> bool:
+    """True for a line that means nothing changed: shown on screen as one count, kept in the log file."""
+    if kind == "ok":
+        return message.startswith("fetch ") or any(part in message for part in QUIET_OK)
+    return kind == "skip" and message.startswith("no ")
+
+
+def took(seconds: float) -> str:
+    return f"{seconds:.1f} s" if seconds < 10 else f"{seconds:.0f} s"
 
 
 class WarningAcks:
@@ -58,6 +71,7 @@ class Log:
         self.path, self.echo, self.write, self.kinds = path, echo, write, Counter()
         self.warnings: list[str] = []
         self.failures: list[str] = []
+        self.quiet = 0
         if write:
             path.parent.mkdir(parents=True, exist_ok=True)
             system.private_file(path)
@@ -74,8 +88,32 @@ class Log:
             with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as f:
                 f.write(line + "\n")
         self.kinds[kind] += 1
-        if self.echo and kind != "WARN":
-            print(line, file=sys.stdout, flush=True)
+        if not self.echo or kind in ("WARN", "time"):
+            return
+        if quiet(kind, message):
+            self.quiet += 1
+            return
+        print(line, file=sys.stdout, flush=True)
+
+    def finish_screen(self, elapsed: float) -> None:
+        """The last lines of an echoed run: the collapsed no-change count, then one compact summary."""
+        if not self.echo:
+            return
+        if self.quiet:
+            print(f"{self.quiet} item{'s' if self.quiet != 1 else ''} already up to date", flush=True)
+        print(self.compact(elapsed), flush=True)
+
+    def compact(self, elapsed: float) -> str:
+        """The same counts as summary(), as one screen line: "3 updated · 1 warning · 0 problems · 42 s"."""
+        def count(n: int, word: str) -> str:
+            return f"{n} {word}{'' if n == 1 else 's'}"
+        commands = self.kinds["ran"] + self.kinds["dry"]
+        parts = [f"{self.kinds['sync']} updated"]
+        if commands:
+            parts.append(count(commands, "command") + " run")
+        warnings, problems = self.kinds["WARN"], self.problems
+        parts += [count(warnings, "warning"), count(problems, "problem"), took(elapsed)]
+        return " · ".join(parts)
 
     def recent_warnings(self, days: int, record: Path | None = None) -> list[str]:
         """Warnings from the latest finished run and anything logged since. A run repeats every warning that still

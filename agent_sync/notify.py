@@ -10,8 +10,8 @@ import shlex
 import subprocess
 import sys
 import time
-import uuid
 from collections.abc import Callable
+from contextlib import suppress
 from queue import Empty, Queue
 from threading import Thread
 from typing import NamedTuple
@@ -158,17 +158,39 @@ def find_command(name: str) -> str | None:
     return system.which(name, path=tools.PATH)
 
 
-def _terminal(_log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set[str], bool]:
+def _notice_title(warnings: list[str], problems: list[str]) -> str:
+    if warnings and problems:
+        return (f"agent-sync: {len(warnings)} new warning{'' if len(warnings) == 1 else 's'}, "
+                f"{len(problems)} problem{'' if len(problems) == 1 else 's'}")
+    if problems:
+        return f"agent-sync: {len(problems)} problem{'' if len(problems) == 1 else 's'}"
+    return _warning_title(len(warnings))
+
+
+def _notice_body(log: Log, warnings: list[str], problems: list[str]) -> str:
+    parts = []
+    if problems:
+        parts.append("Problems\n" + _warning_body(log, problems))
+    if warnings:
+        heading = "Warnings\n" if problems else ""
+        parts.append(heading + _warning_body(log, warnings))
+    return "\n\n".join(parts)
+
+
+def _terminal(_log: Log, warnings: list[str], removals: dict[str, str],
+              problems: list[str] | None = None) -> tuple[set[str], bool]:
+    for problem in problems or []:
+        print(f"Problem: {problem}")
     for warning in warnings:
         print(f"Warning: {warning}")
     try:
         approved = {key for key, what in removals.items()
                     if input(f"{pending.question(what)} [y/N] ").strip().lower() == "y"}
-        if warnings:
+        if warnings or problems:
             input("Press Enter once you have read the warnings. ")
     except (EOFError, KeyboardInterrupt):
         return set(), False
-    return approved, bool(warnings)
+    return approved, bool(warnings or problems)
 
 
 def _warning_title(count: int) -> str:
@@ -194,17 +216,19 @@ def _warning_body(log: Log, warnings: list[str]) -> str:
     return body
 
 
-def _macos(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set[str], bool]:
+def _macos(log: Log, warnings: list[str], removals: dict[str, str],
+           problems: list[str] | None = None) -> tuple[set[str], bool]:
     approved = set()
+    problems = problems or []
     if removals:
         keys = {str(i): key for i, key in enumerate(removals, 1)}
         choices = [f"{i}\t{removals[key]}" for i, key in keys.items()]
         selected = _dialog(log, ["osascript", "-e", MACOS_CHOOSE, "--", REMOVAL_PROMPT, *choices])
         approved = {keys[i] for i in (selected or "").splitlines() if i in keys}
-    if not warnings:
+    if not warnings and not problems:
         return approved, False
-    reply = _dialog(log, ["osascript", "-e", MACOS_ALERT, "--", _warning_title(len(warnings)),
-                          _warning_body(log, warnings)]) or ""
+    reply = _dialog(log, ["osascript", "-e", MACOS_ALERT, "--", _notice_title(warnings, problems),
+                          _notice_body(log, warnings, problems)]) or ""
     clicked = re.search(r"(?:^|,)\s*button returned:\s*OK\s*(?:,|$)", reply)
     timed_out = re.search(r"(?:^|,)\s*gave up:\s*true\s*(?:,|$)", reply)
     return approved, bool(clicked and not timed_out)
@@ -228,8 +252,10 @@ def _macos_choice(log: Log, choice: Choice) -> str | None:
     return _dialog(log, ["osascript", "-e", MACOS_CHOICE, "--", choice.title, choice.text, choice.no, choice.yes])
 
 
-def _linux(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set[str], bool]:
+def _linux(log: Log, warnings: list[str], removals: dict[str, str],
+           problems: list[str] | None = None) -> tuple[set[str], bool]:
     approved = set()
+    problems = problems or []
     if removals:
         keys = {json.dumps(key): key for key in removals}
         rows = [value for encoded, key in keys.items() for value in ("FALSE", encoded, removals[key])]
@@ -238,9 +264,9 @@ def _linux(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set
                                  "--column=Key", "--column=Item", "--hide-column=2", "--print-column=2",
                                  "--separator=\n", f"--timeout={DIALOG_TIMEOUT}", "--", *rows])
         approved = {keys[key] for key in (selected or "").splitlines() if key in keys}
-    if not warnings:
+    if not warnings and not problems:
         return approved, False
-    title, body = _warning_title(len(warnings)), "\n".join(warnings)
+    title, body = _notice_title(warnings, problems), _notice_body(log, warnings, problems)
     clicked = _dialog(log, ["zenity", "--info", f"--title={title}", f"--text={body}", "--no-markup",
                             f"--timeout={DIALOG_TIMEOUT}"])
     return approved, clicked is not None
@@ -266,8 +292,10 @@ def _windows_dialog(log: Log, title: str, text: str, buttons: list[str], default
     return clicked, [int(line) for line in lines[1:] if line.strip().isdigit()]
 
 
-def _windows(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set[str], bool]:
+def _windows(log: Log, warnings: list[str], removals: dict[str, str],
+             problems: list[str] | None = None) -> tuple[set[str], bool]:
     approved = set()
+    problems = problems or []
     if removals:
         keys = list(removals)
         count = len(removals)
@@ -275,11 +303,13 @@ def _windows(log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[s
                                            REMOVAL_PROMPT, [APPROVE, KEEP], APPROVE,
                                            [removals[key] for key in keys])
         approved = {keys[i] for i in checked if i < len(keys)} if clicked == APPROVE else set()
-    if not warnings:
+    if not warnings and not problems:
         return approved, False
     # a bullet each, so a warning that wraps doesn't read as two
-    clicked, _ = _windows_dialog(log, _warning_title(len(warnings)), _warning_body(log, [f"• {w}" for w in warnings]),
-                                 ["OK"], "OK")
+    shown_warnings = [f"• {w}" for w in warnings]
+    shown_problems = [f"• {p}" for p in problems]
+    clicked, _ = _windows_dialog(log, _notice_title(warnings, problems),
+                                 _notice_body(log, shown_warnings, shown_problems), ["OK"], "OK")
     return approved, clicked == "OK"
 
 
@@ -304,7 +334,7 @@ class Channel(NamedTuple):
     """One way to reach the user: whether it can now, then how it asks about removals and warnings and how it asks
     a one-time choice."""
     available: Callable[[], bool]
-    deliver: Callable[[Log, list[str], dict[str, str]], tuple[set[str], bool]]
+    deliver: Callable[..., tuple[set[str], bool]]
     choice: Callable[[Log, Choice], bool | None]
 
 
@@ -333,11 +363,22 @@ def ask(cfg: Config, log: Log, choice: Choice) -> bool | None:
 
 def ask_in_inbox(cfg: Config, log: Log, choice: Choice, key: str) -> None:
     """Post a choice nobody answered to the Inbox: its yes button runs `pending --approve key`, its no `--keep`."""
-    if cfg.notify and (command := find_command("plannotator")):
-        buttons = [f":::run\n{label}\n\n```\n{_inbox_command(action, key)}\n```\n:::"
-                   for action, label in (("approve", choice.yes), ("keep", choice.no))]
-        _post_inbox(command, cfg, log, "\n\n".join([f"## {choice.title}", choice.text, *buttons]),
-                    uuid.uuid4().hex)
+    if not (cfg.notify and (command := find_command("plannotator"))):
+        return
+    digest = hashlib.sha256(json.dumps([key, choice.title, choice.text]).encode()).hexdigest()
+    path = cfg.state_dir / INBOX_FILE
+    if system.is_link(path):
+        return
+    seen = system.read_json(path)
+    if digest in seen:
+        return
+    buttons = [f":::run\n{label}\n\n```\n{_inbox_command(action, key)}\n```\n:::"
+               for action, label in (("approve", choice.yes), ("keep", choice.no))]
+    if _post_inbox(command, cfg, log, "\n\n".join([f"## {choice.title}", choice.text, *buttons]), digest):
+        try:
+            system.write_private_json(path, {**seen, digest: time.time()})
+        except (OSError, ValueError) as exc:
+            log("info", f"Could not save Inbox notification history: {exc}")
 
 
 def _inbox_command(action: str, key: str) -> str:
@@ -359,8 +400,13 @@ def _inbox_line(text: str) -> str:
     return FENCE_RUN.sub(lambda run: "".join(f"&#{ord(char)};" for char in run[0]), line)
 
 
-def _inbox_body(warnings: list[str], removals: dict[str, str]) -> str:
-    parts = ["\n".join(f"- {_inbox_line(warning)}" for warning in sorted(warnings))] if warnings else []
+def _inbox_body(warnings: list[str], removals: dict[str, str], problems: list[str] | None = None) -> str:
+    parts = []
+    if problems:
+        parts.append("## Problems\n" + "\n".join(f"- {_inbox_line(problem)}" for problem in problems))
+    if warnings:
+        heading = "## Warnings\n" if problems else ""
+        parts.append(heading + "\n".join(f"- {_inbox_line(warning)}" for warning in sorted(warnings)))
     for key, what in sorted(removals.items()):
         label = _inbox_line(what)
         choices = (("approve", f"Approve: {pending.change(label)}",
@@ -425,12 +471,15 @@ def _send_inbox(command: str, cfg: Config, arguments: dict[str, str]) -> None:
         raise TimeoutError(f"timed out after {INBOX_TIMEOUT} seconds") from exc
     finally:
         if process.poll() is None:
-            process.kill()
+            with suppress(OSError):
+                process.kill()
 
 
-def _inbox(command: str, cfg: Config, log: Log, warnings: list[str], removals: dict[str, str]) -> None:
-    body = _inbox_body(warnings, removals)
-    contents = json.dumps([sorted(warnings), sorted(removals.items())]).encode()
+def _inbox(command: str, cfg: Config, log: Log, warnings: list[str], removals: dict[str, str],
+           problems: list[str] | None = None) -> None:
+    problems = problems or []
+    body = _inbox_body(warnings, removals, problems)
+    contents = json.dumps([sorted(warnings), sorted(removals.items()), sorted(problems)]).encode()
     digest = hashlib.sha256(contents).hexdigest()
     path = cfg.state_dir / INBOX_FILE
     if system.is_link(path):
@@ -456,15 +505,22 @@ def _post_inbox(command: str, cfg: Config, log: Log, body: str, digest: str) -> 
     return True
 
 
-def deliver(cfg: Config, log: Log, warnings: list[str], removals: dict[str, str]) -> tuple[set[str], bool]:
+def deliver(cfg: Config, log: Log, warnings: list[str], removals: dict[str, str],
+            problems: list[str] | None = None) -> tuple[set[str], bool]:
     """Return approved removal keys and whether the supplied warnings were acknowledged."""
-    if not warnings and not removals:
+    problems = problems or []
+    if not warnings and not removals and not problems:
         return set(), False
     channel = _channel(cfg)
     try:
-        result = channel.deliver(log, warnings, removals) if channel else (set(), False)
+        result = channel.deliver(log, warnings, removals, problems) if channel else (set(), False)
     except KeyboardInterrupt:
         result = (set(), False)
-    if cfg.notify and (command := find_command("plannotator")):
-        _inbox(command, cfg, log, warnings, removals)
+    approved, acknowledged = result
+    left_warnings = [] if acknowledged else list(warnings)
+    left_removals = {key: what for key, what in removals.items() if key not in approved}
+    left_problems = [] if acknowledged else list(problems)
+    if (cfg.notify and (command := find_command("plannotator"))
+            and (left_warnings or left_removals or left_problems)):
+        _inbox(command, cfg, log, left_warnings, left_removals, left_problems)
     return result

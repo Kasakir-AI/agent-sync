@@ -165,7 +165,8 @@ def test_linux_checklist_returns_only_the_selected_key_then_acknowledges_on_ok(t
     assert "--print-column=2" in choose
     assert choose[-6:] == ["FALSE", '"a"', "same", "FALSE", json.dumps(key), "same"]
     assert "--info" in alert
-    assert "--text=" + "\n".join(warnings) in alert
+    assert "--text=" + notify._warning_body(Log(cfg.log_file), warnings) in alert
+    assert warnings[15] not in alert[-1]
     assert "--no-markup" in alert
 
 
@@ -376,7 +377,7 @@ def test_inbox_runs_after_terminal_and_receives_original_payload(tmp_path, monke
     monkeypatch.setattr(notify.subprocess, "Popen", after_prompts)
     cfg = Config(home=tmp_path)
     assert notify.deliver(cfg, Log(cfg.log_file), ["warning"], {"a": "item"}) == ({"a"}, True)
-    assert "Approve: remove item" in processes[0].messages[-1]["params"]["arguments"]["body"]
+    assert processes == []
 
 
 def test_inbox_dynamic_text_cannot_start_new_command_blocks(tmp_path, monkeypatch):

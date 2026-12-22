@@ -175,7 +175,8 @@ def test_cli_upkeep_shares_instructions_then_memory(tmp_path, monkeypatch, capsy
                       "update_plugins = false\nupdate_clis = false\nupdate_self = false\n")
     assert cli.main(["run", "--force", "--echo"]) == 0
     output = capsys.readouterr().out
-    assert output.index("global instructions mirrored") < output.index("updated memory copy")
+    assert "updated memory copy" in output
+    assert "global instructions mirrored" in load().log_file.read_text()
     assert (dest / "workspace.md").is_file()
     assert (dest / "approved.md").is_file() and not (dest / "private.md").exists()
     codex = files["codex"].read_text()
@@ -293,7 +294,7 @@ def test_inbox_buttons_save_memory_choice(memory_upkeep, monkeypatch, shared):
     assert main(["run", "--force"]) == 0
     assert main(["run", "--force"]) == 0
     assert load().mirror_memory is None and not dest.exists()
-    assert len(processes) == 2
+    assert len(processes) == 1
     body = processes[0].messages[-1]["params"]["arguments"]["body"]
     assert ":::run\nShare" in body and ":::run\nDon't share" in body
     verb = "--approve" if shared else "--keep"
@@ -301,7 +302,7 @@ def test_inbox_buttons_save_memory_choice(memory_upkeep, monkeypatch, shared):
     assert main(command[1:]) == 0
     assert load().mirror_memory is shared and not dest.exists()
     assert main(["run", "--force"]) == 0
-    assert dest.exists() is shared and len(processes) == 2
+    assert dest.exists() is shared and len(processes) == 1
 
 
 def test_macos_memory_window_retries_after_dismissal(memory_upkeep, monkeypatch):

@@ -184,7 +184,8 @@ def launcher(path: str | None = None) -> str:
     if pythonpath:
         start = f"PYTHONPATH={shlex.quote(pythonpath)} {start}"
     prompt = ("Press r to review differences between the tools, s to change the settings, "
-              "or any other key to close this window. ")
+              "l to open the log, p to list pending choices, or any other key to close this window. ")
+    log = '"$HOME/Library/Logs/agent-sync.log"'
     return f"""#!/bin/bash
 {LAUNCHER_MARK}
 # Written by agent-sync {__version__}; agent-sync rewrites this file when a new version changes it.
@@ -200,6 +201,9 @@ echo
 case "$key" in
     r|R) {start} review ;;
     s|S) {start} config ;;
+    l|L) if [ -f {log} ]; then open -t {log}
+         else echo "The log is not there yet: $HOME/Library/Logs/agent-sync.log"; fi ;;
+    p|P) {start} pending ;;
 esac
 """
 
