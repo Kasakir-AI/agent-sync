@@ -150,8 +150,13 @@ def answer_after(cfg: Config, log: Log, setting: str, key: str, choice: notify.C
     if answer is None:
         notify.ask_in_inbox(cfg, log, choice, key)
         return
-    save_setting(cfg.home, setting, answer)
-    setattr(cfg, setting, answer)
+    while True:
+        with run_lock(cfg.state_dir / "lock") as held:
+            if held:
+                save_setting(cfg.home, setting, answer)
+                setattr(cfg, setting, answer)
+                return
+        time.sleep(0.2)
 
 
 def save_answer(cfg: Config, warnings: list[str], approved: set[str], acknowledged: bool) -> None:
@@ -342,7 +347,7 @@ def ask_once(cfg: Config, log: Log, dry: bool, stack: ExitStack, setting: str, k
         log("info", f"Would ask: {choice.question} [y/N]")
         return
     if not notify.in_terminal():
-        log("info", waiting[1])     # asked once this run has finished
+        log(waiting[0] if not cfg.notify else "info", waiting[1])   # asked once this run has finished
         if asks is not None:
             asks.append((log, setting, key, choice, waiting))
         else:

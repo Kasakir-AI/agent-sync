@@ -491,3 +491,12 @@ def test_a_folder_flag_repair_does_not_rewrite_the_interpreter(tmp_path):
     writes.repair_mcp(tmp_path, Config(home=tmp_path))
     repaired = json.loads((tmp_path / ".cursor/mcp.json").read_text())["mcpServers"]["kas"]
     assert repaired["command"] == "uv"
+
+
+def test_a_joined_folder_flag_with_spaces_is_missing_as_a_whole(tmp_path):
+    gone = tmp_path / "Application Support" / "old tool"
+    (tmp_path / "Application Support").mkdir()
+    server = {"command": "uv", "args": [f"--directory={gone}", "run", "tool"]}
+    assert review.missing_paths(server) == (str(gone),)
+    gone.mkdir()
+    assert review.missing_paths(server) == ()

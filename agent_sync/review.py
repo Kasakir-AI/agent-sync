@@ -328,6 +328,10 @@ def missing_paths(server: dict) -> tuple[str, ...]:
     for text in [server["command"], *server["args"], *server.get("env", {}).values()]:
         if system.absolute(text) and os.path.exists(text):
             continue
+        joined = next((text.partition("=")[2] for flag in FOLDER_FLAGS if text.startswith(flag + "=")), None)
+        if joined is not None and joined in folders:      # the whole value, spaces and all
+            found.append(joined)
+            continue
         found += text.split(os.pathsep) if system.absolute(text) else system.ABSOLUTE.findall(text)
     return tuple(path for path in dict.fromkeys(found) if system.absolute(path) and not os.path.exists(path)
                  and (path == server["command"] or path in folders or path.rstrip("/\\") in folders

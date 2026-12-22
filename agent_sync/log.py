@@ -30,7 +30,7 @@ def quiet(kind: str, message: str) -> bool:
     """True for a line that means nothing changed: shown on screen as one count, kept in the log file."""
     if kind == "ok":
         return message.startswith("fetch ") or any(part in message for part in QUIET_OK)
-    return kind == "skip" and message.startswith("no ")
+    return kind == "skip" and message.startswith("no ") and not message.startswith("no network")
 
 
 def took(seconds: float) -> str:

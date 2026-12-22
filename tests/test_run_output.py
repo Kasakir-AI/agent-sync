@@ -209,3 +209,9 @@ def test_problems_appear_under_their_own_heading(tmp_path, monkeypatch):
     assert notify.deliver(cfg, log, [], {}, ["MCP repair: boom"]) == (set(), True)
     assert "Problems" in calls[0][0][-1] and "MCP repair: boom" in calls[0][0][-1]
     assert processes == []
+
+
+def test_no_network_stays_on_screen():
+    from agent_sync.log import quiet
+    assert not quiet("skip", "no network; will try again at the next scheduled check")
+    assert quiet("skip", "no skills to update")
