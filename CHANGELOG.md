@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.17.0 (2026-12-22)
+
+**Warnings that last, a quieter run, and safer files**
+
+- Warnings no longer vanish when the log does. Disk cleaners clear `~/Library/Logs`, and agent-sync used to read
+  its warnings back from the log, so after a cleanup `agent-sync pending` and `status` said there were none. Each run
+  now keeps its warnings and problems in `last-run.json` in agent-sync's state folder. `status` and `pending` say
+  plainly when the log is missing or no run has been recorded.
+- A scheduled run that had problems now tells you, in the same window and Inbox message as warnings. Before, only
+  warnings did, and a run that failed stayed silent. A clean run still says nothing.
+- A run on screen is quieter: lines that mean nothing changed are counted on one line, and the run ends with one
+  summary such as `3 updated · 1 warning · 0 problems · 42 s`. The log still keeps every line, now with how long each
+  step took.
+- The Desktop launcher on macOS has two more keys: `l` opens the log and `p` lists what is waiting for your choice.
+- A question asked only once, such as whether to share memory, no longer holds a scheduled run for hours. It is
+  asked after the run has finished.
+- The Inbox gets only what you have not already answered in the window, and a question nobody answered is posted
+  once, not on every run.
+- An MCP server whose folder moved is repaired when the folder is named in an argument, such as
+  `uv --directory <folder> run`, not only in the command.
+- Each run brings an older version's launchd or systemd schedule up to date, as it already did on Windows. A
+  scheduled run leaves this to the next run from a terminal or the launcher, because reloading launchd would stop it.
+- Homebrew updates are no longer missed when `brew outdated` prints long warnings.
+- Safer files: the schedule files, the launcher, the scheduled run's output file, the log and the run stamp are
+  never written through a symlink, a package checkout is refreshed only when it is the package's own clone, log
+  lines can't pose as other lines, and a relative `XDG_STATE_HOME` is ignored.
+
 ## 0.16.2 (2026-12-11)
 
 **A plain answer when the Windows installer's prompt is declined**

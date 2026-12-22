@@ -100,7 +100,7 @@ Antigravity, and Codex.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `keep_installed` | `[]` | Items upkeep never removes or replaces. |
-| `notify` | `true` | Ask and warn in a desktop dialog and the Plannotator Inbox. With `false`, only a run in a terminal asks. |
+| `notify` | `true` | Ask, warn and report problems in a desktop dialog and the Plannotator Inbox. With `false`, only a run in a terminal asks. |
 | `warn_models` | `[]` | Warn when a model name containing one of these appears, for example `["preview-"]`. |
 
 A `keep_installed` entry matches an `agent-sync pending` key in whole, after its last `:`, or as its start, so

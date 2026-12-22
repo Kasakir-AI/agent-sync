@@ -2,7 +2,8 @@
 
 ## Open
 
-Nothing open right now.
+- Faster runs. The step times the log keeps since 0.17.0 show plugin updates and backup finalization as the
+  slowest steps of a typical run.
 
 ## Done
 
@@ -10,6 +11,7 @@ Nothing open right now.
 
 | Release | Added |
 | --- | --- |
+| 0.17.0 | Warnings that survive a cleaned-up log, problems reported, a quieter run with step times, safer files |
 | 0.16.2 | A plain answer when the Windows installer's prompt is declined |
 | 0.16.1 | A Desktop launcher that is running keeps working while a run updates it |
 | 0.16.0 | Windows works like the Mac: new pop-up windows, Desktop launcher, npm updates, runs as administrator |
