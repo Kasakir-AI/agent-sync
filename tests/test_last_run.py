@@ -141,3 +141,15 @@ def test_the_run_stamp_is_touched_where_utime_takes_a_path_only(tmp_path, monkey
     monkeypatch.setattr(os_, "supports_fd", supported)
     cli.touch_stamp(stamp, lambda *args: None)
     assert stamp.stat().st_mtime > old
+
+
+@pytest.mark.parametrize("notify_on", [True, False])
+def test_a_deferred_question_left_unanswered_keeps_its_warning_once(tmp_path, monkeypatch, notify_on):
+    cfg = Config(home=tmp_path, notify=notify_on)
+    lines = []
+    monkeypatch.setattr(notify, "ask", lambda cfg, log, choice: None)
+    monkeypatch.setattr(notify, "ask_in_inbox", lambda *args: None)
+    waiting = ("WARN", "Removing exact duplicates is waiting for your choice")
+    cli.answer_after(cfg, lambda *line: lines.append(line), "fix_duplicates", "setting:fix_duplicates",
+                     cli.DUPLICATES, waiting)
+    assert lines == ([waiting] if notify_on else [])

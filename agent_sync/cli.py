@@ -110,8 +110,8 @@ def run(force: bool, echo: bool, dry: bool = False) -> int:
                       work=work, force=force, dry=dry, stack=stack, later=later, asks=asks)
     for log, warnings, questions, problems in later:
         ask_after(cfg, log, warnings, questions, problems)
-    for log, setting, key, choice, _waiting in asks:
-        answer_after(cfg, log, setting, key, choice)
+    for log, setting, key, choice, waiting in asks:
+        answer_after(cfg, log, setting, key, choice, waiting)
     return code
 
 
@@ -132,22 +132,24 @@ def ask_after(cfg: Config, log: Log, warnings: list[str], questions: dict[str, s
         save_answer(cfg, warnings, approved, acknowledged)
 
 
-def answer_after(cfg: Config, log: Log, setting: str, key: str, choice: notify.Choice) -> None:
-    """Ask a one-time choice after the run lock is released, then save the answer or send it to the Inbox."""
+def answer_after(cfg: Config, log: Log, setting: str, key: str, choice: notify.Choice,
+                 waiting: tuple[str, str]) -> None:
+    """Ask a one-time choice after the run lock is released, then save the answer. With no answer, `waiting` is
+    logged (a warning stays a warning) and the Inbox gets the question."""
     asking = cfg.state_dir / "asking"
     try:
         asking.mkdir(mode=system.PRIVATE_MODE, exist_ok=True)
         system.private_folder(asking)
     except OSError:
-        notify.ask_in_inbox(cfg, log, choice, key)
-        return
-    with system.lock(asking) as held:
-        if not held:
-            log("info", "a question is already waiting for an answer")
-            notify.ask_in_inbox(cfg, log, choice, key)
-            return
-        answer = notify.ask(cfg, log, choice)
+        answer = None
+    else:
+        with system.lock(asking) as held:
+            if not held:
+                log("info", "a question is already waiting for an answer")
+            answer = notify.ask(cfg, log, choice) if held else None
     if answer is None:
+        if waiting[0] != "info" and cfg.notify:     # with notify off, the run logged it already
+            log(*waiting)
         notify.ask_in_inbox(cfg, log, choice, key)
         return
     while True:
