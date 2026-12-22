@@ -174,7 +174,10 @@ def main() -> int:
 
     done = upkeep("the run after that changes nothing")
     check(done.returncode == 0, f"agent-sync run exits 0 (exit {done.returncode})")
-    check("agent-sync 99.0.2 is the latest release" in done.stdout, "it finds no newer release")
+    # The screen counts lines that mean nothing changed (0.17.0); the log keeps each one.
+    logs = Path(home).rglob("agent-sync.log")
+    logged = "".join(log.read_text(encoding="utf-8-sig", errors="replace") for log in logs)
+    check("agent-sync 99.0.2 is the latest release" in done.stdout + logged, "it finds no newer release")
     check(not re.search(r"\bran\b|removed", done.stdout), "it runs no command and removes nothing")
     check(manager.entries(env) == {"kasakir-agent-sync": "99.0.2"}, "kasakir-agent-sync 99.0.2 is the only entry")
     works("99.0.2")
