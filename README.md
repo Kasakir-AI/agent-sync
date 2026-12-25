@@ -10,7 +10,7 @@ Linux, and Windows 10 and 11.
 
 ![agent-sync in a terminal: a dry run lists every change, a run copies skills, MCP servers and instructions to the other agents, and skill suggest finds skills for a project](https://raw.githubusercontent.com/Kasakir-AI/agent-sync/main/docs/demo.gif)
 
-> Status: 0.17.0. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
+> Status: 0.17.1. See the [changelog](https://github.com/Kasakir-AI/agent-sync/blob/main/CHANGELOG.md) and the [roadmap](https://github.com/Kasakir-AI/agent-sync/blob/main/docs/ROADMAP.md).
 
 ## What it keeps in step
 

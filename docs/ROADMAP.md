@@ -11,6 +11,7 @@
 
 | Release | Added |
 | --- | --- |
+| 0.17.1 | A demo in the README |
 | 0.17.0 | Warnings that survive a cleaned-up log, problems reported, a quieter run with step times, safer files |
 | 0.16.2 | A plain answer when the Windows installer's prompt is declined |
 | 0.16.1 | A Desktop launcher that is running keeps working while a run updates it |

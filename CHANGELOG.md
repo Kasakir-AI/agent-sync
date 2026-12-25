@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.1 (2026-12-25)
+
+**A demo in the README**
+
+- The README, on GitHub and on PyPI, now starts with a short demo: a dry run, a real run, and skill suggestions for a
+  project. Nothing changes in how agent-sync works.
+
 ## 0.17.0 (2026-12-22)
 
 **Warnings that last, a quieter run, and safer files**
